@@ -4,7 +4,6 @@
 .note-heading { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem; }
 .note-meta { margin: 0 0 .35rem; color: #5e6862; font-size: .85rem; }
 .note-entry h2 { padding: 0; border: 0; font-size: 2.15rem; }
-.note-entry > p { max-width: 58ch; margin-top: .45rem; color: #444c47; }
 .notes-file { flex: none; white-space: nowrap; }
 .notes-file small { margin-left: .25rem; }
 .notes-document { display: block; width: 100%; height: calc(100vh - 16rem); min-height: 45rem; margin-top: 1.5rem; border: 1px solid #d9ddd8; background: #f3f4f1; }
