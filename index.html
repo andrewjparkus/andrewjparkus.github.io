@@ -21,7 +21,7 @@
         <nav aria-label="Contact and résumé">
           <a href="mailto:andrewjparkus@gmail.com">Email</a>
           <a href="https://www.linkedin.com/in/andrewparkus/">LinkedIn</a>
-          <a href="/portfolio/andrew-park-resume.pdf">Résumé <small>PDF</small></a>
+          <a href="/portfolio/andrew-park-resume.pdf">Résumé</a>
         </nav>
       </div>
       <img src="/portfolio/andrew-park.jpg" width="126" height="168" alt="Andrew Park">
@@ -36,7 +36,7 @@
       <div class="section-body">
         <div class="entry">
           <div class="school-identity">
-            <img src="/portfolio/logos/duke.png" alt="">
+            <img class="org-logo" src="/portfolio/logos/duke.png" alt="">
             <div>
               <h3><a href="https://www.duke.edu/">Duke University</a></h3>
               <p>B.S. in Mathematics and Computer Science</p>
@@ -84,7 +84,7 @@
         </details>
         <div class="entry">
           <div class="school-identity">
-            <img src="/portfolio/logos/stuyvesant.png" alt="">
+            <img class="org-logo" src="/portfolio/logos/stuyvesant.png" alt="">
             <div>
               <h3><a href="https://stuy.enschool.org/">Stuyvesant High School</a></h3>
               <p>National Merit Scholar · ACT 36</p>
@@ -97,15 +97,15 @@
     <section class="profile-section" aria-labelledby="experience">
       <h2 id="experience">Experience</h2>
       <div class="section-body">
-        <article class="job">
-          <img class="job-logo" src="/portfolio/logos/saba-capital.png" alt="">
+        <article class="resume-row">
+          <img class="org-logo" src="/portfolio/logos/saba-capital.png" alt="">
           <div class="job-head">
             <div><h3><a href="https://www.sabacapital.com/">Saba Capital</a></h3><p>Quantitative Researcher</p></div>
             <div class="job-meta"><span>Jan 2027 - Present</span><span>New York, NY</span></div>
           </div>
         </article>
-        <article class="job">
-          <img class="job-logo" src="/portfolio/logos/databallr.svg" alt="">
+        <article class="resume-row">
+          <img class="org-logo databallr" src="/portfolio/logos/databallr-dark.webp" alt="">
           <div>
             <div class="job-head">
               <div><h3><a href="https://databallr.com/">DataBallR</a></h3><p>Quantitative Research Intern</p></div>
@@ -114,8 +114,8 @@
             <p class="blurb">Developed Kalman models to estimate player impact on a common scale across college basketball, the G League, and the NBA.</p>
           </div>
         </article>
-        <article class="job">
-          <img class="job-logo" src="/portfolio/logos/duke.png" alt="">
+        <article class="resume-row">
+          <img class="org-logo" src="/portfolio/logos/duke.png" alt="">
           <div>
             <h3><a href="https://math.duke.edu/">Duke Mathematics</a></h3>
             <div class="subroles">
@@ -141,38 +141,49 @@
     <section class="profile-section" aria-labelledby="projects">
       <h2 id="projects">Projects</h2>
       <div class="section-body">
-        <div class="entry">
-          <h3>Election Trading Model</h3>
-          <p class="date">2022 - 2026</p>
-        </div>
-        <p class="blurb">Built a U.S. election model using polls and precinct returns dating back to 1912, and traded its forecasts on Polymarket and Kalshi.</p>
-        <div class="entry">
-          <h3 class="project-title"><img src="/portfolio/logos/duke-poker.webp" alt=""><a href="https://dukepoker.org/">Duke Poker Club</a></h3>
-          <p class="date">Jan 2025 - Present</p>
-        </div>
-        <p class="blurb">Relaunched the club and grew it to 120+ members. Interviewed by <cite>The Wall Street Journal</cite> about college poker and prediction markets.</p>
+        <article class="resume-row">
+          <img class="org-logo" src="/portfolio/logos/election-model.svg" alt="">
+          <div>
+            <div class="job-head">
+              <h3>Election Trading Model</h3>
+              <div class="job-meta">2022 - 2026</div>
+            </div>
+            <p class="blurb">Built a U.S. election model using polls and precinct returns dating back to 1912, and traded its forecasts on Polymarket and Kalshi.</p>
+          </div>
+        </article>
+        <article class="resume-row">
+          <img class="org-logo" src="/portfolio/logos/duke-poker.webp" alt="">
+          <div>
+            <div class="job-head">
+              <h3><a href="https://dukepoker.org/">Duke Poker Club</a></h3>
+              <div class="job-meta">Jan 2025 - Present</div>
+            </div>
+            <p class="blurb">Relaunched the club and grew it to 120+ members. Interviewed by <cite>The Wall Street Journal</cite>.</p>
+          </div>
+        </article>
       </div>
     </section>
     <section class="profile-section" aria-labelledby="hobbies">
       <h2 id="hobbies">Hobbies</h2>
-      <div class="section-body">
+      <div class="section-body indented">
         <dl class="pastimes">
           <div><dt>Currently Reading</dt><dd><cite>The Count of Monte Cristo</cite> by Alexandre Dumas.</dd></div>
           <div><dt>Typing</dt><dd>Top 500 globally on <a href="https://monkeytype.com/profile/andrewparkus">Monkeytype</a>.</dd></div>
-          <div><dt>Music</dt><dd>Classical piano. First violin with the <a href="https://www.nyys.org/">New York Youth Symphony</a> (2020 - 2024). Our 2022 debut album won the <a href="https://www.grammy.com/awards/categories/best-orchestral-performance/2023/">Grammy for Best Orchestral Performance</a> in 2023.</dd></div>
+          <div><dt>Music</dt><dd>Classical piano. First violin with the <a href="https://www.nyys.org/">New York Youth Symphony</a> (2020 - 2024), won the <a href="https://www.grammy.com/awards/categories/best-orchestral-performance/2023/">Grammy for Best Orchestral Performance</a> in 2023.</dd></div>
+          <div><dt>Languages</dt><dd>English and Korean (native), French (fluent).</dd></div>
         </dl>
         <div class="teams">
           <h3>Teams I follow</h3>
           <div class="record-grid" aria-label="Current primary team records">
-            <a class="record-card" href="https://www.mavs.com/">
+            <a class="record-card" href="https://www.espn.com/nba/team/_/name/dal/dallas-mavericks">
               <img src="/portfolio/logos/mavericks.png" alt="">
               <span><strong>Dallas Mavericks</strong><small data-record="mavericks" data-fallback="12–7">12–7</small></span>
             </a>
-            <a class="record-card" href="https://goduke.com/sports/football">
+            <a class="record-card" href="https://www.espn.com/college-football/team/_/id/150/duke-blue-devils">
               <img src="/portfolio/logos/duke.png" alt="">
               <span><strong>Duke FB</strong><small data-record="duke-football" data-fallback="7–4">7–4</small></span>
             </a>
-            <a class="record-card" href="https://goduke.com/sports/mens-basketball">
+            <a class="record-card" href="https://www.espn.com/mens-college-basketball/team/_/id/150/duke-blue-devils">
               <img src="/portfolio/logos/duke.png" alt="">
               <span><strong>Duke MBB</strong><small data-record="duke-basketball" data-fallback="5–2">5–2</small></span>
             </a>

@@ -10,36 +10,25 @@
 .panel-head h2 { padding: 0; border: 0; font-size: clamp(2rem, 3vw, 2.55rem); }
 .eyebrow { margin: 0 0 .2rem; color: #627066; font-size: .76rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
 .team-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.35rem; margin-top: 1.35rem; }
-.team-columns.two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 46rem; }
+.team-columns.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .team-column h3 { margin: 0; padding-bottom: .5rem; font: 400 1.2rem/1.2 'Instrument Serif', Georgia, serif; border-bottom: 1px solid #d9ddd8; }
 .player-list { list-style: none; padding: 0; margin: 0; }
-.player-list li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); column-gap: .55rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid #e4e7e2; }
-.rank { grid-row: span 2; display: grid; gap: .18rem; align-self: start; color: #6c756d; font-size: .76rem; font-weight: 600; padding-top: .2rem; }
+.player-list li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); column-gap: .55rem; align-items: center; padding: .78rem 0; border-bottom: 1px solid #e4e7e2; }
+.rank { grid-row: span 2; display: grid; gap: .2rem; align-self: start; color: #3d473f; font: 500 1.35rem/1 'Instrument Serif', Georgia, serif; padding-top: .1rem; }
 .trend { width: fit-content; font-size: .65rem; font-style: normal; font-weight: 650; line-height: 1; }
 .trend.up { color: #397445; }.trend.down { color: #a24538; }.trend.new { color: #486c8a; letter-spacing: .04em; }
 .player-list strong, .player-name > a { display: block; font-size: .91rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-list span { display: block; margin-top: .07rem; color: #69716a; font-size: .78rem; }
 .player-list dl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-column: 2; gap: .25rem; margin: .45rem 0 0; }
 .player-list dl div { min-width: 0; }.player-list dt { color: #737b74; font-size: .63rem; font-weight: 600; letter-spacing: .05em; }.player-list dd { margin: 0; color: #323b34; font-size: .78rem; font-variant-numeric: tabular-nums; }
-.nba-note { max-width: 50rem; margin: 1.5rem 0 0; color: #5f665f; font-size: .83rem; line-height: 1.55; }.nba-source { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid #d9ddd8; line-height: 1.5; }.nba-source a { font-size: inherit; }
+.nba-source { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid #d9ddd8; line-height: 1.5; }.nba-source a { font-size: inherit; }
 @media (max-width: 780px) { .team-columns, .team-columns.two { grid-template-columns: 1fr; gap: 1.7rem; } }
 @media (max-width: 540px) { .nba-head, .panel-head { align-items: start; flex-direction: column; gap: .45rem; } .award-tabs { gap: 1rem; } .player-list strong, .player-name > a { font-size: .95rem; } .player-list dl { max-width: none; gap: .2rem; } }
 
-.rank-key { margin: .65rem 0 0; color: #59625a; font-size: .82rem; }
-.nba-table .trend { display: inline-block; margin-left: .35rem; }
 .nba-source p + p { margin-top: .35rem; }
 .team-column { margin-top: 0; }
-.player-name a, .player-cell a { color: inherit; text-decoration: none; }
-.player-name a:hover, .player-cell a:hover { text-decoration: underline; }
-.player-name img, .player-cell img { display: inline-block; margin-right: .38rem; object-fit: contain; vertical-align: -.28rem; }
-.player-cell { text-align: left !important; }
+.player-name a { color: inherit; text-decoration: none; }
+.player-name a:hover { text-decoration: underline; }
+.player-name img { display: inline-block; margin-right: .38rem; object-fit: contain; vertical-align: -.28rem; }
 .trend span[aria-hidden] { color: inherit; font: inherit; margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.full-stats { margin-top: 1.5rem; font-size: .89rem; }
-.full-stats summary { cursor: pointer; width: fit-content; color: #424b44; }
-.stat-scroll { overflow: auto; margin-top: .65rem; }
-.nba-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .85rem; }
-.nba-table td, .nba-table th { padding: .55rem .45rem; text-align: right; border-bottom: 1px solid #dce0dc; white-space: nowrap; }
-.nba-table th { font-weight: 550; }
-.nba-table .player, .nba-table th[scope="row"], .nba-table th[rowspan] { text-align: left; }
-.nba-table th[rowspan] { vertical-align: top; }

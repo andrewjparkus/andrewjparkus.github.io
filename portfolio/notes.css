@@ -1,0 +1,20 @@
+.notes-page { width: min(100% - 4rem, 70rem); }
+.notes-page h1 { margin: 2.3rem 0 2rem; }
+.note-entry { border-top: 1px solid #d9ddd8; padding-top: 1.3rem; }
+.note-heading { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem; }
+.note-meta { margin: 0 0 .35rem; color: #5e6862; font-size: .85rem; }
+.note-entry h2 { padding: 0; border: 0; font-size: 2.15rem; }
+.note-entry > p { max-width: 58ch; margin-top: .45rem; color: #444c47; }
+.notes-file { flex: none; white-space: nowrap; }
+.notes-file small { margin-left: .25rem; }
+.notes-document { display: block; width: 100%; height: calc(100vh - 16rem); min-height: 45rem; margin-top: 1.5rem; border: 1px solid #d9ddd8; background: #f3f4f1; }
+.notes-mobile-pages { display: none; }
+@media (max-width: 540px) {
+  .notes-page { width: calc(100% - 2.5rem); }
+  .note-heading { align-items: start; flex-direction: column; gap: .7rem; }
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .notes-document { display: none; }
+  .notes-mobile-pages { display: block; margin-top: 1.25rem; }
+  .notes-mobile-pages img { display: block; width: 100%; height: auto; margin: .65rem 0 0; border: 1px solid #d9ddd8; background: #fff; }
+}
