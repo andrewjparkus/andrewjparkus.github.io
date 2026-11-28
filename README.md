@@ -1,13 +1,7 @@
-# andrewjparkus.github.io
+# Andrew Park
 
-The public site for a multi-league (NBA / G-League / college) RAPM analytics project — player ratings,
-career trajectories, a 2026-27 season projection, team pages, and an accuracy scoreboard.
+[Personal portfolio](https://andrewjparkus.github.io/) and [Daily RAPM](https://andrewjparkus.github.io/rapm.html), served by GitHub Pages from the root of main.
 
-**This repository is GENERATED — do not edit by hand.** The HTML/JS/CSS pages and all JSON data here are
-built by a deploy script in the private source project and copied into this checkout (the build clears
-everything here except `.git` on each deploy). Any manual edit is overwritten on the next publish.
+The portfolio source and assets live in `portfolio/`. After editing `portfolio/home.html`, copy it to `index.html` before committing.
 
-- Source of truth: the private `unified-rapm` project (site source + JSON exporters).
-- Published manually by the owner after a full site rebuild.
-
-Live site: https://andrewjparkus.github.io
+The private `unified-rapm` project generates the basketball pages and datasets. Its publisher preserves `portfolio/` and the separately generated `wnba/` site. Legacy player and comparison URLs continue to open the Explorer.

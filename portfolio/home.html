@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Andrew Park — Quantitative Research</title>
+  <meta name="description" content="Andrew Park studies mathematics and computer science at Duke. His work spans basketball player valuation, fluid dynamics, and election forecasting.">
+  <meta name="theme-color" content="#fafbf9">
+  <link rel="canonical" href="https://andrewjparkus.github.io/">
+  <link rel="icon" href="/portfolio/monogram.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/portfolio/style.css">
+  <script>
+    // Older RAPM pages link to the explicit index filename, including player comparisons.
+    const query = new URLSearchParams(location.search);
+    const fromWnba = document.referrer.startsWith(location.origin + '/wnba/');
+    if (location.pathname === '/index.html' || query.has('p') || query.has('q') || (location.pathname === '/' && fromWnba)) {
+      location.replace('/rapm.html' + location.search + location.hash);
+    }
+  </script>
+  <script src="/portfolio/surface.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast wrap">
+  <a class="mark" href="/" aria-label="Andrew Park, home">ap<span>.</span></a>
+  <nav aria-label="Main navigation">
+    <a href="#work">Work</a><a href="#about">About</a><a href="/portfolio/andrew-park-resume.pdf">Résumé</a>
+  </nav>
+</header>
+<main id="main">
+  <section class="hero wrap" aria-labelledby="name">
+    <div class="intro">
+      <h1 id="name">Andrew Park</h1>
+      <p class="role">Incoming Quantitative Researcher @ Saba Capital</p>
+      <p class="lead">I study mathematics and computer science at Duke. I build models of elections, basketball players, and atmospheres on worlds that spin fast enough to change shape.</p>
+      <div class="contacts"><a href="mailto:andrewjparkus@gmail.com">Email</a><a href="https://github.com/andrewjparkus">GitHub</a><a href="https://www.linkedin.com/in/andrewparkus/">LinkedIn</a></div>
+    </div>
+    <figure class="surface">
+      <div class="plot">
+        <canvas id="surface" width="660" height="390" role="img" aria-label="A tilted oblate spheroid with a shorter polar radius than equatorial radius."></canvas>
+        <noscript><img class="poster" src="/portfolio/surface.png" alt="A tilted oblate spheroid with its rotation axis marked."></noscript>
+      </div>
+      <figcaption><span>Geometry of a rotating body</span><span class="formula" aria-hidden="true">a ≥ c</span></figcaption>
+      <div class="controls" hidden><label for="flattening">Flattening</label><input id="flattening" type="range" min="0" max="0.42" step="0.01" value="0.22"><output for="flattening" id="value">0.22</output></div>
+    </figure>
+  </section>
+  <section class="work wrap" id="work" aria-labelledby="work-title">
+    <h2 id="work-title">Selected work</h2>
+    <article class="entry">
+      <div class="byline"><span>DataBallR</span><time datetime="2026-05">2026–present</time></div>
+      <div><h3>Daily RAPM</h3><p>How does a college player’s impact translate to the NBA? I built a Kalman model that follows players from college through the G League and into the NBA, putting their performance on a common scale. The explorer lets you follow a player game by game.</p><a class="worklink" href="/rapm.html">Explore the ratings</a></div>
+    </article>
+    <article class="entry">
+      <div class="byline"><span>Duke Mathematics</span><time datetime="2025-04">2025–present</time></div>
+      <div><h3>Atmospheres on rotating bodies</h3><p>A fast-spinning brown dwarf bulges at its equator. With Professor J. Thomas Beale, I study how that shape changes the flow of its atmosphere. Our Julia solver puts the shallow-water equations directly on the curved surface.</p><a class="worklink" href="https://github.com/chronicaria/beale-surface-solver">View the solver</a></div>
+    </article>
+    <article class="entry">
+      <div class="byline"><span>Independent research</span><time datetime="2022-06">2022–present</time></div>
+      <div><h3>Election forecasting</h3><p>I led a seven-person team building a U.S. election model from polls, demographics, and precinct returns going back to 1912. I use its forecasts to size positions across races that can all move together on election night.</p></div>
+    </article>
+  </section>
+  <section class="about wrap" id="about" aria-labelledby="about-title">
+    <h2 id="about-title">About</h2>
+    <div class="about-grid">
+      <div><h3>At Duke</h3><p>I’m in the class of 2028 and received the Julia Dale Prize for first-year mathematics. My coursework includes advanced probability, real analysis, and financial derivatives. I’ve also graded graduate mathematical finance.</p></div>
+      <div><h3>Away from the desk</h3><p>I play classical piano and played first violin in the New York Youth Symphony. At Duke, I relaunched the Poker Club and trained our intercollegiate team. My bookshelf leans toward nineteenth-century literature.</p></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><span>Andrew Park</span><a href="mailto:andrewjparkus@gmail.com">andrewjparkus@gmail.com</a></footer>
+</body>
+</html>
