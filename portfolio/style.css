@@ -33,7 +33,7 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .blurb { margin-top: .35rem; max-width: 62ch; color: #434a45; font-size: .95rem; }
 .blurb + .entry { margin-top: 1.55rem; }
 .courses { margin-top: .45rem; color: #414844; font-size: .9rem; }
-.courses summary { width: fit-content; cursor: pointer; padding: .15rem 0; }
+.courses summary { margin-left: 4.75rem; width: fit-content; cursor: pointer; padding: .15rem 0; }
 .courses summary:focus-visible { outline: 2px solid #365b73; outline-offset: 3px; }
 .site-tabs { display: flex; gap: 1.6rem; margin: 1.85rem 0 0; border-bottom: 1px solid #d9ddd8; }
 .site-tabs a { display: inline-block; padding: .5rem 0 .55rem; color: #60655f; text-decoration: none; }
@@ -70,3 +70,9 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
   .entry { flex-direction: column; gap: .15rem; }
   .entry .date { padding: 0; }
 }
+
+.location { margin-top: .2rem; color: #606760; font-size: .94rem; }
+.course-group h3 small { color: #626962; font-size: .78rem; font-weight: 400; margin-left: .5rem; }
+.course-group li strong { font-weight: 650; }
+.school-identity { display: flex; gap: .75rem; align-items: flex-start; }
+.school-identity img { width: 4rem; height: 2.7rem; flex: none; object-fit: contain; }

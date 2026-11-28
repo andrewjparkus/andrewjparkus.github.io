@@ -1,9 +1,50 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NBA — Andrew Park</title><meta name="description" content="Andrew Park's NBA award teams right now."><link rel="icon" href="/portfolio/monogram.svg" type="image/svg+xml"><link rel="stylesheet" href="/portfolio/style.css"><link rel="stylesheet" href="/portfolio/nba.css"></head>
-<body><main>
-  <nav class="site-tabs" aria-label="Pages"><a href="/">Profile</a><a href="/portfolio/nba.html" aria-current="page">NBA</a></nav>
-  <header class="nba-head"><div><h1>NBA</h1><p class="headline">Awards right now</p></div><p class="nba-date">Through games of November 27, 2026</p></header>
-  <section class="nba-section"><div class="nba-section-head"><h2 id="all-nba">All-NBA right now</h2><p>139 qualified players · positionless teams</p></div><div class="nba-table-wrap" role="region" aria-label="All-NBA selections" tabindex="0"><table class="nba-table" aria-label="All-NBA selections"><thead><tr><th>Team</th><th>#</th><th class="player">Player</th><th>Tm</th><th>W–L</th><th>G</th><th>PTS</th><th>REB</th><th>AST</th><th>TS%</th><th>BPM</th></tr></thead><tbody>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NBA — Andrew Park</title>
+  <meta name="description" content="Andrew Park's NBA award teams right now.">
+  <link rel="icon" href="/portfolio/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/portfolio/style.css">
+  <link rel="stylesheet" href="/portfolio/nba.css">
+  <script src="/portfolio/nba.js" defer></script>
+</head>
+<body>
+  <main>
+    <nav class="site-tabs" aria-label="Pages"><a href="/">Profile</a><a href="/portfolio/nba.html" aria-current="page">NBA</a></nav>
+    <header class="nba-head"><div><h1>NBA</h1><p class="headline">Awards right now</p></div><p class="nba-date">Through games of Nov. 27, 2026</p></header>
+    <nav class="award-tabs" aria-label="Award boards"><a href="#all-nba" data-panel-link="all-nba" aria-current="page">All-NBA</a><a href="#rookie" data-panel-link="rookie">Rookie</a><a href="#defense" data-panel-link="defense">DPOY</a></nav>
+
+    <section class="award-panel" id="all-nba" data-panel="all-nba" aria-labelledby="all-nba-title">
+      <header class="panel-head"><div><p class="eyebrow">Positionless teams</p><h2 id="all-nba-title">All-NBA</h2></div><p>139 qualified players</p></header>
+      <p class="rank-key">Selection rank change since Nov. 16</p>
+      <div class="team-columns three">
+        <section class="team-column"><h3>First team</h3><ol class="player-list">
+          <li><b class="rank">1<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Victor Wembanyama</strong><span>SAS · 16–4</span></div><dl><div><dt>PTS</dt><dd>30.4</dd></div><div><dt>REB</dt><dd>12.7</dd></div><div><dt>BPM</dt><dd>+16.1</dd></div></dl></li>
+          <li><b class="rank">2<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>Luka Dončić</strong><span>LAL · 15–4</span></div><dl><div><dt>PTS</dt><dd>36.3</dd></div><div><dt>AST</dt><dd>7.7</dd></div><div><dt>BPM</dt><dd>+7.8</dd></div></dl></li>
+          <li><b class="rank">3</b><div><strong>Giannis Antetokounmpo</strong><span>MIA · 11–7</span></div><dl><div><dt>PTS</dt><dd>28.1</dd></div><div><dt>REB</dt><dd>13.3</dd></div><div><dt>BPM</dt><dd>+8.6</dd></div></dl></li>
+          <li><b class="rank">4</b><div><strong>Nikola Jokić</strong><span>DEN · 11–6</span></div><dl><div><dt>PTS</dt><dd>24.2</dd></div><div><dt>AST</dt><dd>9.3</dd></div><div><dt>BPM</dt><dd>+8.4</dd></div></dl></li>
+          <li><b class="rank">5</b><div><strong>Alperen Şengün</strong><span>HOU · 14–5</span></div><dl><div><dt>PTS</dt><dd>22.0</dd></div><div><dt>REB</dt><dd>9.3</dd></div><div><dt>BPM</dt><dd>+8.6</dd></div></dl></li>
+        </ol></section>
+        <section class="team-column"><h3>Second team</h3><ol class="player-list" start="6">
+          <li><b class="rank">6<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Shai Gilgeous-Alexander</strong><span>OKC · 10–9</span></div><dl><div><dt>PTS</dt><dd>32.1</dd></div><div><dt>AST</dt><dd>4.7</dd></div><div><dt>BPM</dt><dd>+7.8</dd></div></dl></li>
+          <li><b class="rank">7<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>Jayson Tatum</strong><span>BOS · 12–7</span></div><dl><div><dt>PTS</dt><dd>26.9</dd></div><div><dt>AST</dt><dd>6.7</dd></div><div><dt>BPM</dt><dd>+6.7</dd></div></dl></li>
+          <li><b class="rank">8<i class="trend up" title="Up 2 places since Nov. 16"><span class="sr-only">Up 2 places since Nov. 16</span><span aria-hidden="true">↑2</span></i></b><div><strong>Jamal Murray</strong><span>DEN · 11–6</span></div><dl><div><dt>PTS</dt><dd>26.4</dd></div><div><dt>AST</dt><dd>5.4</dd></div><div><dt>BPM</dt><dd>+6.2</dd></div></dl></li>
+          <li><b class="rank">9<i class="trend up" title="Up 4 places since Nov. 16"><span class="sr-only">Up 4 places since Nov. 16</span><span aria-hidden="true">↑4</span></i></b><div><strong>Karl-Anthony Towns</strong><span>NYK · 12–7</span></div><dl><div><dt>PTS</dt><dd>21.1</dd></div><div><dt>REB</dt><dd>13.4</dd></div><div><dt>BPM</dt><dd>+7.7</dd></div></dl></li>
+          <li><b class="rank">10<i class="trend new" title="New to the board since Nov. 16"><span class="sr-only">New to the board since Nov. 16</span><span aria-hidden="true">NEW</span></i></b><div><strong>Cooper Flagg</strong><span>DAL · 12–7</span></div><dl><div><dt>PTS</dt><dd>24.8</dd></div><div><dt>AST</dt><dd>6.8</dd></div><div><dt>BPM</dt><dd>+6.9</dd></div></dl></li>
+        </ol></section>
+        <section class="team-column"><h3>Third team</h3><ol class="player-list" start="11">
+          <li><b class="rank">11</b><div><strong>Deni Avdija</strong><span>POR · 13–6</span></div><dl><div><dt>PTS</dt><dd>24.9</dd></div><div><dt>AST</dt><dd>6.2</dd></div><div><dt>BPM</dt><dd>+7.2</dd></div></dl></li>
+          <li><b class="rank">12<i class="trend down" title="Down 4 places since Nov. 16"><span class="sr-only">Down 4 places since Nov. 16</span><span aria-hidden="true">↓4</span></i></b><div><strong>Cade Cunningham</strong><span>DET · 12–6</span></div><dl><div><dt>PTS</dt><dd>24.2</dd></div><div><dt>AST</dt><dd>8.3</dd></div><div><dt>BPM</dt><dd>+5.2</dd></div></dl></li>
+          <li><b class="rank">13<i class="trend down" title="Down 4 places since Nov. 16"><span class="sr-only">Down 4 places since Nov. 16</span><span aria-hidden="true">↓4</span></i></b><div><strong>Tyrese Maxey</strong><span>PHI · 16–4</span></div><dl><div><dt>PTS</dt><dd>25.3</dd></div><div><dt>AST</dt><dd>5.7</dd></div><div><dt>BPM</dt><dd>+3.5</dd></div></dl></li>
+          <li><b class="rank">14<i class="trend new" title="New to the board since Nov. 16"><span class="sr-only">New to the board since Nov. 16</span><span aria-hidden="true">NEW</span></i></b><div><strong>Jalen Brunson</strong><span>NYK · 12–7</span></div><dl><div><dt>PTS</dt><dd>26.2</dd></div><div><dt>AST</dt><dd>6.0</dd></div><div><dt>BPM</dt><dd>+3.6</dd></div></dl></li>
+          <li><b class="rank">15<i class="trend new" title="New to the board since Nov. 16"><span class="sr-only">New to the board since Nov. 16</span><span aria-hidden="true">NEW</span></i></b><div><strong>Kevin Durant</strong><span>HOU · 14–5</span></div><dl><div><dt>PTS</dt><dd>21.5</dd></div><div><dt>AST</dt><dd>3.7</dd></div><div><dt>BPM</dt><dd>+2.8</dd></div></dl></li>
+        </ol></section>
+      </div>
+      <details class="full-stats"><summary>Full player statistics</summary>
+        <div class="stat-scroll" tabindex="0" role="region" aria-label="Scrollable player statistics">
+<table class="nba-table" aria-label="All-NBA selections"><thead><tr><th>Team</th><th>#</th><th class="player">Player</th><th>Tm</th><th>W–L</th><th>G</th><th>PTS</th><th>REB</th><th>AST</th><th>TS%</th><th>BPM</th></tr></thead><tbody>
 <tr><th rowspan="5">First</th><td>1</td><th scope="row">Victor Wembanyama</th><td>SAS</td><td>16–4</td><td>19</td><td>30.4</td><td>12.7</td><td>3.1</td><td>61.8</td><td>+16.1</td></tr>
 <tr><td>2</td><th scope="row">Luka Dončić</th><td>LAL</td><td>15–4</td><td>17</td><td>36.3</td><td>6.6</td><td>7.7</td><td>61.2</td><td>+7.8</td></tr>
 <tr><td>3</td><th scope="row">Giannis Antetokounmpo</th><td>MIA</td><td>11–7</td><td>17</td><td>28.1</td><td>13.3</td><td>5.2</td><td>63.4</td><td>+8.6</td></tr>
@@ -19,8 +60,33 @@
 <tr><td>13</td><th scope="row">Tyrese Maxey</th><td>PHI</td><td>16–4</td><td>19</td><td>25.3</td><td>3.2</td><td>5.7</td><td>62.4</td><td>+3.5</td></tr>
 <tr><td>14</td><th scope="row">Jalen Brunson</th><td>NYK</td><td>12–7</td><td>19</td><td>26.2</td><td>3.1</td><td>6.0</td><td>54.9</td><td>+3.6</td></tr>
 <tr><td>15</td><th scope="row">Kevin Durant</th><td>HOU</td><td>14–5</td><td>19</td><td>21.5</td><td>5.6</td><td>3.7</td><td>64.9</td><td>+2.8</td></tr>
-</tbody></table></div></section>
-  <section class="nba-section"><div class="nba-section-head"><h2 id="rookie">All-Rookie right now</h2><p>Rookie of the Year leader · Darius Acuff Jr.</p></div><div class="nba-table-wrap" role="region" aria-label="All-Rookie selections and Rookie of the Year estimates" tabindex="0"><table class="nba-table" aria-label="All-Rookie selections and Rookie of the Year estimates"><thead><tr><th>Team</th><th>#</th><th class="player">Player</th><th>Tm</th><th>W–L</th><th>G</th><th>PTS</th><th>REB</th><th>AST</th><th>TS%</th><th>BPM</th><th>ROY</th></tr></thead><tbody>
+</tbody></table>
+        </div>
+      </details>
+    </section>
+
+    <section class="award-panel" id="rookie" data-panel="rookie" aria-labelledby="rookie-title">
+      <header class="panel-head"><div><p class="eyebrow">41-player pool</p><h2 id="rookie-title">All-Rookie</h2></div><p>ROY leader · Darius Acuff Jr.</p></header>
+      <p class="rank-key">Selection rank change since Nov. 16</p>
+      <div class="team-columns two">
+        <section class="team-column"><h3>First team</h3><ol class="player-list">
+          <li><b class="rank">1</b><div><strong>Cameron Boozer</strong><span>MEM · 15–5</span></div><dl><div><dt>PTS</dt><dd>16.6</dd></div><div><dt>BPM</dt><dd>+2.3</dd></div><div><dt>ROY</dt><dd>54%</dd></div></dl></li>
+          <li><b class="rank">2<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Yaxel Lendeborg</strong><span>GSW · 10–9</span></div><dl><div><dt>PTS</dt><dd>18.9</dd></div><div><dt>BPM</dt><dd>+0.1</dd></div><div><dt>ROY</dt><dd>42%</dd></div></dl></li>
+          <li><b class="rank">3<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>Darius Acuff Jr.</strong><span>SAC · 2–16</span></div><dl><div><dt>PTS</dt><dd>24.4</dd></div><div><dt>BPM</dt><dd>−3.2</dd></div><div><dt>ROY</dt><dd>65%</dd></div></dl></li>
+          <li><b class="rank">4<i class="trend up" title="Up 3 places since Nov. 16"><span class="sr-only">Up 3 places since Nov. 16</span><span aria-hidden="true">↑3</span></i></b><div><strong>AJ Dybantsa</strong><span>WAS · 7–12</span></div><dl><div><dt>PTS</dt><dd>16.7</dd></div><div><dt>BPM</dt><dd>−3.8</dd></div><div><dt>ROY</dt><dd>6%</dd></div></dl></li>
+          <li><b class="rank">5<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>Caleb Wilson</strong><span>CHI · 6–12</span></div><dl><div><dt>PTS</dt><dd>18.9</dd></div><div><dt>BPM</dt><dd>−1.6</dd></div><div><dt>ROY</dt><dd>5%</dd></div></dl></li>
+        </ol></section>
+        <section class="team-column"><h3>Second team</h3><ol class="player-list" start="6">
+          <li><b class="rank">6<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>Darryn Peterson</strong><span>UTA · 3–17</span></div><dl><div><dt>PTS</dt><dd>16.2</dd></div><div><dt>BPM</dt><dd>−0.5</dd></div><div><dt>ROY</dt><dd>7%</dd></div></dl></li>
+          <li><b class="rank">7<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>Aday Mara</strong><span>OKC · 10–9</span></div><dl><div><dt>PTS</dt><dd>10.0</dd></div><div><dt>BPM</dt><dd>+0.8</dd></div><div><dt>ROY</dt><dd>1%</dd></div></dl></li>
+          <li><b class="rank">8<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Meleek Thomas</strong><span>CLE · 9–10</span></div><dl><div><dt>PTS</dt><dd>12.4</dd></div><div><dt>BPM</dt><dd>−0.1</dd></div><div><dt>ROY</dt><dd>1%</dd></div></dl></li>
+          <li><b class="rank">9<i class="trend new" title="New to the board since Nov. 16"><span class="sr-only">New to the board since Nov. 16</span><span aria-hidden="true">NEW</span></i></b><div><strong>Brayden Burries</strong><span>MIL · 2–18</span></div><dl><div><dt>PTS</dt><dd>11.6</dd></div><div><dt>BPM</dt><dd>−1.3</dd></div><div><dt>ROY</dt><dd>&lt;1%</dd></div></dl></li>
+          <li><b class="rank">10<i class="trend down" title="Down 2 places since Nov. 16"><span class="sr-only">Down 2 places since Nov. 16</span><span aria-hidden="true">↓2</span></i></b><div><strong>Keaton Wagler</strong><span>LAC · 4–14</span></div><dl><div><dt>PTS</dt><dd>10.9</dd></div><div><dt>BPM</dt><dd>−2.9</dd></div><div><dt>ROY</dt><dd>&lt;1%</dd></div></dl></li>
+        </ol></section>
+      </div>
+      <details class="full-stats"><summary>Full player statistics</summary>
+        <div class="stat-scroll" tabindex="0" role="region" aria-label="Scrollable player statistics">
+<table class="nba-table" aria-label="All-Rookie selections and Rookie of the Year estimates"><thead><tr><th>Team</th><th>#</th><th class="player">Player</th><th>Tm</th><th>W–L</th><th>G</th><th>PTS</th><th>REB</th><th>AST</th><th>TS%</th><th>BPM</th><th>ROY</th></tr></thead><tbody>
 <tr><th rowspan="5">First</th><td>1</td><th scope="row">Cameron Boozer</th><td>MEM</td><td>15–5</td><td>16</td><td>16.6</td><td>9.2</td><td>5.3</td><td>55.1</td><td>+2.3</td><td>54%</td></tr>
 <tr><td>2</td><th scope="row">Yaxel Lendeborg</th><td>GSW</td><td>10–9</td><td>19</td><td>18.9</td><td>7.4</td><td>3.5</td><td>56.4</td><td>+0.1</td><td>42%</td></tr>
 <tr><td>3</td><th scope="row">Darius Acuff Jr.</th><td>SAC</td><td>2–16</td><td>18</td><td>24.4</td><td>3.4</td><td>7.3</td><td>50.5</td><td>−3.2</td><td>65%</td></tr>
@@ -31,8 +97,34 @@
 <tr><td>8</td><th scope="row">Meleek Thomas</th><td>CLE</td><td>9–10</td><td>16</td><td>12.4</td><td>2.8</td><td>1.8</td><td>58.9</td><td>−0.1</td><td>1%</td></tr>
 <tr><td>9</td><th scope="row">Brayden Burries</th><td>MIL</td><td>2–18</td><td>20</td><td>11.6</td><td>5.6</td><td>2.5</td><td>56.1</td><td>−1.3</td><td>&lt;1%</td></tr>
 <tr><td>10</td><th scope="row">Keaton Wagler</th><td>LAC</td><td>4–14</td><td>18</td><td>10.9</td><td>3.4</td><td>2.6</td><td>52.9</td><td>−2.9</td><td>&lt;1%</td></tr>
-</tbody></table></div></section>
-  <section class="nba-section"><div class="nba-section-head"><h2 id="defense">DPOY right now</h2><p>Victor Wembanyama leads at 92% of maximum voting points.</p></div><div class="nba-table-wrap" role="region" aria-label="All-Defensive selections and Defensive Player of the Year estimates" tabindex="0"><table class="nba-table" aria-label="All-Defensive selections and Defensive Player of the Year estimates"><thead><tr><th>Team</th><th>#</th><th class="player">Player</th><th>Tm</th><th>W–L</th><th>G</th><th>STL</th><th>BLK</th><th>DRB</th><th>DWS</th><th>DBPM</th><th>DPOY</th></tr></thead><tbody>
+</tbody></table>
+        </div>
+      </details>
+    </section>
+
+    <section class="award-panel" id="defense" data-panel="defense" aria-labelledby="defense-title">
+      <header class="panel-head"><div><p class="eyebrow">205-player pool</p><h2 id="defense-title">DPOY &amp; All-Defense</h2></div><p>DPOY leader · Victor Wembanyama</p></header>
+      <p class="rank-key">Selection rank change since Nov. 16</p>
+      <div class="team-columns two">
+        <section class="team-column"><h3>First team</h3><ol class="player-list">
+          <li><b class="rank">1</b><div><strong>Victor Wembanyama</strong><span>SAS · 16–4</span></div><dl><div><dt>STL</dt><dd>1.4</dd></div><div><dt>BLK</dt><dd>3.7</dd></div><div><dt>DPOY</dt><dd>92%</dd></div></dl></li>
+          <li><b class="rank">2<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Dyson Daniels</strong><span>ATL · 12–6</span></div><dl><div><dt>STL</dt><dd>3.1</dd></div><div><dt>BLK</dt><dd>0.3</dd></div><div><dt>DPOY</dt><dd>24%</dd></div></dl></li>
+          <li><b class="rank">3<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Ausar Thompson</strong><span>DET · 12–6</span></div><dl><div><dt>STL</dt><dd>1.5</dd></div><div><dt>BLK</dt><dd>1.0</dd></div><div><dt>DPOY</dt><dd>9%</dd></div></dl></li>
+          <li><b class="rank">4<i class="trend up" title="Up 1 places since Nov. 16"><span class="sr-only">Up 1 places since Nov. 16</span><span aria-hidden="true">↑1</span></i></b><div><strong>Rudy Gobert</strong><span>MIN · 14–6</span></div><dl><div><dt>STL</dt><dd>0.7</dd></div><div><dt>BLK</dt><dd>0.9</dd></div><div><dt>DPOY</dt><dd>5%</dd></div></dl></li>
+          <li><b class="rank">5<i class="trend down" title="Down 3 places since Nov. 16"><span class="sr-only">Down 3 places since Nov. 16</span><span aria-hidden="true">↓3</span></i></b><div><strong>Derrick White</strong><span>BOS · 12–7</span></div><dl><div><dt>STL</dt><dd>1.2</dd></div><div><dt>BLK</dt><dd>0.6</dd></div><div><dt>DPOY</dt><dd>1%</dd></div></dl></li>
+        </ol></section>
+        <section class="team-column"><h3>Second team</h3><ol class="player-list" start="6">
+          <li><b class="rank">6<i class="trend new" title="New to the board since Nov. 16"><span class="sr-only">New to the board since Nov. 16</span><span aria-hidden="true">NEW</span></i></b><div><strong>Matisse Thybulle</strong><span>LAL · 15–4</span></div><dl><div><dt>STL</dt><dd>2.4</dd></div><div><dt>BLK</dt><dd>1.0</dd></div><div><dt>DPOY</dt><dd>3%</dd></div></dl></li>
+          <li><b class="rank">7<i class="trend down" title="Down 1 places since Nov. 16"><span class="sr-only">Down 1 places since Nov. 16</span><span aria-hidden="true">↓1</span></i></b><div><strong>OG Anunoby</strong><span>NYK · 12–7</span></div><dl><div><dt>STL</dt><dd>1.1</dd></div><div><dt>BLK</dt><dd>0.9</dd></div><div><dt>DPOY</dt><dd>1%</dd></div></dl></li>
+          <li><b class="rank">8</b><div><strong>Jaden McDaniels</strong><span>MIN · 14–6</span></div><dl><div><dt>STL</dt><dd>1.3</dd></div><div><dt>BLK</dt><dd>1.0</dd></div><div><dt>DPOY</dt><dd>4%</dd></div></dl></li>
+          <li><b class="rank">9<i class="trend down" title="Down 2 places since Nov. 16"><span class="sr-only">Down 2 places since Nov. 16</span><span aria-hidden="true">↓2</span></i></b><div><strong>Bam Adebayo</strong><span>MIA · 11–7</span></div><dl><div><dt>STL</dt><dd>1.9</dd></div><div><dt>BLK</dt><dd>0.8</dd></div><div><dt>DPOY</dt><dd>1%</dd></div></dl></li>
+          <li><b class="rank">10<i class="trend new" title="New to the board since Nov. 16"><span class="sr-only">New to the board since Nov. 16</span><span aria-hidden="true">NEW</span></i></b><div><strong>Devin Vassell</strong><span>SAS · 16–4</span></div><dl><div><dt>STL</dt><dd>1.6</dd></div><div><dt>BLK</dt><dd>0.4</dd></div><div><dt>DPOY</dt><dd>2%</dd></div></dl></li>
+        </ol></section>
+      </div>
+      <p class="nba-note">ROY and DPOY figures estimate each player’s share of the maximum voting points available to a candidate. The model estimates each player independently.</p>
+      <details class="full-stats"><summary>Full player statistics</summary>
+        <div class="stat-scroll" tabindex="0" role="region" aria-label="Scrollable player statistics">
+<table class="nba-table" aria-label="All-Defensive selections and Defensive Player of the Year estimates"><thead><tr><th>Team</th><th>#</th><th class="player">Player</th><th>Tm</th><th>W–L</th><th>G</th><th>STL</th><th>BLK</th><th>DRB</th><th>DWS</th><th>DBPM</th><th>DPOY</th></tr></thead><tbody>
 <tr><th rowspan="5">First</th><td>1</td><th scope="row">Victor Wembanyama</th><td>SAS</td><td>16–4</td><td>19</td><td>1.4</td><td>3.7</td><td>9.8</td><td>1.9</td><td>+4.9</td><td>92%</td></tr>
 <tr><td>2</td><th scope="row">Dyson Daniels</th><td>ATL</td><td>12–6</td><td>18</td><td>3.1</td><td>0.3</td><td>4.5</td><td>1.2</td><td>+4.0</td><td>24%</td></tr>
 <tr><td>3</td><th scope="row">Ausar Thompson</th><td>DET</td><td>12–6</td><td>17</td><td>1.5</td><td>1.0</td><td>6.2</td><td>1.1</td><td>+3.5</td><td>9%</td></tr>
@@ -43,6 +135,11 @@
 <tr><td>8</td><th scope="row">Jaden McDaniels</th><td>MIN</td><td>14–6</td><td>20</td><td>1.3</td><td>1.0</td><td>4.8</td><td>1.3</td><td>+2.6</td><td>4%</td></tr>
 <tr><td>9</td><th scope="row">Bam Adebayo</th><td>MIA</td><td>11–7</td><td>18</td><td>1.9</td><td>0.8</td><td>5.4</td><td>0.7</td><td>+0.6</td><td>1%</td></tr>
 <tr><td>10</td><th scope="row">Devin Vassell</th><td>SAS</td><td>16–4</td><td>18</td><td>1.6</td><td>0.4</td><td>3.4</td><td>1.0</td><td>+2.2</td><td>2%</td></tr>
-</tbody></table></div><p class="nba-note">Rows show projected team selections. The ROY and DPOY columns estimate each player’s share of the maximum voting points a single candidate could receive.</p></section>
-  <footer class="nba-source">Andrew Park’s award models use historical voting results and player statistics from <a href="https://www.basketball-reference.com/awards/">Basketball-Reference</a>.</footer>
-</main></body></html>
+</tbody></table>
+        </div>
+      </details>
+    </section>
+    <footer class="nba-source">Andrew Park’s award models use historical voting results and player statistics from <a href="https://www.basketball-reference.com/awards/">Basketball-Reference</a>.</footer>
+  </main>
+</body>
+</html>
