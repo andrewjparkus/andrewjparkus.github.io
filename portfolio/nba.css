@@ -8,15 +8,14 @@
 .award-panel { margin-top: 2.25rem; }
 .panel-head { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem; padding-bottom: .85rem; border-bottom: 1px solid #cfd5cf; }
 .panel-head h2 { padding: 0; border: 0; font-size: clamp(2rem, 3vw, 2.55rem); }
-.eyebrow { margin: 0 0 .2rem; color: #627066; font-size: .76rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
 .team-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.35rem; margin-top: 1.35rem; }
 .team-columns.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.team-column h3 { margin: 0; padding-bottom: .5rem; font: 400 1.2rem/1.2 'Instrument Serif', Georgia, serif; border-bottom: 1px solid #d9ddd8; }
+.team-column h3 { margin: 0; padding-bottom: .5rem; font: 400 1.2rem/1.2 var(--display-font); border-bottom: 1px solid #d9ddd8; }
 .player-list { list-style: none; padding: 0; margin: 0; }
 .player-list li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); column-gap: .55rem; align-items: center; padding: .78rem 0; border-bottom: 1px solid #e4e7e2; }
-.rank { grid-row: span 2; display: grid; gap: .2rem; align-self: start; color: #3d473f; font: 500 1.35rem/1 'Instrument Serif', Georgia, serif; padding-top: .1rem; }
-.trend { width: fit-content; font-size: .65rem; font-style: normal; font-weight: 650; line-height: 1; }
-.trend.up { color: #397445; }.trend.down { color: #a24538; }.trend.new { color: #486c8a; letter-spacing: .04em; }
+.rank { grid-row: span 2; display: grid; gap: .2rem; align-self: start; color: #3d473f; font: 500 1.35rem/1 var(--display-font); padding-top: .1rem; }
+.trend { width: fit-content; font: 700 1rem/1.15 'DM Sans', Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.trend.up { color: #28663b; }.trend.down { color: #96382e; }.trend.new { color: #486c8a; letter-spacing: .04em; }
 .player-list strong, .player-name > a { display: block; font-size: .91rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-list span { display: block; margin-top: .07rem; color: #69716a; font-size: .78rem; }
 .player-list dl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-column: 2; gap: .25rem; margin: .45rem 0 0; }

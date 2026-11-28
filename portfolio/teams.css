@@ -7,7 +7,6 @@
 .record-card strong, .record-card small { display: block; }
 .record-card strong { font-weight: 500; font-size: .94rem; line-height: 1.35; }
 .record-card small { font-size: .87rem; color: #515953; font-variant-numeric: tabular-nums; }
-.records-note { color: #626962; font-size: .8rem; }
 @media (max-width: 640px) {
   .record-grid { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 }
