@@ -76,3 +76,42 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .course-group li strong { font-weight: 650; }
 .school-identity { display: flex; gap: .75rem; align-items: flex-start; }
 .school-identity img { width: 4rem; height: 2.7rem; flex: none; object-fit: contain; }
+
+.honors { display: flex; flex-wrap: wrap; gap: .2rem .85rem; list-style: none; margin: .4rem 0 0; padding: 0; color: #535d57; font-size: .85rem; }
+.honors li { border-bottom: 1px solid #dedfd9; }
+.course-group li a, .blurb a { font: inherit; }
+.job { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: .75rem; }
+.job + .job { margin-top: 1.65rem; }
+.job-logo { width: 2.65rem; height: 2.65rem; justify-self: center; object-fit: contain; }
+.job h3, .job h4 { margin: 0; font: 550 1rem/1.5 'DM Sans', Arial, sans-serif; }
+.job h3 a, .job h4 a { color: inherit; font: inherit; }
+.job-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .3rem 1rem; }
+.job-head p { color: #565c57; }
+.job-meta { flex: none; text-align: right; font-size: .875rem; color: #565c57; font-variant-numeric: tabular-nums; }
+.job-meta span { display: block; }
+.subroles { margin: .65rem 0 0 .2rem; padding-left: 1rem; border-left: 1px solid #d2d8d3; }
+.subrole { position: relative; }
+.subrole + .subrole { margin-top: 1.05rem; }
+.subrole::before { content: ''; position: absolute; top: .57rem; left: -1.23rem; width: .4rem; height: .4rem; border-radius: 50%; background: #7d8c80; }
+.subrole h4 { font-size: .95rem; }
+.project-title { display: flex; gap: .6rem; align-items: center; }
+.project-title img { width: 2rem; height: 2rem; }
+.notes-page h1 { margin: 2.3rem 0 2rem; }
+.note-entry { max-width: 42rem; border-top: 1px solid #d9ddd8; padding-top: 1.4rem; }
+.note-meta { margin-bottom: .4rem; color: #5e6862; font-size: .85rem; }
+.note-entry h2 { border: 0; font-size: 2.15rem; }
+.note-entry h2 a { font: inherit; color: inherit; text-decoration: none; }
+.note-entry h2 a:hover { text-decoration: underline; }
+.note-entry > p:not(.note-meta) { max-width: 56ch; color: #444c47; }
+.notes-file { display: inline-block; margin: 1rem 0 1.4rem; }
+.notes-file small { margin-left: .25rem; }
+.chapters { border-top: 1px solid #d9ddd8; padding-top: .7rem; }
+.chapters summary { width: fit-content; cursor: pointer; }
+.chapters ul { margin: .5rem 0 0; padding: 0; list-style: none; }
+.chapters li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #e4e6e2; padding: .5rem 0; }
+.chapters li span { color: #667169; font-size: .875rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) {
+  .job { grid-template-columns: 2.75rem minmax(0, 1fr); gap: .6rem; }
+  .job-head { flex-direction: column; }
+  .job-meta { text-align: left; }
+}

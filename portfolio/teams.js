@@ -22,8 +22,7 @@ async function refreshRecords() {
     document.querySelector(`[data-record="${name}"]`).textContent = record;
   }
   const today = new Date();
-  const shortMonth = today.toLocaleDateString('en-US', { month: 'short' });
-  const month = shortMonth === 'May' ? shortMonth : shortMonth + '.';
+  const month = today.toLocaleDateString('en-US', { month: 'short' });
   const checked = `${month} ${today.getDate()}, ${today.getFullYear()}`;
   document.getElementById('records-note').textContent = `Overall records · ESPN · Checked ${checked}`;
 }

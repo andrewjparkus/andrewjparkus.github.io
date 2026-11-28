@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <linearGradient id="logoGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFD175"/>
+      <stop offset="100%" stop-color="#E89B2A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Bold D shape -->
+  <path
+    d="M25 15 L25 85 L50 85 C75 85 85 68 85 50 C85 32 75 15 50 15 Z"
+    fill="url(#logoGold)"
+  />
+
+  <!-- Basketball cutout -->
+  <circle cx="52" cy="50" r="22" fill="#1C2333"/>
+
+  <!-- Vertical seam left curve -->
+  <path
+    d="M52 28 C44 40 44 60 52 72"
+    fill="none"
+    stroke="#FFD175"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <!-- Vertical seam right curve -->
+  <path
+    d="M52 28 C60 40 60 60 52 72"
+    fill="none"
+    stroke="#FFD175"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <!-- Horizontal seam -->
+  <path
+    d="M30 50 C42 44 62 44 74 50"
+    fill="none"
+    stroke="#FFD175"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+</svg>
