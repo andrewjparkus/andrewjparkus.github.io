@@ -29,6 +29,15 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .entry h3 { font: 550 1rem/1.45 'DM Sans', Arial, sans-serif; }
 .entry p { color: #565c57; }
 .entry .date { font-size: .875rem; white-space: nowrap; padding-top: .12rem; }
+.entry h3 a { color: inherit; font: inherit; text-decoration-thickness: 1px; }
+.blurb { margin-top: .35rem; max-width: 62ch; color: #434a45; font-size: .95rem; }
+.blurb + .entry { margin-top: 1.55rem; }
+.courses { margin-top: .45rem; color: #414844; font-size: .9rem; }
+.courses summary { width: fit-content; cursor: pointer; padding: .15rem 0; }
+.courses summary:focus-visible { outline: 2px solid #365b73; outline-offset: 3px; }
+.courses dl { border-left: 1px solid #d9ddd8; padding-left: 1rem; margin: .65rem 0 1.3rem .15rem; }
+.courses dt { font-weight: 550; margin-top: .6rem; }
+.courses dd { margin: .1rem 0 0; color: #565c57; }
 @media (max-width: 540px) {
   main { width: calc(100% - 2.5rem); margin-top: 2.8rem; }
   header { align-items: start; gap: 1rem; }
