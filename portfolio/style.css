@@ -116,3 +116,26 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .market-logos img { position: absolute; object-fit: contain; }
 .market-logos img:first-child { inset: 0 auto auto 0; width: 48%; height: 58%; }
 .market-logos img:last-child { inset: auto 0 0 auto; width: 59%; height: 59%; border-radius: 23%; }
+
+/* Education meta column, course list, hobby rows (2026-12-01) */
+.entry .date span { display: block; text-align: right; }
+.entry .date span + span { color: #606760; }
+.course-list { margin: .75rem 0 0 var(--text-inset); padding: 0; background: none; display: grid; gap: 1.1rem; }
+.course-group { padding: 0; }
+.course-group + .course-group { border-top: 0; }
+.course-group h3 { padding-bottom: .35rem; margin-bottom: .45rem; border-bottom: 1px solid #e3e5e1; color: #414844; font-size: .875rem; }
+.course-group ul { display: block; margin: 0; }
+.course-group li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1rem; padding: .18rem 0; line-height: 1.45; }
+.course-group li span { margin: 0; font-size: .84rem; line-height: inherit; }
+.pastime-list { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .35rem 1rem; margin: .2rem 0 0; padding: 0; }
+.pastime-list li { display: contents; }
+.pastime-list strong { color: #565c57; font-weight: 400; }
+.pastime-list p { margin: 0; }
+@media (max-width: 540px) {
+  .entry .date span { text-align: left; }
+  .course-list { margin-left: 0; }
+  .course-group li { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; }
+  .pastime-list { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .pastime-list li + li strong { margin-top: .5rem; }
+  .pastime-list strong { display: block; }
+}
