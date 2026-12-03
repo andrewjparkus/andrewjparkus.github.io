@@ -1,3 +1,4 @@
+/* named status.js, not stat.js: ad/tracker blockers block "/stat.js" URLs */
 /* STAT: build status — feed freshness, model notes, source tables. Everything comes from T.H.meta. */
 (function () {
   if (!document.getElementById('css-STAT')) {
