@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en" class="lk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hoops Terminal</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css?v=f876296e">
+<style id="gate-css">
+/* login gate (publish build only); tokens come from style.css */
+html.lk body > :not(#gate) { display: none !important; }
+html:not(.lk) #gate { display: none; }
+#gate { position: fixed; inset: 0; display: grid; grid-template-rows: var(--top, 34px) 1fr var(--foot, 24px); background: var(--bg, #08080a); z-index: 100; font: 13px/1.4 var(--sans); }
+#gate .sp { flex: 1; }
+#gate .g-top, #gate .g-foot { display: flex; align-items: center; gap: 14px; padding: 0 12px; font: 10.5px var(--mono); color: var(--mu); letter-spacing: .04em; }
+#gate .g-top { border-bottom: 1px solid var(--ln); }
+#gate .g-foot { border-top: 1px solid var(--ln); grid-row: 3; }
+#gate .g-brand { font: 600 11px/1 var(--mono); letter-spacing: .14em; color: var(--am); display: flex; align-items: center; gap: 7px; }
+#gate .g-brand i { width: 7px; height: 13px; background: var(--am); display: inline-block; animation: blink 1.1s steps(1) infinite; }
+#gate .g-pn { grid-row: 2; align-self: center; justify-self: center; width: min(420px, calc(100vw - 32px)); margin: 0 0 6vh; background: var(--pn); border: 1px solid var(--ln); transition: opacity .2s; }
+#gate.wait .g-pn { opacity: 0; }
+#gate .g-pn header { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; background: var(--pn2); border-bottom: 1px solid var(--ln); }
+#gate .g-pn h2 { margin: 0; font: 600 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--tx2); }
+#gate .g-pn .code { font: 600 10px var(--mono); color: var(--am); letter-spacing: .08em; }
+#gate .g-pn .r { font: 10px var(--mono); color: var(--dim); letter-spacing: .06em; }
+#gate .g-pb { padding: 16px 14px 12px; }
+#gate .g-lb { display: block; font: 600 9.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mu); margin: 0 0 6px; }
+#gate .g-row { display: flex; gap: 6px; }
+#gate .g-in { position: relative; flex: 1; }
+#gate .g-in::before { content: ">"; position: absolute; left: 9px; top: 7px; font: 600 12px var(--mono); color: var(--am); }
+#gate #g-pw { width: 100%; height: 30px; background: var(--bg); border: 1px solid var(--ln2); color: var(--tx); font: 13px var(--mono); letter-spacing: .12em; padding: 0 10px 0 25px; outline: none; border-radius: 0; }
+#gate #g-pw:focus { border-color: var(--am); box-shadow: 0 0 0 3px var(--am2); }
+#gate.bad #g-pw { border-color: var(--dn); box-shadow: 0 0 0 3px var(--dn2); }
+#gate #g-go { height: 30px; padding: 0 10px 0 12px; background: var(--am); color: #08080a; font: 600 10.5px var(--mono); letter-spacing: .1em; display: flex; align-items: center; gap: 8px; }
+#gate #g-go kbd { background: #0000; border-color: #08080a55; color: #08080a; }
+#gate #g-go:hover { filter: brightness(1.08); }
+#gate #g-go:disabled { background: var(--pn2); color: var(--mu); cursor: default; filter: none; }
+#gate #g-go:disabled kbd { color: var(--dim); border-color: var(--ln2); }
+#gate .g-ck { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; font: 11px var(--mono); color: var(--tx2); cursor: pointer; user-select: none; }
+#gate .g-ck input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#gate .g-ck b { width: 11px; height: 11px; border: 1px solid var(--ln2); background: var(--bg); display: inline-block; position: relative; }
+#gate .g-ck input:checked + b { border-color: var(--am); }
+#gate .g-ck input:checked + b::after { content: ""; position: absolute; inset: 2px; background: var(--am); }
+#gate .g-ck input:focus-visible + b { outline: 1px solid var(--am); outline-offset: 1px; }
+#gate .g-ck:hover b { border-color: var(--mu); }
+#gate .g-msg { min-height: 16px; margin: 10px 0 0; font: 11px var(--mono); color: var(--mu); }
+#gate .g-msg.err { color: var(--dn); }
+#gate .g-bar { height: 1px; background: var(--ln); margin: 8px 0 10px; overflow: hidden; position: relative; }
+#gate .g-bar i { position: absolute; top: 0; bottom: 0; width: 30%; background: var(--am); left: -30%; visibility: hidden; }
+#gate.busy .g-bar i { visibility: visible; animation: g-run 1.1s linear infinite; }
+@keyframes g-run { to { left: 100%; } }
+#gate .g-meta { display: grid; grid-template-columns: 52px 1fr; gap: 3px 10px; margin: 0; font: 10.5px var(--mono); }
+#gate .g-meta dt { color: var(--dim); letter-spacing: .1em; }
+#gate .g-meta dd { margin: 0; color: var(--tx2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gate .g-foot kbd { font-size: 9px; line-height: 12px; }
+@media (max-width: 560px) { #gate .g-foot > span:last-child { display: none; } }
+</style>
+</head>
+<body>
+<div id="gate">
+  <div class="g-top"><span class="g-brand"><i></i>HOOPS&nbsp;TERMINAL</span><span class="sp"></span><span>ENCRYPTED BUILD</span></div>
+  <form id="g-form" class="g-pn" autocomplete="on" novalidate>
+    <header><h2>Access</h2><span class="code">AUTH</span><span class="sp"></span><span class="r">AES-256-GCM</span></header>
+    <div class="g-pb">
+      <input type="text" name="username" value="hoops-terminal" autocomplete="username" hidden>
+      <label class="g-lb" for="g-pw">Passphrase</label>
+      <div class="g-row"><span class="g-in"><input id="g-pw" name="password" type="password" autocomplete="current-password" spellcheck="false" aria-describedby="g-msg"></span><button id="g-go" type="submit">UNLOCK <kbd>↵</kbd></button></div>
+      <label class="g-ck"><input id="g-rm" type="checkbox"><b></b>Remember this device</label>
+      <div id="g-msg" class="g-msg" role="status" aria-live="polite"></div>
+      <div class="g-bar"><i></i></div>
+      <dl class="g-meta"><dt>DATA</dt><dd id="g-stamp">—</dd><dt>OPENS</dt><dd id="g-route">HOME</dd></dl>
+    </div>
+  </form>
+  <div class="g-foot"><span>Private · not indexed</span><span class="sp"></span><span>Key stays in this browser · <kbd>LOCK</kbd> forgets it</span></div>
+</div>
+<div id="top">
+  <div id="brand"><i></i>HOOPS&nbsp;TERMINAL</div>
+  <div id="cmdw"><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL · shai · DAL GAME · SGA CMP JOKIC · HOME | STND" aria-label="Command"><kbd>⌘K</kbd><div id="res" hidden></div></div>
+  <nav id="fn"></nav>
+  <div id="clock"></div>
+</div>
+<div id="tape"></div>
+<main id="main"></main>
+<div id="foot">
+  <span><kbd>/</kbd> command</span><span class="wsk"><kbd>⌥1</kbd>–<kbd>4</kbd> pane <kbd>⌥↵</kbd> max <kbd>⇧</kbd>click full page</span><span><kbd>j</kbd><kbd>k</kbd> rows</span><span class="k3"><kbd>↵</kbd> open</span><span class="k3"><kbd>[</kbd><kbd>]</kbd> back / fwd</span><span class="k2"><kbd>1</kbd>–<kbd>9</kbd> tabs</span><span class="k2"><kbd>g</kbd> home <kbd>s</kbd> stnd <kbd>p</kbd> scrn <kbd>n</kbd> games <kbd>m</kbd> movers <kbd>w</kbd> split</span>
+  <span class="sp"></span><span id="fmeta"></span>
+</div>
+<div id="tip" hidden></div>
+<div id="toast"></div>
+<script>window.HT_V = "f876296e"; window.HT_PLAN = [{"s": "core.js"}, {"s": "views/home.js"}, {"s": "views/stnd.js"}, {"s": "views/team.js"}, {"s": "views/plyr.js"}, {"s": "views/scrn.js"}, {"s": "views/game.js"}, {"s": "views/movr.js"}, {"s": "views/stat.js"}, {"s": "lock.js"}, {"i": "T.boot();"}];</script>
+<script src="gate.js?v=f876296e"></script>
+</body>
+</html>
