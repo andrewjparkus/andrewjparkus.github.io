@@ -5,5 +5,5 @@
  "salt": "flep9mjcCMh0A4Ia0wyq4A==",
  "cipher": "AES-256-GCM",
  "layout": "iv12+ct+tag16, aad=path",
- "build": "1b804ac4"
+ "build": "84f86f53"
 }
