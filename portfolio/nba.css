@@ -17,17 +17,23 @@
 .capturing .nba-table-wrap { overflow:visible; }
 .capturing .png-only { display:block; }
 
-.nba-table { width:100%; min-width:76rem; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
-.nba-table th, .nba-table td { padding:.5rem .45rem; white-space:nowrap; border-bottom:1px solid #e7e9e5; vertical-align:middle; text-align:center; }
+.nba-table { width:100%; min-width:80rem; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
+.nba-table th, .nba-table td { padding:.5rem .36rem; white-space:nowrap; border-bottom:1px solid #e7e9e5; vertical-align:middle; text-align:center; }
 .nba-table thead th { color:#626963; font-size:.7rem; font-weight:600; letter-spacing:.05em; text-transform:uppercase; padding-block:.45rem; }
 .nba-table thead .groups th { color:#8a908b; font-size:.66rem; border-bottom:0; padding-bottom:0; text-align:left; }
-.nba-table .g-start { border-left:1px solid #d9ddd8; }
-.nba-table thead .groups th.g-start { padding-left:.6rem; }
+/* dividers: hairlines between columns, a dark rule between sections (Per game / Shooting / Efficiency / BPM) */
+.nba-table thead tr:last-child th { border-bottom:1px solid #8f968e; }
+.nba-table td, .nba-table thead tr:last-child th { border-right:1px solid #d3d7d1; }
+.nba-table .g-start, .nba-table td.stat.g-start { border-left:2px solid #6f766f; }
+.nba-table thead .groups th.g-start { padding-left:.6rem; border-left:2px solid #6f766f; }
+.nba-table thead tr:last-child th:last-child, .nba-table td:last-child { border-right:0; }
 
-/* stat columns: equal widths, centred, shaded cells separated by a hairline of page colour */
-.nba-table .stat { width:3.6rem; min-width:3.6rem; color:#1f2320; }
-.nba-table td.stat { border-bottom:2px solid #fbfbfa; border-right:2px solid #fbfbfa; font-weight:500; }
-.nba-table td.stat.g-start { border-left:1px solid #d9ddd8; }
+/* stat columns: equal widths, centred; shaded cells keep hairline column rules */
+.nba-table .stat { width:3.2rem; min-width:3.2rem; color:#1f2320; }
+.nba-table td.stat { border-bottom:1px solid #fbfbfa; border-right:1px solid #c3c8c2; font-weight:500; }
+.nba-table .stat.shot { width:6.9rem; min-width:6.9rem; }
+.nba-table td.shot b { font-weight:600; }
+.nba-table td.shot .ma { color:#4f5650; font-size:.74rem; margin-left:.1rem; }
 
 .nba-table .tier { width:1.9rem; padding:0; border-right:1px solid #e7e9e5; }
 .nba-table .tier span { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); color:#606760; font-size:.68rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
