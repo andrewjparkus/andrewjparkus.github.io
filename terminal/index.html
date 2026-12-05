@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="lk">
+<html lang="en" data-theme="terminal" class="lk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Hoops Terminal</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=89b7d56e">
+<link rel="stylesheet" href="style.css?v=f211c327">
 <style id="gate-css">
 /* login gate (publish build only); tokens come from style.css */
 html.lk body > :not(#gate) { display: none !important; }
@@ -74,21 +74,25 @@ html:not(.lk) #gate { display: none; }
   </form>
   <div class="g-foot"><span>Private · not indexed</span><span class="sp"></span><span>Key stays in this browser · <kbd>LOCK</kbd> forgets it</span></div>
 </div>
-<div id="top">
-  <div id="brand"><i></i>HOOPS&nbsp;TERMINAL</div>
-  <div id="cmdw"><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL · shai · DAL GAME · SGA CMP JOKIC · HOME | STND" aria-label="Command"><kbd>⌘K</kbd><div id="res" hidden></div></div>
-  <nav id="fn"></nav>
-  <div id="clock"></div>
-</div>
-<div id="tape"></div>
+<header id="top">
+  <a id="brand" href="#/"><i></i>HOOPS<span class="x">&nbsp;TERMINAL</span></a>
+  <nav id="nav" aria-label="Main"></nav>
+  <div id="topr">
+    <div id="sw"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search players, teams, pages" aria-label="Search"><kbd>/</kbd><div id="res" hidden></div></div>
+    <button id="vegas" type="button" aria-pressed="false" data-tip="Odds view: our model’s numbers as fair American odds (spread to the half point with its price, moneyline, total). Model only, never market prices."></button>
+    <button id="theme" type="button" title="Switch theme"></button>
+    <div id="asof"></div>
+  </div>
+</header>
+<div id="strip" aria-label="Scores"></div>
 <main id="main"></main>
-<div id="foot">
-  <span><kbd>/</kbd> command</span><span class="wsk"><kbd>⌥1</kbd>–<kbd>4</kbd> pane <kbd>⌥↵</kbd> max <kbd>⇧</kbd>click full page</span><span><kbd>j</kbd><kbd>k</kbd> rows</span><span class="k3"><kbd>↵</kbd> open</span><span class="k3"><kbd>[</kbd><kbd>]</kbd> back / fwd</span><span class="k2"><kbd>1</kbd>–<kbd>9</kbd> tabs</span><span class="k2"><kbd>g</kbd> home <kbd>s</kbd> stnd <kbd>p</kbd> scrn <kbd>n</kbd> games <kbd>m</kbd> movers <kbd>w</kbd> split</span>
+<footer id="foot">
+  <span class="keys"><kbd>/</kbd> search &nbsp;<kbd>j</kbd><kbd>k</kbd> rows &nbsp;<kbd>↵</kbd> open &nbsp;<kbd>[</kbd><kbd>]</kbd> back / forward &nbsp;<kbd>1</kbd>–<kbd>9</kbd> tabs</span>
   <span class="sp"></span><span id="fmeta"></span>
-</div>
+</footer>
 <div id="tip" hidden></div>
 <div id="toast"></div>
-<script>window.HT_V = "89b7d56e"; window.HT_PLAN = [{"s": "core.js"}, {"s": "views/home.js"}, {"s": "views/stnd.js"}, {"s": "views/team.js"}, {"s": "views/plyr.js"}, {"s": "views/scrn.js"}, {"s": "views/game.js"}, {"s": "views/movr.js"}, {"s": "views/status.js"}, {"s": "lock.js"}, {"i": "T.boot();"}];</script>
-<script src="gate.js?v=89b7d56e"></script>
+<script>window.HT_V = "f211c327"; window.HT_PLAN = [{"s": "core.js"}, {"s": "ui.js"}, {"s": "views/today.js"}, {"s": "views/standings.js"}, {"s": "views/teams.js"}, {"s": "views/team.js"}, {"s": "views/players.js"}, {"s": "views/player.js"}, {"s": "views/leaders.js"}, {"s": "views/games.js"}, {"s": "views/game.js"}, {"s": "views/screener.js"}, {"s": "views/compare.js"}, {"s": "lock.js"}, {"i": "T.boot();"}];</script>
+<script src="gate.js?v=f211c327"></script>
 </body>
 </html>

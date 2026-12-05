@@ -1,4 +1,4 @@
-/* Hoops Terminal publish build: route every data/ load through decryption (window.HT_LOCK from gate.js).
+/* Hoops Terminal publish build: route every data/ and stats/ load through decryption (window.HT_LOCK from gate.js).
    Loaded after core.js and the views, before T.boot(). Works with a core that has T.src (round 2) and with one that
    only has T.load (round 1). Adds a LOCK control (footer button and the LOCK command) that forgets the stored key. */
 (function () {
@@ -16,7 +16,7 @@
   var orig = T.src;
   T.src = function (path) {
     var p = clean(path);
-    if (/^data\//.test(p)) return decrypted(p);
+    if (/^(data|stats)\//.test(p)) return decrypted(p);   // Desk export and export_stats.py output are both ciphertext
     return orig ? orig.apply(T, arguments) : L.script(p);
   };
   if (!orig && T.load) {   // round-1 core: T.load injects plain <script src="data/…">; replace it, same caching

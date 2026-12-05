@@ -1,6 +1,12 @@
-/* Hoops Terminal core: data, formatting, router + split workspace, command line, keys, since-last-visit deltas,
-   data refresh, chart primitive. Views register with T.view(CODE, {name, desc, render(root, args, ctx)}) in views/*.js.
-   Data comes from the Hoops Desk kit export (data/ = ../hoops-site/publish), read-only. CONTRACT.md is the API. */
+/* Hoops Terminal 3 core: theme, data decoding, stats/ loaders, formatting, router + page header, search, keys,
+   scores strip, since-last-visit deltas, data refresh, T.chart. Views register with T.view(code, {title, nav, render})
+   in views/*.js; shared components live in ui.js (COMPONENTS.md). Data: data/ = ../hoops-site/publish (read-only). */
+/* pre-paint theme: this file loads in <head>; ?theme=paper|terminal overrides (headless screenshots) */
+(function () {
+  var t = null, m = /[?&]theme=(paper|terminal)\b/.exec(location.search);
+  try { t = m ? m[1] : localStorage.getItem('hd.theme'); } catch (e) { }
+  document.documentElement.setAttribute('data-theme', t === 'paper' ? 'paper' : 'terminal');
+})();
 (function () {
   'use strict';
   var T = window.T = {}, H, MINUS = '−', DASH = '—';
@@ -23,7 +29,67 @@
   T.tipET = function (utc) { if (!utc) return ''; try { return new Date(utc).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase(); } catch (e) { return ''; } };
   T.dayN = function (n) { return new Date(Date.UTC(2010, 0, 1) + n * 864e5).toISOString().slice(0, 10); };   // daily-series day number -> ISO date
   T.ordinal = function (n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+  /* ranks in parentheses (G6): T.rank(3) -> '(3rd)'; T.rk(3, 30) -> '<span class="rk up">(3rd)</span>' (top/bottom fifth of `of` tinted) */
+  T.rank = function (n) { return n == null || isNaN(n) ? '' : '(' + T.ordinal(n) + ')'; };
+  T.rk = function (n, of) { if (n == null || isNaN(n)) return ''; var t = of ? (n <= Math.ceil(of / 5) ? ' up' : n > of - Math.ceil(of / 5) ? ' dn' : '') : ''; return '<span class="rk' + t + '">(' + T.ordinal(n) + ')</span>'; };
   T.MINUS = MINUS; T.DASH = DASH;
+
+  /* ---------- Vegas notation (G9, G10): the model's own numbers written as fair American quotes, never market prices ----------
+     T.vegas.on() / T.vegas.set(bool)   top-bar toggle, persisted ('hd.vegas'; ?vegas=1|0 overrides); fires 'vegaschange' and re-renders
+     T.vegas.sd()                       sigma of the margin (the Desk's meta.fs.sd, ~13.07)
+     T.vegas.spread(home, away, m)      m = model home margin -> 'DAL −1.8' (favourite negative; 'PK' under 0.05)
+     T.vegas.half(home, away, m)        -> {fav, dog, line (−1.5), price ('−112'), p, text: 'DAL −1.5 (−112)'}: nearest half point,
+                                           price = P(fav margin > |line|) under Normal(m, sd), fair (no vig)
+     T.vegas.line(home, away, m)        toggle-aware: off 'DAL −1.8' · on 'DAL −1.5 (−112)'
+     T.vegas.american(p)                win prob -> '−148' / '+148' ('+100' at 0.5)
+     T.vegas.ml(home, away, p)          -> {home: '−148', away: '+148', text: 'DAL −148 · BOS +148'}
+     T.vegas.total(t)                   model expected total -> 'O/U 229.5' (nearest half point) or '' when t is null
+     T.vegas.html({home, away, m, p, tot}, {pct}) toggle-aware one-liner for cards: off 'DAL −1.8 · 64%' · on 'DAL −1.5 (−112) · ML −148 · O/U 229.5' + a small 'model' tag
+     T.vegas.tag()                      the small 'model' label */
+  (function () {
+    var KEY = 'hd.vegas', ON = null;
+    function erf(x) { var t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
+    var Phi = function (z) { return 0.5 * (1 + erf(z / Math.SQRT2)); };
+    var V = T.vegas = { Phi: Phi };
+    V.on = function () {
+      if (ON == null) { var m = /[?&]vegas=([01])\b/.exec(location.search); try { ON = m ? m[1] === '1' : localStorage.getItem(KEY) === '1'; } catch (e) { ON = false; } }
+      return ON;
+    };
+    V.set = function (on) {
+      ON = !!on; try { localStorage.setItem(KEY, ON ? '1' : '0'); } catch (e) { }
+      var b = document.getElementById('vegas'); if (b) { b.classList.toggle('on', ON); b.setAttribute('aria-pressed', ON ? 'true' : 'false'); }
+      document.dispatchEvent(new CustomEvent('vegaschange', { detail: ON }));
+      if (T.rerender && T.H) { T.rerender(); if (T.strip) T.strip(); }
+    };
+    V.sd = function () { var f = T.meta && T.meta.fs; return f && f.sd > 0 ? f.sd : 13.07; };
+    V.american = function (p) {
+      if (p == null || isNaN(p)) return DASH;
+      p = Math.max(0.001, Math.min(0.999, p));
+      if (Math.abs(p - 0.5) < 5e-4) return '+100';
+      return p > 0.5 ? MINUS + Math.round(100 * p / (1 - p)) : '+' + Math.round(100 * (1 - p) / p);
+    };
+    function side(home, away, m) { var h = m >= 0; return { fav: h ? home : away, dog: h ? away : home, mag: Math.abs(m) }; }
+    V.spread = function (home, away, m) {
+      if (m == null || isNaN(m)) return DASH;
+      var s = side(home, away, m); return s.mag < 0.05 ? 'PK' : s.fav + ' ' + MINUS + s.mag.toFixed(1);
+    };
+    V.half = function (home, away, m) {
+      if (m == null || isNaN(m)) return null;
+      var s = side(home, away, m), L = Math.round(s.mag * 2) / 2, p = Phi((s.mag - L) / V.sd()), price = V.american(p);
+      return { fav: s.fav, dog: s.dog, line: -L, price: price, p: p, text: (L ? s.fav + ' ' + MINUS + (L % 1 ? L.toFixed(1) : String(L)) : s.fav + ' PK') + ' (' + price + ')' };
+    };
+    V.line = function (home, away, m) { if (m == null || isNaN(m)) return DASH; return V.on() ? V.half(home, away, m).text : V.spread(home, away, m); };
+    V.ml = function (home, away, p) { if (p == null || isNaN(p)) return null; var a = V.american(p), b = V.american(1 - p); return { home: a, away: b, text: home + ' ' + a + ' · ' + away + ' ' + b }; };
+    V.total = function (t) { if (t == null || isNaN(t)) return ''; var L = Math.round(t * 2) / 2; return 'O/U ' + (L % 1 ? L.toFixed(1) : String(L)); };
+    V.tag = function () { return '<span class="vgt" data-tip="Our model’s own numbers written as fair odds (no vig). Not market prices.">model</span>'; };
+    V.html = function (g, o) {
+      o = o || {}; if (!g || g.m == null || isNaN(g.m)) return '<span class="dim">' + DASH + '</span>';
+      var p = g.p != null ? g.p : Phi(g.m / V.sd()), fav = g.m >= 0 ? g.home : g.away, pf = g.m >= 0 ? p : 1 - p;
+      if (!V.on()) return '<span class="vg">' + T.esc(V.spread(g.home, g.away, g.m)) + (o.pct === false ? '' : ' <span class="mu">· ' + fav + ' ' + T.pct(pf) + '</span>') + '</span>';
+      var h = V.half(g.home, g.away, g.m), ml = V.american(pf);
+      return '<span class="vg on">' + T.esc(h.text) + ' <span class="mu">· ML</span> ' + fav + ' ' + ml + (g.tot != null ? ' <span class="mu">·</span> ' + V.total(g.tot) : '') + ' ' + V.tag() + '</span>';
+    };
+  })();
 
   /* ---------- data ---------- */
   function unpack(s) {   // export.py pack(): one char per small value, runs and big values in base-45
@@ -207,9 +273,20 @@
 
   /* ---------- html bits ---------- */
   T.color = function (tri) { var c = H.colors[tri]; return c ? c[2] || c[0] : '#888'; };
-  T.logo = function (tri, cls) { var l = T.LOGO[tri]; return l ? '<img class="lg' + (cls ? ' ' + cls : '') + '" src="' + (l[1] || l[0]) + '" alt="' + T.esc(tri) + '">' : '<i class="lg"></i>'; };
-  T.tlink = function (tri, noCode) { return tri ? '<a class="tm" href="#/TEAM/' + T.esc(tri) + '">' + T.logo(tri) + (noCode ? '' : T.esc(tri)) + '</a>' : '<span class="dim">' + DASH + '</span>'; };
-  T.plink = function (id, name) { return '<a href="#/PLYR/' + id + '">' + T.esc(name || T.pname(id)) + '</a>'; };
+  /* logo variant for the theme: [0] = primary colours (light backgrounds, Paper), [1] = the dark-background version */
+  T.lsrc = function (tri) { var l = T.LOGO[tri]; return !l ? '' : T.theme() === 'paper' ? l[0] || l[1] : l[1] || l[0]; };
+  T.logo = function (tri, cls) { var l = T.LOGO[tri]; return l ? '<img class="lg' + (cls ? ' ' + cls : '') + '" src="' + T.lsrc(tri) + '" alt="' + T.esc(tri) + '">' : '<i class="lg"></i>'; };
+  T.tlink = function (tri, noCode) { return tri ? '<a class="tm" href="#/team/' + T.esc(tri) + '">' + T.logo(tri) + (noCode ? '' : T.esc(tri)) + '</a>' : '<span class="dim">' + DASH + '</span>'; };
+  /* T.known(id): the site has a page for this player: an NBA player (Desk, NBA history or stats/). G League-only and college
+     players are left out (G11: no pages yet; their routes show a 'not supported yet' page). T.glOnly(id): G League board only.
+     T.phref(id, tab) -> '#/player/…' or null */
+  T.known = function (id) { var L = T.statsNow && T.statsNow(); return !!(id != null && (T.P[id] || (T.ALL && T.ALL[id]) || (L && (L.players[id] || (L.seasons && L.seasons[id]))))); };
+  T.nba = T.known;
+  T.glOnly = function (id) { return !!(id != null && T.GL && T.GL[id] && !T.known(id)); };
+  T.phref = function (id, tab) { return T.known(id) ? '#/player/' + id + (tab ? '/' + tab : '') : null; };
+  T.plink = function (id, name, tab) { return T.known(id) ? '<a class="pl" href="#/player/' + id + (tab ? '/' + tab : '') + '">' + T.esc(name || T.pname(id)) + '</a>' : '<span class="pl">' + T.esc(name || T.pname(id)) + '</span>'; };
+  /* T.glink(gid, html) -> link to a game page */
+  T.glink = function (gid, html) { return '<a href="#/game/' + T.esc(gid) + '">' + html + '</a>'; };
   T.panel = function (o) {   // {title, code, right, body, cls, flush, style}
     return '<section class="pn ' + (o.cls || '') + '"' + (o.style ? ' style="' + o.style + '"' : '') + '><header><h2>' + o.title + '</h2>' + (o.code ? '<span class="code">' + o.code + '</span>' : '') + '<span class="sp"></span>' + (o.right ? '<span class="r">' + o.right + '</span>' : '') + '</header><div class="pb' + (o.flush ? ' flush' : '') + '">' + (o.body || '') + '</div></section>';
   };
@@ -227,8 +304,8 @@
     return '<svg class="sp" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + (o.base != null ? '<line x1="0" x2="' + w + '" y1="' + Y(o.base) + '" y2="' + Y(o.base) + '" stroke="var(--ln2)" stroke-dasharray="1 2"/>' : '') +
       (o.fill ? '<path d="' + d + 'L' + X(a.length - 1) + ' ' + h + 'L1 ' + h + 'Z" fill="' + c + '" opacity=".12"/>' : '') + '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.25"/><circle cx="' + X(a.length - 1) + '" cy="' + Y(a[a.length - 1]) + '" r="1.6" fill="' + c + '"/></svg>';
   };
-  /* background wash for heat cells: v in [-max, max] */
-  T.heat = function (v, max) { if (v == null) return ''; var a = Math.min(1, Math.abs(v) / (max || 1)) * 0.38; return 'background:' + (v >= 0 ? 'rgba(62,207,142,' : 'rgba(255,93,93,') + a.toFixed(3) + ')'; };
+  /* background wash for heat cells: v in [-max, max] (kept for ports; new code: UI.heat(v, [lo, mid, hi]) — continuous scale) */
+  T.heat = function (v, max) { if (v == null) return ''; if (window.UI && UI.heat) return UI.heat(v, [-(max || 1), 0, max || 1]); var a = Math.min(1, Math.abs(v) / (max || 1)) * 38; return 'background:color-mix(in srgb, var(' + (v >= 0 ? '--up' : '--dn') + ') ' + a.toFixed(1) + '%, transparent)'; };
 
   /* hover tip: any element with data-tip="text" shows it */
   var tipEl;
@@ -239,7 +316,7 @@
        bg: true -> thin dim context line: no badge, legend entry or hover dot, left out of the y-scale unless opts.bgScale.
      opts.xfmt(x) label for the crosshair and ticks; opts.yfmt(v); opts.xticks(x0, x1, W) -> [x | {x, label}] (optional);
      opts.h height (default 280); opts.zero: true (always include y=0) or 'auto' (only when the data comes within half its
-     height of 0); opts.marks: [{x, label}] vertical annotations; opts.onHover(i, x) (i indexes the first non-bg series). */
+     height of 0); opts.marks: [{x, label}] vertical annotations; opts.refs: [{y, label, color?}] horizontal reference lines (in the y-scale unless free: true); opts.onHover(i, x) (i indexes the first non-bg series). */
   T.chart = function (el, o) {
     var S = o.series.filter(function (s) { return s.x && s.x.length; });
     el.classList.add('ch');
@@ -259,6 +336,7 @@
       if (!isFinite(y0)) { y0 = 0; y1 = 1; }
       var zero = o.zero === 'auto' ? (y0 > 0 ? y0 : y1 < 0 ? -y1 : 0) <= (y1 - y0) / 2 : !!o.zero;
       if (zero) { y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
+      (o.refs || []).forEach(function (rf) { if (rf.y != null && !rf.free) { y0 = Math.min(y0, rf.y); y1 = Math.max(y1, rf.y); } });
       if (o.ymin != null) y0 = Math.min(y0, o.ymin); if (o.ymax != null) y1 = Math.max(y1, o.ymax);
       var pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad; if (x1 === x0) x1 = x0 + 1;
       var X = function (x) { return ml + (x - x0) / (x1 - x0) * (W - ml - mr); }, Y = function (v) { return mt + (1 - (v - y0) / (y1 - y0)) * (Hh - mt - mb); };
@@ -280,6 +358,7 @@
       if (zero && y0 < 0 && y1 > 0) s += '<line class="zero" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(0) + '" y2="' + Y(0) + '"/>';
       var xt = o.xticks ? o.xticks(x0, x1, W) : autoTicks(x0, x1, W);
       xt.forEach(function (t) { var tx = X(t.x != null ? t.x : t); if (tx < ml || tx > W - mr) return; s += '<line class="gl" x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + mt + '" y2="' + (Hh - mb) + '" opacity=".6"/><text class="tk" x="' + tx.toFixed(1) + '" y="' + (Hh - 6) + '" text-anchor="middle">' + T.esc(t.label != null ? t.label : xfmt(t)) + '</text>'; });
+      (o.refs || []).forEach(function (rf) { if (rf.y == null || rf.y < y0 || rf.y > y1) return; var ry = Y(rf.y).toFixed(1); s += '<line class="ref" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + ry + '" y2="' + ry + '"' + (rf.color ? ' style="stroke:' + rf.color + '"' : '') + '/>' + (rf.label ? '<text class="rl" x="' + (ml + 4) + '" y="' + (+ry - 4) + '">' + T.esc(rf.label) + '</text>' : ''); });
       (o.marks || []).forEach(function (m) { var tx = X(m.x); s += '<line x1="' + tx + '" x2="' + tx + '" y1="' + mt + '" y2="' + (Hh - mb) + '" stroke="var(--amln)" stroke-dasharray="3 3"/><text class="tk" x="' + (tx + 4) + '" y="' + (mt + 10) + '" fill="var(--am)">' + T.esc(m.label || '') + '</text>'; });
       S.forEach(function (sr, k) {
         var pts = [], i, bg = FG.indexOf(sr) < 0;
@@ -291,9 +370,9 @@
         if (sr.area || (sr === FG[0] && o.area !== false && FG.length === 1)) s += '<path d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + (Hh - mb) + 'L' + pts[0][0].toFixed(1) + ' ' + (Hh - mb) + 'Z" fill="url(#g' + k + el.dataset.cid + ')"/>';
         s += '<path d="' + d + '" fill="none" stroke="' + sr.color + '" stroke-width="' + (sr.w || 1.5) + '" stroke-linejoin="round"' + (sr.dash ? ' stroke-dasharray="' + sr.dash + '"' : '') + '/>';
       });
-      badges.forEach(function (b) { s += '<rect x="' + (W - mr + 2) + '" y="' + (b.y - 8).toFixed(1) + '" width="' + (mr - 4) + '" height="16" fill="' + b.sr.color + '"/><text x="' + (W - mr + 6) + '" y="' + (b.y + 4).toFixed(1) + '" style="font:600 10px var(--mono)" fill="#08080a">' + yfmt(b.v) + '</text>'; });
+      badges.forEach(function (b) { s += '<rect x="' + (W - mr + 2) + '" y="' + (b.y - 8).toFixed(1) + '" width="' + (mr - 4) + '" height="16" fill="' + b.sr.color + '"/><text x="' + (W - mr + 6) + '" y="' + (b.y + 4).toFixed(1) + '" style="font:600 10px var(--mono)" fill="var(--bg)">' + yfmt(b.v) + '</text>'; });
       s += '<line class="xh" x1="0" x2="0" y1="' + mt + '" y2="' + (Hh - mb) + '" visibility="hidden"/>';
-      FG.forEach(function (sr, k) { s += '<circle class="dot" data-k="' + k + '" r="3" fill="' + sr.color + '" stroke="#08080a" stroke-width="1.5" visibility="hidden"/>'; });
+      FG.forEach(function (sr, k) { s += '<circle class="dot" data-k="' + k + '" r="3" fill="' + sr.color + '" stroke="var(--pn)" stroke-width="1.5" visibility="hidden"/>'; });
       s += '</svg>';
       el.innerHTML = s + '<div class="lg2"></div>';
       var svg = el.querySelector('svg'), xh = svg.querySelector('.xh'), lg = el.querySelector('.lg2'), dots = svg.querySelectorAll('.dot');
@@ -333,283 +412,258 @@
     return out;
   };
 
+  /* ---------- stats/ (export_stats.py): league file + per-player and per-game chunks, all through T.src ----------
+     T.stats() -> Promise of window.HS_LEAGUE (or null if stats/league.js is missing)
+     T.statsP(pid) -> Promise of {gl, sh, sh0} (or null); chunk stats/p/cNN.js, NN = pid % 32 (two digits)
+     T.statsG(gid) -> Promise of the game record (or null); chunk stats/g/cNN.js, NN = parseInt(gid, 10) % 32
+     T.statsNow() -> HS_LEAGUE if already loaded, else null (sync). Failed loads are retried on the next call. */
+  var SL = null, SLP = null, SP = {}, SG = {}, SPL = {};
+  window.HS_P = function (k, obj) { Object.keys(obj).forEach(function (id) { SP[id] = obj[id]; }); };
+  window.HS_G = function (k, obj) { Object.keys(obj).forEach(function (id) { SG[id] = obj[id]; }); };
+  function two(n) { return ('0' + n).slice(-2); }
+  function stLoad(path) {
+    return SPL[path] || (SPL[path] = T.src(path, REV).then(function () { return true; }, function () { delete SPL[path]; return false; }));
+  }
+  T.stats = function () {
+    if (SL) return Promise.resolve(SL);
+    return SLP || (SLP = stLoad('stats/league.js').then(function () { SLP = null; SL = window.HS_LEAGUE || null; if (SL) statsIndex(SL); return SL; }));
+  };
+  T.statsNow = function () { return SL; };
+  T.statsP = function (pid) {
+    pid = parseInt(pid, 10); if (isNaN(pid)) return Promise.resolve(null);
+    if (SP[pid]) return Promise.resolve(SP[pid]);
+    return stLoad('stats/p/c' + two(pid % 32) + '.js').then(function () { return SP[pid] || null; });
+  };
+  T.statsG = function (gid) {
+    var n = parseInt(gid, 10); if (isNaN(n)) return Promise.resolve(null);
+    if (SG[gid]) return Promise.resolve(SG[gid]);
+    return stLoad('stats/g/c' + two(n % 32) + '.js').then(function () { return SG[gid] || SG[String(gid)] || null; });
+  };
+  /* round-2 data files (written by the data agents' scripts; either may be missing -> null):
+     T.daily() -> Promise of window.HS_DAILY from stats/daily.js (gap-free daily team + player ratings, D1)
+     T.odds()  -> Promise of window.HS_ODDS  from stats/odds.js  (playoff / conference / Finals / title odds, seeds, movement, D2/D3)
+     T.dailyNow() / T.oddsNow() -> the object if already loaded, else null (sync). Schemas: stats/SCHEMA.md. */
+  var XD = {}, XP = {};
+  function extra(path, name) {
+    if (XD[name] !== undefined) return Promise.resolve(XD[name]);
+    if (XP[name]) return XP[name];
+    var before = {}; Object.keys(window).forEach(function (k) { if (/^HS_/.test(k)) before[k] = window[k]; });
+    return (XP[name] = stLoad(path).then(function (ok) {
+      delete XP[name];
+      var v = window[name];
+      if (v == null && ok) Object.keys(window).forEach(function (k) { if (v == null && /^HS_/.test(k) && window[k] && before[k] !== window[k] && typeof window[k] === 'object' && !/^HS_(LEAGUE|P|G|DAILY|ODDS)$/.test(k)) v = window[k]; });   // tolerate another HS_* name
+      XD[name] = v || null; return XD[name];
+    }));
+  }
+  T.daily = function () { return extra('stats/daily.js', 'HS_DAILY'); };
+  T.odds = function () { return extra('stats/odds.js', 'HS_ODDS'); };
+  T.dailyNow = function () { return XD.HS_DAILY || null; };
+  T.oddsNow = function () { return XD.HS_ODDS || null; };
+
+  /* game id for a final or a scheduled game: T.gidFor('2026-12-03', 'MIA', 'WAS') -> '0022600330' or null.
+     Uses the Desk's games/upcoming and, once T.stats() has loaded, every final in HS_LEAGUE.games. */
+  var GKEY = {};
+  function gindex() { GKEY = {}; (H.games || []).concat(H.upcoming || []).forEach(function (g) { GKEY[g.date + g.home + g.away] = g.id; }); if (SL) statsIndex(SL); }
+  function statsIndex(L) { var g = L.games || {}; Object.keys(g).forEach(function (id) { var r = g[id]; GKEY[r[0] + r[1] + r[2]] = id; }); }
+  T.gidFor = function (date, home, away) { return GKEY[date + home + away] || null; };
+
+  /* ---------- theme: 'terminal' | 'paper' on <html data-theme>, localStorage 'hd.theme' (set pre-paint at the top) ---------- */
+  T.theme = function () { return document.documentElement.getAttribute('data-theme') || 'terminal'; };
+  T.setTheme = function (t) {
+    t = t === 'paper' ? 'paper' : 'terminal';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('hd.theme', t); } catch (e) { }
+    var b = document.getElementById('theme'); if (b) b.querySelector('span').textContent = t === 'paper' ? 'Paper' : 'Terminal';
+    swapLogos(t);
+    document.dispatchEvent(new CustomEvent('themechange', { detail: t }));
+  };
+  function swapLogos(t) {   // re-point every rendered logo (img + svg image) at the variant for the new theme
+    var to = {}, k = t === 'paper' ? 0 : 1;
+    Object.keys(T.LOGO).forEach(function (tri) { var l = T.LOGO[tri]; if (l[0] && l[1]) to[l[1 - k]] = l[k]; });
+    document.querySelectorAll('img[src^="data:"], image[href^="data:"]').forEach(function (el) {
+      var a = el.tagName.toLowerCase() === 'img' ? 'src' : 'href', v = el.getAttribute(a);
+      if (to[v]) el.setAttribute(a, to[v]);
+    });
+  }
+
   /* ---------- routes ----------
-     Views link with '#/CODE/arg' (slash form). The address bar keeps the plain form '#CODE-arg' (artifact URLs pass only
-     plain hashes): args are URI-encoded and '-' inside an arg is '%2D', so '#SCRN-NBA-net%3E%2D1' round-trips.
-     Workspace: '#/WS/<pane>/<pane>…', each pane 'CODE~arg~arg' (args encoded the same way, '~' as '%7E'). */
-  function enc(a) { return encodeURIComponent(String(a)).replace(/-/g, '%2D').replace(/~/g, '%7E'); }
+     '#/' today · '#/standings' · '#/teams' · '#/team/DAL[/tab]' · '#/players' · '#/player/<id>[/tab]' · '#/leaders' ·
+     '#/games[/YYYY-MM-DD]' · '#/game/<gid>[/tab]' · '#/screener[/expr]' · '#/compare/<id>/<id>[/<id>]' · '#/kit' (hidden).
+     Old terminal routes ('#PLYR-123', '#/TEAM/DAL', '#GAME-…', '#SCRN-NBA-expr', '#WS-…') redirect. */
   function dec(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
   T.parse = function (h) {
-    h = String(h || '').replace(/^#/, '');
-    var raw = (h.charAt(0) === '/' ? h.split('/') : h.split('-')).filter(Boolean);
-    return { code: dec(raw[0] || 'HOME').toUpperCase(), args: raw.slice(1).map(dec), raw: raw.slice(1) };
+    h = String(h == null ? location.hash : h).replace(/^#/, '').replace(/^\//, '').split('?')[0];
+    var raw = h.split('/').filter(function (x) { return x !== ''; });
+    return { code: raw.length ? dec(raw[0]).toLowerCase() : 'today', args: raw.slice(1).map(dec) };
   };
   T.route = function () { return T.parse(location.hash); };
-  T.href = function (code, args) { return '#/' + [code].concat((args || []).map(function (a) { return encodeURIComponent(String(a)); })).join('/'); };
-  T.plain = function (code, args) { return '#' + [code].concat((args || []).map(enc)).join('-'); };
-  function paneStr(p) { return [p.code].concat(p.args.map(enc)).join('~'); }
-  function paneParse(s) { var a = String(s).split('~'), code = dec(a[0] || 'HOME').toUpperCase(); if (!VIEWS[code] || code === 'WS') code = 'HOME'; return { code: code, args: a.slice(1).map(dec) }; }
-  function wsHash(panes) { return '#WS-' + panes.map(paneStr).join('-'); }
+  /* T.href('player', [123, 'shooting']) -> '#/player/123/shooting'; T.href('today') -> '#/' */
+  T.href = function (code, args) {
+    var a = (args || []).filter(function (x) { return x != null && x !== ''; }).map(function (x) { return encodeURIComponent(String(x)); });
+    return code === 'today' && !a.length ? '#/' : '#/' + [code].concat(a).join('/');
+  };
   T.go = function (code) { location.hash = T.href(code, Array.prototype.slice.call(arguments, 1)); };
+  function legacy(h) {
+    h = String(h || '').replace(/^#/, '');
+    if (/^\/?leaders(\/|$)/i.test(h)) return '#/players/leaders';   // P10: Leaders folded into Players
+    var slash = h.charAt(0) === '/', s = slash ? h.slice(1) : h, m = /^([A-Z]{2,5})(?=$|[-/])/.exec(s);
+    if (!m) return null;
+    var raw = s.split(slash ? '/' : '-').filter(Boolean).slice(1).map(dec), c = m[1];
+    if (c === 'PLYR') { var ids = raw.filter(function (x) { return /^\d+$/.test(x); }); return ids.length > 1 ? T.href('compare', ids.slice(0, 3)) : ids.length ? T.href('player', ids) : '#/players'; }
+    if (c === 'TEAM') return raw[0] ? T.href('team', [raw[0].toUpperCase()]) : '#/teams';
+    if (c === 'GAME') return raw[0] && /^\d{6,}$/.test(raw[0]) ? T.href('game', [raw[0]]) : '#/games';
+    if (c === 'STND') return '#/standings';
+    if (c === 'SCRN') { var ex = raw.filter(function (x) { return !/^(NBA|GL|COL)$/.test(x); }).join(' '); return T.href('screener', ex ? [ex] : []); }
+    return '#/';
+  }
+  T.legacy = legacy;
+
+  /* ---------- page header: T.page({...}) -> html ----------
+     {crumbs: [['Players', '#/players'], '<player name>'] (a leading 'NBA' -> '#/' is added), title, sub (html), lead (html left
+      of the title, e.g. UI.face(id, 96) or UI.crest(tri, 72)), nums (the hero line under the title: UI.inums items, G2 — use
+      instead of a stat-tile row), wash (team tri: a light team-colour wash behind the header), right (html at the far right),
+      tabs: [['overview', 'Overview'], …], tab (current key), base ('#/player/123': tab k links to base + '/' + k, the first
+      tab to base itself)} */
+  T.page = function (o) {
+    var cr = [['NBA', '#/']].concat(o.crumbs || []);
+    var crumbs = '<nav class="crumbs">' + cr.map(function (c, i) { var last = i === cr.length - 1; if (Array.isArray(c) && !last) return '<a href="' + T.esc(c[1]) + '">' + T.esc(c[0]) + '</a>'; return '<span>' + T.esc(Array.isArray(c) ? c[0] : c) + '</span>'; }).join('<i>›</i>') + '</nav>';
+    var tabs = '', nums = o.nums && o.nums.length && window.UI ? UI.inums(o.nums, { size: 'lg' }) : '';
+    if (o.tabs && o.tabs.length) {
+      tabs = '<nav class="ptabs">' + o.tabs.map(function (t, i) { var k = Array.isArray(t) ? t[0] : t, l = Array.isArray(t) ? t[1] : t, href = t[2] || (i === 0 ? o.base : o.base + '/' + encodeURIComponent(k)); return '<a href="' + T.esc(href) + '" data-tab="' + T.esc(k) + '"' + (k === o.tab ? ' class="on"' : '') + '>' + l + '</a>'; }).join('') + '</nav>';
+    }
+    var wash = o.wash && T.TM[o.wash] ? ' wash" style="--tc:' + T.color(o.wash) : '';
+    return '<header class="ph' + wash + '">' + crumbs + '<div class="phr"><div class="phl">' + (o.lead || '') + '<div style="min-width:0"><h1>' + (o.title || '') + '</h1>' + (o.sub ? '<div class="sub">' + o.sub + '</div>' : '') + nums + '</div></div>' + (o.right ? '<div class="phx">' + o.right + '</div>' : '') + '</div>' + tabs + '</header>';
+  };
+  /* T.tab(args[i], tabs) -> the tab key in the URL if it is one of tabs, else the first tab's key */
+  T.tab = function (v, tabs) { var ks = tabs.map(function (t) { return Array.isArray(t) ? t[0] : t; }); return ks.indexOf(v) >= 0 ? v : ks[0]; };
+
+  /* ---------- views ----------
+     T.view('player', {title: 'Player', nav: 'players' (top-nav item to light), render(root, args, ctx) -> cleanup fn?})
+     ctx: {root, route: {code, args}, go(hash), replace(hash) (rewrite the URL without re-rendering), title(text)} */
+  var VIEWS = {}, ORDER = [], main, cleanup = null, LAST = null;
+  T.view = function (code, def) { code = String(code).toLowerCase(); def.code = code; if (!VIEWS[code]) ORDER.push(code); VIEWS[code] = def; };
+  T.views = function () { return ORDER.map(function (c) { return VIEWS[c]; }); };
+  T.active = function (root) { return !!(root && root.isConnected); };
+  var NAV = [['today', 'Today', '#/'], ['standings', 'Standings'], ['teams', 'Teams'], ['players', 'Players'], ['games', 'Games'], ['screener', 'Screener'], ['compare', 'Compare']];   // Leaders lives in Players (P10)
+  T.NAV = NAV;
+  function setNav(code) { document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.code === code); }); }
   T.pageName = function (code, args) {
     args = args || [];
-    if (code === 'TEAM') return args[0] || '';
-    if (code === 'PLYR') return args.filter(function (a) { return +a; }).map(T.pname).join(' · ') || args.join(' ');
-    if (code === 'GAME' && T.GID[args[0]]) { var g = T.GID[args[0]]; return g.away + ' @ ' + g.home; }
-    return args.join(' ');
+    if (code === 'team') return T.TM[args[0]] ? T.TM[args[0]].city + ' ' + T.TM[args[0]].name : args[0] || '';
+    if (code === 'player' || code === 'compare') return args.filter(function (a) { return /^\d+$/.test(a); }).map(T.pname).join(' · ');
+    if (code === 'game' && T.GID[args[0]]) { var g = T.GID[args[0]]; return g.away + ' @ ' + g.home; }
+    return '';
   };
-
-  /* ---------- views, full page and workspace ---------- */
-  var VIEWS = {}, ORDER = [], main, cleanup = null, FULL = null, WS = null, WS_KEY = 'ht.ws', WS_DEF = ['HOME', 'STND', 'GAME', 'MOVR'];
-  T.view = function (code, def) { def.code = code; if (!VIEWS[code]) ORDER.push(code); VIEWS[code] = def; };
-  T.views = function () { return ORDER.map(function (c) { return VIEWS[c]; }); };
-  function activeRoot() { if (WS) { var p = WS.panes[WS.focus]; return p ? p.root : null; } return FULL; }
-  /* true when root is the full page or sits in the focused pane: gate view-level key handlers on this */
-  T.active = function (root) { var a = activeRoot(); return !!(a && root && (a === root || a.contains(root) || root.contains(a))); };
-  T.ws = function () { return WS ? { panes: WS.panes.map(function (p) { return { code: p.code, args: p.args.slice() }; }), focus: WS.focus, max: WS.max } : null; };
-
-  function setNav(code) { document.querySelectorAll('#fn a').forEach(function (a) { a.classList.toggle('on', a.dataset.code === code); }); }
   function render(keep) {
-    var r = T.route();
-    if (r.code === 'WS') return renderWS(r);
-    teardownWS();
-    var v = VIEWS[r.code] || VIEWS.HOME, st = keep ? main.scrollTop : 0;
-    if (location.hash.charAt(1) === '/') try { history.replaceState(null, '', T.plain(r.code, r.args)); } catch (e) { }
+    var lg = legacy(location.hash);
+    if (lg) { try { history.replaceState(null, '', lg); } catch (e) { location.hash = lg; return; } }
+    var r = T.route(), v = VIEWS[r.code], sy = window.scrollY;
     if (typeof cleanup === 'function') try { cleanup(); } catch (e) { }
-    cleanup = null; T.tip(null);
-    main.className = 'v-' + v.code;
-    main.innerHTML = '<div' + (keep ? '' : ' class="fadein"') + '></div>';
-    var root = FULL = main.firstChild;
-    var ctx = {
-      pane: false, root: root,
+    cleanup = null; T.tip(null); closeRes();
+    if (window.UI && UI.gc) UI.gc();
+    main.className = 'v-' + (v ? v.code : 'none');
+    main.innerHTML = '<div class="page' + (keep ? '' : ' fadein') + '"></div>';
+    var root = main.firstChild, ctx = {
+      root: root, route: r,
       go: function (h) { location.hash = h; },
-      replace: function (h) { if (FULL !== root) return; var q = T.parse(h); try { history.replaceState(null, '', T.plain(q.code, q.args)); } catch (e) { } }
+      replace: function (h) { if (root.isConnected) try { history.replaceState(null, '', h); } catch (e) { } },
+      title: function (s) { document.title = s + ' · Hoops Terminal'; }
     };
-    try { cleanup = v.render(root, r.args, ctx) || null; }
-    catch (e) { main.innerHTML = '<div class="empty">View ' + T.esc(v.code) + ' failed: ' + T.esc(e.message) + '</div>'; console.error(e); }
-    main.scrollTop = st;
-    setNav(v.code);
-    document.title = v.code + (r.args[0] ? ' ' + T.pageName(v.code, r.args) : '') + ' · Hoops Terminal';
-    selIdx = -1;
+    document.title = (v ? (T.pageName(r.code, r.args) || v.title || r.code) : 'Not found') + ' · Hoops Terminal';
+    if (!v) root.innerHTML = T.page({ crumbs: ['Not found'], title: 'Page not found' }) + '<div class="empty"><b>No page at ' + T.esc(location.hash || '#/') + '</b>Try the search box, or go <a class="am" href="#/">Today</a>.</div>';
+    else if (r.code === 'player' && unsupported(r.args[0], root)) { }
+    else try { cleanup = v.render(root, r.args, ctx) || null; }
+    catch (e) { root.innerHTML = '<div class="empty"><b>This page failed</b>' + T.esc(e.message) + '</div>'; console.error(e); }
+    setNav(v ? v.nav || v.code : '');
+    /* scroll: same page + other tab keeps the reader near the tabs; a new page starts at the top; refresh keeps place */
+    var same = LAST && LAST.code === r.code && LAST.args[0] === r.args[0] && r.code !== 'today';
+    if (keep) window.scrollTo(0, sy);
+    else if (same) { var tb = root.querySelector('.ptabs'), y = tb ? tb.getBoundingClientRect().top + window.scrollY - document.getElementById('top').offsetHeight - 70 : 0; window.scrollTo(0, Math.max(0, Math.min(sy, y))); }
+    else window.scrollTo(0, 0);
+    LAST = r; selIdx = -1;
   }
-
-  function storedWS() { try { var a = JSON.parse(localStorage.getItem(WS_KEY) || 'null'); return Array.isArray(a) && a.length ? a : null; } catch (e) { return null; } }
-  function teardownWS() {
-    if (!WS) return;
-    WS.panes.forEach(function (p) { if (typeof p.cleanup === 'function') try { p.cleanup(); } catch (e) { } p.dead = true; });
-    WS = null; document.body.classList.remove('inws');
+  function rerenderAll() { render(true); }
+  /* G11: G League-only, college and unknown player ids get a polite page from the shell (no view runs). Before deciding, a
+     player not in the Desk waits once for stats/league.js (it may hold him). Returns true when it rendered the page. */
+  var statsTried = false;
+  function unsupported(id, root) {
+    if (id == null || T.P[id] || T.ALL[id]) return false;
+    if (!T.statsNow() && !statsTried) { root.innerHTML = '<div class="skel" style="margin-top:40px"></div>'; T.stats().then(function () { statsTried = true; if (root.isConnected) render(true); }); return true; }
+    if (T.known(id)) return false;
+    var gl = T.GL[id], col = !/^\d+$/.test(String(id)), nm = gl ? gl[1] : null;
+    var kind = gl ? 'G League' : col ? 'college' : null;
+    document.title = (nm || 'Player') + ' · Hoops Terminal';
+    root.innerHTML = T.page({ crumbs: [['Players', '#/players'], nm || 'Not supported yet'], title: nm ? T.esc(nm) : 'Player not found', lead: window.UI ? UI.face(nm ? { n: nm } : null, 64) : '' }) +
+      '<div class="nsup"><p class="sxhl">' + (kind ? T.esc(kind) + ' player pages are not supported yet.' : 'There is no NBA player with this id.') + '</p>' +
+      '<p class="note">' + (gl ? T.esc(nm) + ' plays for the ' + T.esc(gl[2] || 'G League') + '. This site covers NBA players for now; G League and college pages are planned.' : kind ? 'This site covers NBA players for now; G League and college pages are planned.' : 'The link may be out of date.') +
+      ' Try the search box, the <a class="am" href="#/players">players list</a> or <a class="am" href="#/">Today</a>.</p></div>';
+    return true;
   }
-  function renderWS(r) {
-    if (typeof cleanup === 'function') try { cleanup(); } catch (e) { }
-    cleanup = null; FULL = null; T.tip(null);
-    var keepFocus = WS ? WS.focus : 0;
-    teardownWS();
-    var segs = (r.raw.length ? r.raw : storedWS() || WS_DEF).slice(0, 4);
-    WS = { panes: segs.map(paneParse).map(function (p) { p.back = []; p.fwd = []; p.gen = 0; return p; }), focus: 0, max: -1 };
-    WS.focus = Math.min(keepFocus, WS.panes.length - 1);
-    document.body.classList.add('inws');
-    main.className = 'ws'; main.scrollTop = 0;
-    main.innerHTML = '<div class="wsg"></div>';
-    var g = main.firstChild;
-    WS.panes.forEach(function (p) {
-      p.el = document.createElement('section'); p.el.className = 'wp';
-      p.el.innerHTML = '<header class="wph"><span class="wi"></span><b class="wc"></b><span class="wa"></span><span class="sp"></span>' +
-        '<button type="button" data-act="back" title="Back in this pane ([)">‹</button><button type="button" data-act="max" title="Maximise (⌥↵)">▢</button>' +
-        '<button type="button" data-act="full" title="Open full page">↗</button><button type="button" data-act="close" title="Close pane">×</button></header><div class="wpb"></div>';
-      p.body = p.el.lastChild; g.appendChild(p.el);
-      renderPane(p);
-    });
-    layout(); syncWS(); setNav('WS'); selIdx = -1;
-  }
-  function renderPane(p, keep) {
-    if (typeof p.cleanup === 'function') try { p.cleanup(); } catch (e) { }
-    p.cleanup = null;
-    var v = VIEWS[p.code] || VIEWS.HOME, st = keep ? p.body.scrollTop : 0, gen = ++p.gen;
-    if (!VIEWS[p.code] || p.code === 'WS') { p.code = 'HOME'; p.args = []; v = VIEWS.HOME; }
-    p.body.className = 'wpb v-' + v.code;
-    p.body.innerHTML = '<div' + (keep ? '' : ' class="fadein"') + '></div>';
-    p.root = p.body.firstChild;
-    var ctx = {
-      pane: true, root: p.root,
-      go: function (h) { if (!p.dead) paneGo(p, h); },
-      replace: function (h) { if (p.dead || p.gen !== gen) return; var q = T.parse(h); if (q.code === 'WS') return; p.code = q.code; p.args = q.args; paneTitle(p); syncWS(); }
-    };
-    try { p.cleanup = v.render(p.root, p.args.slice(), ctx) || null; }
-    catch (e) { p.body.innerHTML = '<div class="empty">View ' + T.esc(v.code) + ' failed: ' + T.esc(e.message) + '</div>'; console.error(e); }
-    p.body.scrollTop = st;
-    paneTitle(p);
-  }
-  function paneTitle(p) {
-    var i = WS.panes.indexOf(p), h = p.el.firstChild, nm = T.pageName(p.code, p.args);
-    h.querySelector('.wi').textContent = i + 1;
-    h.querySelector('.wc').textContent = p.code;
-    h.querySelector('.wa').innerHTML = nm ? T.esc(nm) : '<span class="dim">' + T.esc((VIEWS[p.code] || {}).name || '') + '</span>';
-    h.querySelector('[data-act=back]').disabled = !p.back.length;
-  }
-  function paneGo(p, h) {
-    var q = T.parse(h);
-    if (q.code === 'WS') { location.hash = h; return; }
-    p.back.push({ code: p.code, args: p.args }); if (p.back.length > 30) p.back.shift(); p.fwd = [];
-    p.code = q.code; p.args = q.args;
-    renderPane(p); focusPane(WS.panes.indexOf(p)); syncWS();
-  }
-  function paneStep(p, dir) {
-    var from = dir < 0 ? p.back : p.fwd, to = dir < 0 ? p.fwd : p.back, x = from.pop();
-    if (!x) return false;
-    to.push({ code: p.code, args: p.args }); p.code = x.code; p.args = x.args;
-    renderPane(p); syncWS(); return true;
-  }
-  function layout() {
-    var g = main.querySelector('.wsg'); if (!g || !WS) return;
-    g.className = 'wsg n' + WS.panes.length + (WS.max >= 0 ? ' max' : '');
-    WS.panes.forEach(function (p, i) { p.el.classList.toggle('on', i === WS.focus); p.el.classList.toggle('mx', i === WS.max); p.el.dataset.i = i; paneTitle(p); });
-  }
-  function focusPane(i) {
-    if (!WS || i < 0 || i >= WS.panes.length) return;
-    if (WS.focus !== i) { rows().forEach(function (r) { r.classList.remove('sel'); }); selIdx = -1; }
-    WS.focus = i;
-    if (WS.max >= 0 && WS.max !== i) WS.max = i;
-    layout();
-  }
-  function closePane(i) {
-    var p = WS.panes[i]; if (!p) return;
-    if (typeof p.cleanup === 'function') try { p.cleanup(); } catch (e) { }
-    p.dead = true; p.el.remove(); WS.panes.splice(i, 1);
-    if (!WS.panes.length) { location.hash = '#/HOME'; return; }
-    WS.focus = Math.min(WS.focus, WS.panes.length - 1); WS.max = -1;
-    layout(); syncWS();
-  }
-  function toggleMax() { if (!WS) return; WS.max = WS.max >= 0 ? -1 : WS.focus; layout(); }
-  function syncWS() {
-    if (!WS) return;
-    try { history.replaceState(null, '', wsHash(WS.panes)); } catch (e) { }
-    try { localStorage.setItem(WS_KEY, JSON.stringify(WS.panes.map(paneStr))); } catch (e) { }
-    document.title = 'WS ' + WS.panes.map(function (p) { return p.code; }).join(' | ') + ' · Hoops Terminal';
-  }
-  /* navigate wherever the keyboard is: the focused pane in a workspace, else the page */
-  function goActive(h, full) { if (WS && !full && !/^#\/?WS\b/.test(h)) { var p = WS.panes[WS.focus]; if (p) return paneGo(p, h); } location.hash = h; }
-  function rerenderAll() { if (WS) WS.panes.forEach(function (p) { renderPane(p, true); }); else render(true); }
   T.rerender = rerenderAll;
 
-  /* ---------- command line ----------
-     Grammar: DAL · SGA / shai · STND · <team|player> <FUNC> (DAL GAME, DAL STND, SGA PLYR) · SGA CMP JOKIC [TATUM] ·
-     SCRN <expr> / GL <expr> / COL <expr> · A | B | C | D (workspace; a leading '|' adds panes to the open one). */
-  var cmd, res, hits = [], hi = 0;
-  function bestPlayer(s) {
-    var l = fold(s.toLowerCase()).replace(/[.']/g, '').trim(), best = null, bs = 9;
-    if (!l) return null;
-    if (/^\d+$/.test(l)) return T.P[l] || T.ALL[l] ? { kind: 'player', id: +l } : null;
+  /* ---------- search: fuzzy players (current + historical), teams and pages; '/' and ⌘K ----------
+     extras: 'jokic vs tatum' -> compare; 'screen net>3' or an expression with > < = -> screener. */
+  var q, res, hits = [], hi = 0;
+  function fz(name, s) {   // lower = better; null = no match
+    if (!s) return null;
+    if (name === s) return 0;
+    if (name.indexOf(s) === 0) return 1;
+    if ((' ' + name).indexOf(' ' + s) >= 0) return 2;
+    var i = name.indexOf(s); if (i >= 0) return 3 + i / 100;
+    var j = 0, gaps = 0, last = -1, k;
+    for (k = 0; k < name.length && j < s.length; k++) if (name.charAt(k) === s.charAt(j)) { if (last >= 0 && k > last + 1) gaps++; last = k; j++; }
+    return j === s.length && s.length >= 3 && gaps <= 3 ? 6 + gaps : null;
+  }
+  function bestPlayer(s) { var r = searchPlayers(s, 1); return r.length ? r[0].id : null; }
+  function searchPlayers(s, n) {
+    var l = fold(String(s).toLowerCase()).replace(/[.']/g, '').trim(), out = [];
+    if (!l) return out;
+    if (/^\d{4,}$/.test(l)) return T.P[l] || T.ALL[l] ? [{ id: +l, s: 0 }] : [];
     H.players.forEach(function (p) {
-      var n = p.fn, sc = n === l ? 0 : (' ' + n).indexOf(' ' + l) >= 0 ? 1 : p.ini === l && l.length >= 2 ? 1.5 : l.length >= 3 && n.replace(/ /g, '').indexOf(l.replace(/ /g, '')) >= 0 ? 2 : 9;
-      if (sc > 2) return; sc -= Math.min(p.poss || 0, 3000) / 1e4;
-      if (sc < bs) { bs = sc; best = p; }
+      var sc = fz(p.fn, l); if (p.ini === l && l.length >= 2) sc = Math.min(sc == null ? 9 : sc, 1.5);
+      var last = p.fn.split(' ').slice(-1)[0]; if (sc == null) { var s2 = fz(last, l); if (s2 != null && s2 < 4) sc = s2 + 0.5; }
+      if (sc != null) out.push({ id: p.id, s: sc - Math.min(p.poss || 0, 3000) / 2500, cur: true });
     });
-    if (best) return { kind: 'player', id: best.id };
-    if (l.length >= 4) { var k = Object.keys(T.ALL).filter(function (id) { return fold(T.ALL[id][1].toLowerCase()).indexOf(l) >= 0; })[0]; if (k) return { kind: 'player', id: +k }; }
-    return null;
+    if (out.length < (n || 8) && l.length >= 3) Object.keys(T.ALL).forEach(function (id) { if (T.P[id]) return; var sc = fz(fold(T.ALL[id][1].toLowerCase()), l); if (sc != null && sc < 4) out.push({ id: +id, s: sc + 2 }); });
+    return out.sort(function (a, b) { return a.s - b.s; }).slice(0, n || 8);
   }
-  function entity(s) {
-    s = s.trim(); if (!s) return null;
-    var u = s.toUpperCase(), l = s.toLowerCase();
-    if (T.TM[u]) return { kind: 'team', tri: u };
-    if (l.length >= 3) { var t = H.teams.filter(function (t) { var c = t.city.toLowerCase(), n = t.name.toLowerCase(); return c.indexOf(l) === 0 || n.indexOf(l) === 0 || (c + ' ' + n).indexOf(l) === 0; })[0]; if (t) return { kind: 'team', tri: t.tri }; }
-    return bestPlayer(s);
-  }
-  function R(code, args, label) { return { r: { code: code, args: args }, h: T.href(code, args), label: label }; }
-  function entLabel(e) { return e.kind === 'team' ? T.logo(e.tri) + ' ' + T.esc(e.tri) : T.esc(T.pname(e.id)); }
-  function apply(e, f) {
-    var tri = e.kind === 'team' ? e.tri : T.P[e.id] && T.P[e.id].t, who = entLabel(e);
-    if (f === 'PLYR' && e.kind === 'player') return R('PLYR', [e.id], who);
-    if (f === 'TEAM' || (f === 'PLYR' && e.kind === 'team')) return tri ? R('TEAM', [tri], (e.kind === 'player' ? who + ' <span class="dim">→</span> ' : '') + T.logo(tri) + ' ' + T.esc(T.TM[tri] ? T.TM[tri].city + ' ' + T.TM[tri].name : tri)) : null;
-    if (f === 'GAME') {
-      if (!tri) return null;
-      var nx = T.teamGames(tri)[0];
-      return nx ? R('GAME', [nx.g.id], who + ' <span class="dim">next game</span> ' + T.esc(nx.g.away + ' @ ' + nx.g.home) + ' <span class="dim">' + T.day(nx.g.date) + ' ' + T.tipET(nx.g.utc) + '</span>') : R('GAME', [], who + ' <span class="dim">no game left · slate</span>');
-    }
-    if (f === 'STND') return tri ? R('STND', ['L', tri], 'Standings <span class="dim">·</span> ' + T.logo(tri) + ' ' + tri) : null;
-    var arg = e.kind === 'team' ? tri : e.id;
-    return R(f, [arg], T.esc(VIEWS[f].name) + ' <span class="dim">·</span> ' + who);
-  }
-  function players(str) {   // 'jokic tatum', 'nikola jokic, jayson tatum' -> ids (greedy longest name first)
-    var out = [];
-    str.split(/,|\bvs\b|\band\b/i).forEach(function (chunk) {
-      var tk = chunk.trim().split(/\s+/).filter(Boolean), i = 0, j, e;
-      while (i < tk.length) { for (j = tk.length; j > i; j--) { e = bestPlayer(tk.slice(i, j).join(' ')); if (e) break; } if (!e) return; out.push(e.id); i = j; }
+  T.searchPlayers = function (s, n) { return searchPlayers(s, n).map(function (x) { return x.id; }); };
+  function search(s) {
+    var raw = String(s || '').trim(), l = fold(raw.toLowerCase()), out = [];
+    var pages = T.views().filter(function (v) { return !v.hidden; });
+    if (!l) return pages.filter(function (v) { return NAV.some(function (n) { return n[0] === v.code; }); }).map(function (v) { return { g: 'Pages', t: T.esc(v.title || v.code), d: '', h: T.href(v.code), ic: '<span class="mono mu">›</span>' }; });
+    var vs = raw.split(/\s+(?:vs\.?|v|cmp|and|,)\s+|\s*,\s*/i);
+    if (vs.length >= 2) { var ids = vs.map(bestPlayer).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 3); if (ids.length >= 2) out.push({ g: 'Compare', t: ids.map(function (id) { return T.esc(T.pname(id)); }).join(' <span class="mu">vs</span> '), d: 'compare', h: T.href('compare', ids), ic: '<span class="mono am">⇄</span>' }); }
+    if (/^screen\b/i.test(raw) || /[<>=]/.test(raw)) { var ex = raw.replace(/^screen(er)?\s*/i, ''); out.push({ g: 'Screener', t: 'Screen players where <b>' + T.esc(ex || '…') + '</b>', d: 'screener', h: T.href('screener', ex ? [ex] : []), ic: '<span class="mono am">≡</span>' }); }
+    pages.forEach(function (v) { var sc = fz(String(v.title || v.code).toLowerCase(), l); if (sc != null && sc < 4) out.push({ g: 'Pages', t: T.esc(v.title || v.code), d: '', h: T.href(v.code), s: sc, ic: '<span class="mono mu">›</span>' }); });
+    var tm = [];
+    H.teams.forEach(function (t) {
+      var sc = t.tri.toLowerCase() === l ? 0 : Math.min(fz((t.city + ' ' + t.name).toLowerCase(), l) == null ? 99 : fz((t.city + ' ' + t.name).toLowerCase(), l), fz(t.name.toLowerCase(), l) == null ? 99 : fz(t.name.toLowerCase(), l));
+      if (sc < 4) tm.push({ t: t, s: sc });
     });
-    return out;
+    tm.sort(function (a, b) { return a.s - b.s; }).slice(0, 4).forEach(function (x) { var t = x.t; out.push({ g: 'Teams', t: T.esc(t.city + ' ' + t.name), d: t.w + '–' + t.l + (t.r ? ' · net ' + T.sg(t.r[0], 1) : ''), h: T.href('team', [t.tri]), ic: T.logo(t.tri), s: x.s }); });
+    searchPlayers(raw, 10).forEach(function (x) {
+      var p = T.P[x.id], a = T.ALL[x.id];
+      out.push({ g: 'Players', t: T.esc(T.pname(x.id)) + (p && p.t ? ' ' + T.logo(p.t, 'rl') : ''), d: p ? (p.t || 'free agent') + (p.bk || p.pos ? ' · ' + (p.bk || p.pos) : '') : a ? a[2] + '–' + a[3] + ' · former' : '', h: T.href('player', [x.id]), ic: window.UI ? UI.face(x.id, 28) : '' });
+    });
+    return out.slice(0, 24);
   }
-  function one(q) {
-    var tk = q.trim().split(/\s+/).filter(Boolean), U = tk.map(function (x) { return x.toUpperCase(); }), head = U[0];
-    if (!tk.length) return null;
-    if (VIEWS.SCRN && (head === 'SCRN' || head === 'GL' || head === 'COL')) {
-      var uni = head === 'SCRN' ? 'NBA' : head, rest = tk.slice(1);
-      if (head === 'SCRN' && rest.length && /^(NBA|GL|COL)$/i.test(rest[0])) uni = rest.shift().toUpperCase();
-      var ex = rest.join(' ');
-      return R('SCRN', ex ? [uni, ex] : uni === 'NBA' ? [] : [uni], 'Screen <span class="am">' + uni + '</span>' + (ex ? ' <span class="dim">where</span> ' + T.esc(ex) : ''));
-    }
-    var ci = U.indexOf('CMP'); if (ci < 0) ci = U.indexOf('VS');
-    if (ci > 0 && ci < tk.length - 1) {
-      var ids = players(tk.slice(0, ci).join(' ')).concat(players(tk.slice(ci + 1).join(' '))).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 3);
-      if (ids.length < 2) return null;
-      return R('PLYR', ids, 'Compare ' + ids.map(function (id) { return T.esc(T.pname(id)); }).join(' <span class="dim">·</span> '));
-    }
-    var last = U[U.length - 1];
-    if (tk.length > 1 && VIEWS[last] && last !== 'WS') { var e1 = entity(tk.slice(0, -1).join(' ')); if (e1) return apply(e1, last); }
-    if (VIEWS[head] && head !== 'WS') {
-      if (tk.length === 1) return R(head, [], T.esc(VIEWS[head].name) + ' <span class="dim">· ' + T.esc(VIEWS[head].desc || '') + '</span>');
-      if (head !== 'STND' || tk.length === 2 && T.TM[U[1]]) { var e2 = entity(tk.slice(1).join(' ')); if (e2 && (e2.kind === 'team' || tk.slice(1).join('').length >= 3)) return apply(e2, head); }
-      return R(head, tk.slice(1), T.esc(VIEWS[head].name) + ' <span class="dim">·</span> ' + T.esc(tk.slice(1).join(' ')));
-    }
-    if (head === 'WS' && tk.length === 1) return { r: null, h: '#/WS', label: 'Workspace <span class="dim">· last layout</span>', ws: true };
-    var e = tk.length === 1 && head.length <= 2 && T.views().some(function (v) { return !v.hidden && v.code !== 'WS' && v.code.indexOf(head) === 0; }) ? null : entity(q);
-    if (e) return apply(e, e.kind === 'team' ? 'TEAM' : 'PLYR');
-    if (tk.length === 1) { var fv = T.views().filter(function (v) { return !v.hidden && v.code.indexOf(head) === 0; })[0]; if (fv && fv.code !== 'WS') return R(fv.code, [], T.esc(fv.name)); }
-    return null;
-  }
-  /* T.cmd('DAL GAME') -> {h (href), label (html), ws} or null: what ↵ will do */
-  T.cmd = function (q) {
-    q = String(q || '').trim(); if (!q) return null;
-    if (q.indexOf('|') >= 0) {
-      var add = q.charAt(0) === '|' && WS, rs = q.split('|').map(function (x) { return x.trim(); }).filter(Boolean).map(one);
-      if (!rs.length || rs.some(function (x) { return !x || !x.r; })) return null;
-      var panes = (add ? WS.panes.map(function (p) { return { code: p.code, args: p.args }; }) : []).concat(rs.map(function (x) { return x.r; })).slice(0, 4);
-      return { h: wsHash(panes), ws: true, label: (add ? '<span class="dim">add pane ·</span> ' : '<span class="dim">workspace ·</span> ') + panes.map(function (p) { var n = T.pageName(p.code, p.args); return '<span class="am">' + p.code + '</span>' + (n ? ' ' + T.esc(n) : ''); }).join(' <span class="dim">|</span> ') };
-    }
-    return one(q);
-  };
-  function search(q) {
-    q = q.trim().toLowerCase(); var out = [];
-    if (!q) return T.views().filter(function (v) { return !v.hidden; }).map(function (v) { return { k: v.code, t: v.name, d: v.desc || '', h: '#/' + v.code }; });
-    if (q.indexOf('|') >= 0) return out;
-    var parts = q.split(/\s+/), fn = parts.length > 1 && VIEWS[parts[parts.length - 1].toUpperCase()] ? parts.pop().toUpperCase() : null; q = parts.join(' ');
-    if (VIEWS[q.toUpperCase()]) { var v = VIEWS[q.toUpperCase()]; out.push({ k: v.code, t: v.name, d: v.desc || '', h: '#/' + v.code }); }
-    T.views().forEach(function (v) { if (v.code.toLowerCase() !== q && !v.hidden && (v.code.toLowerCase().indexOf(q) === 0 || v.name.toLowerCase().indexOf(q) >= 0)) out.push({ k: v.code, t: v.name, d: v.desc || '', h: '#/' + v.code }); });
-    H.teams.forEach(function (t) { var s = (t.tri + ' ' + t.city + ' ' + t.name).toLowerCase(); if (t.tri.toLowerCase() === q || s.indexOf(q) >= 0) out.push({ k: 'TEAM', t: T.logo(t.tri) + ' ' + T.esc(t.city + ' ' + t.name), d: t.tri + (t.r ? '  ' + T.sg(t.r[0]) : ''), h: '#/' + (fn && fn !== 'PLYR' && fn !== 'GAME' && fn !== 'STND' ? fn : 'TEAM') + '/' + t.tri, html: 1, ex: t.tri.toLowerCase() === q }); });
-    var pl = [], fq = fold(q);
-    H.players.forEach(function (p) { var n = p.n.toLowerCase(), i = n.indexOf(q); if (i >= 0 || p.fn.indexOf(fq) >= 0 || (q.length >= 2 && p.ini === fq)) pl.push({ p: p, s: (i === 0 || n.indexOf(' ' + q) >= 0 || p.ini === fq ? 0 : 1) - Math.min(p.poss, 3000) / 1e4 }); });
-    pl.sort(function (a, b) { return a.s - b.s; }).slice(0, 12).forEach(function (x) { out.push({ k: 'PLYR', t: T.esc(x.p.n), d: x.p.t + ' · ' + x.p.bk + '  ' + T.sg(T.net(x.p)), h: '#/PLYR/' + x.p.id, html: 1 }); });
-    if (pl.length < 6 && q.length > 2) Object.keys(T.ALL).forEach(function (id) { var r = T.ALL[id]; if (out.length < 30 && r[1].toLowerCase().indexOf(q) >= 0 && !T.P[id]) out.push({ k: 'PLYR', t: T.esc(r[1]), d: r[2] + '–' + r[3] + ' · hist', h: '#/PLYR/' + id, html: 1 }); });
-    out.sort(function (a, b) { return (b.ex ? 1 : 0) - (a.ex ? 1 : 0); });
-    return out.slice(0, 30);
-  }
-  function routeText(h) { var r = T.parse(h); if (r.code === 'WS') return 'WS ' + r.raw.length + ' panes'; return [r.code].concat(r.args).join(' '); }
+  T.search = search;
   function showRes() {
-    var c = T.cmd(cmd.value), where = WS && WS.panes[WS.focus] ? 'pane ' + (WS.focus + 1) : '';
-    hits = search(cmd.value);
-    if (c) { hits = hits.filter(function (x) { return x.h !== c.h; }); hits.unshift({ k: '↵', t: c.label, d: routeText(c.h), h: c.h, html: 1, cmd: 1, ws: c.ws }); }
-    hi = 0;
-    res.innerHTML = hits.map(function (h, i) {
-      return '<a href="' + T.esc(h.h) + '" data-i="' + i + '" class="' + (i === hi ? 'on' : '') + (h.cmd ? ' cmdp' : '') + '"><span class="k">' + h.k + '</span><span class="t">' + (h.html ? h.t : T.esc(h.t)) + '</span><span class="d">' + T.esc(h.d) + (where && !h.ws && (h.cmd || i === 0) ? ' <b>→ ' + where + '</b>' : '') + '</span></a>';
-    }).join('') || '<div class="empty">No match. Try DAL, shai, STND, DAL GAME, SGA CMP JOKIC, SCRN net&gt;3, or HOME | STND.</div>';
+    hits = search(q.value); hi = 0;
+    var g = null, html = '';
+    hits.forEach(function (h, i) { if (h.g !== g) { g = h.g; html += '<div class="rg">' + g + '</div>'; } html += '<a href="' + T.esc(h.h) + '" data-i="' + i + '"' + (i === hi ? ' class="on"' : '') + '><span class="ri">' + (h.ic || '') + '</span><span class="t">' + h.t + '</span><span class="d">' + T.esc(h.d || '') + '</span></a>'; });
+    res.innerHTML = html || '<div class="none">No match for “' + T.esc(q.value) + '”. Try a name (jokic, SGA), a team (DAL, Celtics), a page, or “jokic vs tatum”.</div>';
     res.hidden = false;
   }
-  function moveRes(d) { if (!hits.length) return; hi = (hi + d + hits.length) % hits.length; res.querySelectorAll('a').forEach(function (a, i) { a.classList.toggle('on', i === hi); if (i === hi) a.scrollIntoView({ block: 'nearest' }); }); }
-  function closeRes() { res.hidden = true; cmd.blur(); }
-  function runHit(h, full) { if (!h) return; cmd.value = ''; closeRes(); goActive(h.h, full); }
+  function moveRes(d) { if (!hits.length) return; hi = (hi + d + hits.length) % hits.length; res.querySelectorAll('a').forEach(function (a) { var on = +a.dataset.i === hi; a.classList.toggle('on', on); if (on) a.scrollIntoView({ block: 'nearest' }); }); }
+  function closeRes() { if (res) res.hidden = true; }
+  function runHit(h) { if (!h) return; q.value = ''; closeRes(); q.blur(); location.hash = h.h; }
+  T.focusSearch = function () { q.focus(); q.select(); showRes(); };
 
-  /* ---------- keys ---------- */
+  /* ---------- keys: / ⌘K search · j k rows · ↵ open · [ ] back / forward · 1–9 tabs · Esc ---------- */
   var selIdx = -1;
-  function rows() { var a = activeRoot(); return a ? Array.prototype.slice.call(a.querySelectorAll('[data-href]')).filter(function (r) { return r.offsetParent; }) : []; }
+  function rows() { return Array.prototype.slice.call(main.querySelectorAll('[data-href]')).filter(function (r) { return r.offsetParent; }); }
   function sel(d) {
     var rs = rows(); if (!rs.length) return;
     rs.forEach(function (r) { r.classList.remove('sel'); });
@@ -617,79 +671,59 @@
     rs[selIdx].classList.add('sel'); rs[selIdx].scrollIntoView({ block: 'nearest' });
   }
   function keys(e) {
-    var tag = (e.target.tagName || '').toLowerCase(), typing = tag === 'input' || tag === 'textarea' || tag === 'select';
-    if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); cmd.focus(); cmd.select(); showRes(); return; }
-    if (e.target === cmd) {
+    var tag = (e.target.tagName || '').toLowerCase(), typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); T.focusSearch(); return; }
+    if (e.target === q) {
       if (e.key === 'ArrowDown') { e.preventDefault(); moveRes(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); moveRes(-1); }
-      else if (e.key === 'Enter') { e.preventDefault(); runHit(hits[hi], e.shiftKey); }
-      else if (e.key === 'Escape') { cmd.value = ''; closeRes(); }
+      else if (e.key === 'Enter') { e.preventDefault(); runHit(hits[hi]); }
+      else if (e.key === 'Escape') { q.value = ''; closeRes(); q.blur(); }
       return;
     }
     if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
-    if (WS && e.altKey && !e.metaKey && !e.ctrlKey) {   // ⌥1–4 focus a pane, ⌥↵ maximise / restore it
-      var dg = /^Digit([1-4])$/.exec(e.code || '');
-      if (dg) { e.preventDefault(); focusPane(+dg[1] - 1); return; }
-      if (e.key === 'Enter') { e.preventDefault(); toggleMax(); return; }
-    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === '/' || e.key === ':') { e.preventDefault(); cmd.focus(); showRes(); return; }
-    if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); sel(1); return; }
-    if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); sel(-1); return; }
-    if (e.key === 'Enter' && selIdx >= 0) { var r = rows()[selIdx]; if (r) goActive(r.dataset.href, e.shiftKey); return; }
-    if (e.key === '[' || e.key === 'Backspace') { if (!(WS && paneStep(WS.panes[WS.focus], -1))) history.back(); return; }
-    if (e.key === ']') { if (!(WS && paneStep(WS.panes[WS.focus], 1))) history.forward(); return; }
-    if (e.key === 'Escape') { var had = selIdx >= 0; rows().forEach(function (x) { x.classList.remove('sel'); }); selIdx = -1; if (!had && WS && WS.max >= 0) toggleMax(); return; }
-    if (/^[1-9]$/.test(e.key)) { var a = activeRoot(), b = a && a.querySelectorAll('.tabs button')[+e.key - 1]; if (b) { b.click(); } return; }
-    if (e.key === 'w' && VIEWS.WS) { location.hash = WS ? '#/HOME' : '#/WS'; return; }
-    var hot = { g: 'HOME', s: 'STND', p: 'SCRN', m: 'MOVR', n: 'GAME', h: 'HOME' }[e.key];   // single-letter function hotkeys
-    if (hot && VIEWS[hot]) goActive('#/' + hot);
+    if (e.key === '/') { e.preventDefault(); T.focusSearch(); return; }
+    if (e.key === 'j') { e.preventDefault(); sel(1); return; }
+    if (e.key === 'k') { e.preventDefault(); sel(-1); return; }
+    if (e.key === 'Enter' && selIdx >= 0) { var r = rows()[selIdx]; if (r) location.hash = r.dataset.href; return; }
+    if (e.key === '[') { history.back(); return; }
+    if (e.key === ']') { history.forward(); return; }
+    if (e.key === 'Escape') { rows().forEach(function (x) { x.classList.remove('sel'); }); selIdx = -1; return; }
+    if (/^[1-9]$/.test(e.key)) { var b = main.querySelectorAll('.ptabs a, .tabs button')[+e.key - 1]; if (b) b.click(); }
   }
-  /* clicks: pane chrome, then links and [data-href] rows (inside a pane they navigate that pane; ⌘/⇧-click opens full page) */
+  /* rows with data-href navigate on click (links, buttons and inputs inside them keep their own behaviour) */
   function clicks(e) {
     if (e.defaultPrevented || e.button) return;
-    var pe = WS && e.target.closest('.wp'), p = pe && WS.panes[+pe.dataset.i];
-    var act = e.target.closest('[data-act]');
-    if (p && act && act.closest('.wph')) {
-      var i = WS.panes.indexOf(p), k = act.dataset.act;
-      if (k === 'close') closePane(i); else if (k === 'full') location.hash = T.href(p.code, p.args); else if (k === 'max') { focusPane(i); toggleMax(); } else if (k === 'back') paneStep(p, -1);
-      return;
-    }
-    var full = e.metaKey || e.shiftKey || e.ctrlKey, a = e.target.closest('a[href]');
-    if (a) {
-      var href = a.getAttribute('href');
-      if (!p || a.target || !/^#(\/|[A-Za-z])/.test(href)) return;
-      e.preventDefault();
-      if (full) location.hash = href; else paneGo(p, href);
-      return;
-    }
     var r = e.target.closest('[data-href]');
-    if (r && !e.target.closest('button,input,select,textarea,label')) { if (p && !full) paneGo(p, r.dataset.href); else location.hash = r.dataset.href; }
+    if (r && !e.target.closest('a,button,input,select,textarea,label')) { if (e.metaKey || e.ctrlKey) window.open(r.dataset.href); else location.hash = r.dataset.href; }
   }
 
-  /* ---------- tape: last results + biggest team moves ---------- */
-  function tape() {
-    var it = [], fin = H.finals || [], last = fin.length ? fin[fin.length - 1][0] : null;
-    fin.filter(function (f) { return f[0] === last; }).forEach(function (f) { var hw = f[3] > f[4]; it.push('<a class="it" href="#/TEAM/' + f[1] + '">' + T.logo(f[2]) + ' <b' + (hw ? '' : ' class="up"') + '>' + f[2] + ' ' + f[4] + '</b> @ ' + T.logo(f[1]) + ' <b' + (hw ? ' class="up"' : '') + '>' + f[1] + ' ' + f[3] + '</b> <span class="dim">F</span></a>'); });
-    it.push('<span class="sep">◆ RATING · 7D</span>');
-    var TD = H.team_dates || [], last7 = TD.length ? new Date(Date.parse(TD[TD.length - 1]) - 7 * 864e5).toISOString().slice(0, 10) : '', j7 = -1;
-    TD.forEach(function (d, i) { if (d <= last7) j7 = i; });   // team_dates has gaps: compare against the last date at least 7 days back
-    H.teams.filter(function (t) { return t.h && t.h.length && t.r; }).map(function (t) { var a = t.h[t.h.length - 1], b = j7 >= 0 ? t.h[j7] : null; return { t: t, v: a / 10, c: a != null && b != null ? (a - b) / 10 : null }; })
-      .sort(function (a, b) { return b.v - a.v; }).forEach(function (x) { it.push('<a class="it" href="#/TEAM/' + x.t.tri + '"><b>' + x.t.tri + '</b> ' + T.sg(x.v, 1) + ' <span class="' + T.cls(x.c) + '">' + (x.c == null ? '' : (x.c >= 0 ? '▲' : '▼') + Math.abs(x.c).toFixed(1)) + '</span></a>'); });
-    it.push('<span class="sep">◆ NEXT</span>');
-    T.slate().slice(0, 12).forEach(function (x) { var fav = x.p >= 0.5 ? x.g.home : x.g.away; it.push('<span class="it"><b>' + x.g.away + '</b> @ <b>' + x.g.home + '</b> ' + T.day(x.g.date).slice(0, 3) + ' ' + T.tipET(x.g.utc) + ' · <span class="am">' + fav + ' ' + T.pct(Math.max(x.p, 1 - x.p)) + '</span></span>'); });
-    var run = '<span class="sep">◆ FINALS ' + (last ? T.day(last).toUpperCase() : '') + '</span>' + it.join('');
-    document.getElementById('tape').innerHTML = '<div class="run">' + run + run + '</div>';   // twice, so the loop is seamless at -50%
+  /* ---------- scores strip: last results day + next slate day, every cell links ---------- */
+  function strip() {
+    var el = document.getElementById('strip'); if (!el) return;
+    var fin = H.finals || [], last = fin.length ? fin[fin.length - 1][0] : null, html = '';
+    var cell = function (h, a, hs, as, x) {
+      var done = hs != null, hw = done && hs > as;
+      return '<span class="lg2">' + T.logo(a) + '</span><span class="' + (done && !hw ? 'w' : '') + '">' + a + '</span><span class="n' + (done && !hw ? ' w' : '') + '">' + (done ? as : '') + '</span>' +
+        '<span>' + T.logo(h) + '</span><span class="' + (hw ? 'w' : '') + '">' + h + '</span><span class="n' + (hw ? ' w' : '') + '">' + (done ? hs : '') + '</span>' + (x ? '<span></span><span class="x">' + x + '</span>' : '');
+    };
+    if (last) {
+      html += '<div class="sl">Final<b>' + T.esc(T.day(last)) + '</b></div>';
+      fin.filter(function (f) { return f[0] === last; }).forEach(function (f) { var id = T.gidFor(f[0], f[1], f[2]); html += '<a class="sg" href="' + (id ? T.href('game', [id]) : T.href('games', [f[0]])) + '">' + cell(f[1], f[2], f[3], f[4]) + '</a>'; });
+    }
+    var sl = T.slate(), nd = sl.length ? sl[0].g.date : null;
+    if (nd) {
+      html += '<div class="sl">Next<b>' + T.esc(T.day(nd)) + '</b></div>';
+      sl.filter(function (x) { return x.g.date === nd; }).forEach(function (x) { html += '<a class="sg" href="' + T.href('game', [x.g.id]) + '">' + cell(x.g.home, x.g.away, null, null, T.tipET(x.g.utc) + (x.m != null ? ' · ' + T.esc(T.vegas.line(x.g.home, x.g.away, x.m)) : '')) + '</a>'; });
+    }
+    el.innerHTML = html;
   }
+  T.strip = strip;
   function fmeta() {
     var m = H.meta;
-    document.getElementById('fmeta').innerHTML = (T.SINCE ? '<span class="sincek" data-tip="▲▼ marks compare with ' + T.esc(sinceLabel()) + '">Δ SINCE ' + (T.SINCE.demo ? 'DEMO' : T.esc(T.day(T.SINCE.seen).toUpperCase())) + '</span>' : '') +
-      '<span class="live">DATA ' + T.esc(m.asof) + '</span><span>RESULTS THRU ' + T.esc(m.wl_thru || DASH) + '</span><span>BUILT ' + T.esc((m.built || '').replace('T', ' ')) + '</span>';
-  }
-  function clock() {
-    var c = document.getElementById('clock');
-    function tick() { try { c.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour12: false }) + ' ET'; } catch (e) { } }
-    tick(); setInterval(tick, 1000);
+    document.getElementById('fmeta').innerHTML = (T.SINCE ? '<span class="sincek" data-tip="▲▼ marks compare with ' + T.esc(sinceLabel()) + '">Δ since ' + (T.SINCE.demo ? 'demo' : T.esc(T.day(T.SINCE.seen))) + '</span>' : '') +
+      '<span class="live">Data ' + T.esc(m.asof) + '</span><span>Results thru ' + T.esc(m.wl_thru || DASH) + '</span><span>Built ' + T.esc((m.built || '').replace('T', ' ')) + '</span>';
+    var a = document.getElementById('asof'); if (a) a.innerHTML = 'DATA AS OF<b>' + T.esc(T.day(m.asof)) + '</b>';
   }
   var toastT;
   T.toast = function (msg, cls) {
@@ -717,43 +751,48 @@
     }).catch(function (e) { console.warn('data check:', e && e.message); return 'error'; }).then(function (r) { busy = null; return r; });
     return busy;
   };
-  /* reload data.js in place, re-init, re-render every pane on the same routes */
+  /* reload data.js in place (and drop cached stats/ chunks), re-init, re-render the page on the same route */
   T.reloadData = function (stamp) {
     var old = window.HOOPS, rev = 'r' + (stamp ? rnd(stamp).toString(36).slice(2, 10) : Date.now().toString(36));
     window.HOOPS = null;
     return T.src('data/data.js', rev).then(function () {
       if (!window.HOOPS || !window.HOOPS.teams) throw new Error('data.js did not define HOOPS');
       REV = rev; LOADS = {}; PDR = {}; PRER = {}; PD = {}; PRE = {}; COL = null;
-      init(window.HOOPS); since(); tape(); fmeta(); rerenderAll();
+      SL = null; SLP = null; SP = {}; SG = {}; SPL = {}; window.HS_LEAGUE = null; XD = {}; XP = {}; window.HS_DAILY = null; window.HS_ODDS = null;
+      init(window.HOOPS); gindex(); since(); strip(); fmeta(); rerenderAll();
       T.toast('<b>Data updated</b> · built ' + T.esc((T.meta.built || '').replace('T', ' ')));
     }).catch(function (e) { if (!window.HOOPS) window.HOOPS = old; T.toast('Data refresh failed · ' + T.esc(e.message), 'dn'); throw e; });
   };
 
   /* ---------- boot ---------- */
   T.boot = function () {
-    main = document.getElementById('main'); cmd = document.getElementById('cmd'); res = document.getElementById('res'); tipEl = document.getElementById('tip');
+    main = document.getElementById('main'); q = document.getElementById('q'); res = document.getElementById('res'); tipEl = document.getElementById('tip');
     var need = [];
-    if (!window.HOOPS) { main.innerHTML = '<div class="empty">Loading data…</div>'; need.push(T.src('data/data.js')); }
+    if (!window.HOOPS) { main.innerHTML = '<div class="skel" style="margin-top:40px"></div>'; need.push(T.src('data/data.js')); }
     if (!window.HOOPS_LOGOS) need.push(T.src('data/logos.js').catch(function () { }));
-    return Promise.all(need).then(start, function (e) { main.innerHTML = '<div class="empty">Data failed to load: ' + T.esc(e.message) + '</div>'; });
+    return Promise.all(need).then(start, function (e) { main.innerHTML = '<div class="empty"><b>Data failed to load</b>' + T.esc(e.message) + '</div>'; });
   };
   function start() {
-    init(window.HOOPS);
-    if (!VIEWS.WS) T.view('WS', { name: 'Workspace', desc: 'Split screen: up to four functions at once (A | B | C | D)', render: function () { } });
-    document.getElementById('fn').innerHTML = T.views().filter(function (v) { return !v.hidden && v.nav !== false; }).map(function (v) { return '<a href="#/' + v.code + '" data-code="' + v.code + '" title="' + T.esc(v.name) + '">' + v.code + '</a>'; }).join('');
+    init(window.HOOPS); gindex();
+    document.getElementById('nav').innerHTML = NAV.map(function (n) { return '<a href="' + (n[2] || '#/' + n[0]) + '" data-code="' + n[0] + '">' + n[1] + '</a>'; }).join('');
+    var tb = document.getElementById('theme');
+    tb.innerHTML = '<i></i><span>' + (T.theme() === 'paper' ? 'Paper' : 'Terminal') + '</span>';
+    tb.addEventListener('click', function () { T.setTheme(T.theme() === 'paper' ? 'terminal' : 'paper'); });
+    var vb = document.getElementById('vegas');
+    if (vb) { vb.innerHTML = '<i></i><span>Odds</span>'; vb.classList.toggle('on', T.vegas.on()); vb.setAttribute('aria-pressed', T.vegas.on() ? 'true' : 'false'); vb.addEventListener('click', function () { T.vegas.set(!T.vegas.on()); }); }
     since(); fmeta();
-    cmd.addEventListener('input', showRes);
-    cmd.addEventListener('focus', showRes);
-    cmd.addEventListener('blur', function () { setTimeout(function () { res.hidden = true; }, 150); });
-    res.addEventListener('mousedown', function (e) { var a = e.target.closest('a'); if (a) { e.preventDefault(); runHit(hits[+a.dataset.i], e.shiftKey || e.metaKey); } });
+    q.addEventListener('input', showRes);
+    q.addEventListener('focus', showRes);
+    q.addEventListener('blur', function () { setTimeout(closeRes, 150); });
+    res.addEventListener('mousedown', function (e) { var a = e.target.closest('a'); if (a) { e.preventDefault(); runHit(hits[+a.dataset.i]); } });
     document.addEventListener('keydown', keys);
-    document.addEventListener('mouseover', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t) T.tip(t.dataset.tip, e.clientX, e.clientY); });
-    document.addEventListener('mousemove', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t) T.tip(t.dataset.tip, e.clientX, e.clientY); else if (!e.target.closest('.ch')) T.tip(null); });
-    main.addEventListener('mousedown', function (e) { var pe = WS && e.target.closest('.wp'); if (pe) focusPane(+pe.dataset.i); });
-    main.addEventListener('dblclick', function (e) { var h = WS && e.target.closest('.wph'); if (h && !e.target.closest('button')) toggleMax(); });
+    document.addEventListener('mouseover', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t) T.tip(t.getAttribute('data-tip'), e.clientX, e.clientY); });
+    document.addEventListener('mousemove', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t) T.tip(t.getAttribute('data-tip'), e.clientX, e.clientY); else if (!e.target.closest('.ch')) T.tip(null); });
+    window.addEventListener('scroll', function () { T.tip(null); }, { passive: true });
     main.addEventListener('click', clicks);
     window.addEventListener('hashchange', function () { render(); });
-    tape(); clock(); render();
+    strip(); render();
+    T.stats().then(function (L) { if (L) strip(); });   // finals get game links once HS_LEAGUE.games is known
     getStamp().then(function (t) { if (STAMP == null) STAMP = t; }, function () { });
     setInterval(T.checkData, 5 * 60e3);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastCheck > 30e3) T.checkData(); });
