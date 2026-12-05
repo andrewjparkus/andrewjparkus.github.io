@@ -31,9 +31,10 @@
 /* stat columns: equal widths, centred; shaded cells keep hairline column rules */
 .nba-table .stat { width:3.2rem; min-width:3.2rem; color:#1f2320; }
 .nba-table td.stat { border-bottom:1px solid #fbfbfa; border-right:1px solid #c3c8c2; font-weight:500; }
-.nba-table .stat.shot { width:6.9rem; min-width:6.9rem; }
-.nba-table td.shot b { font-weight:600; }
-.nba-table td.shot .ma { color:#4f5650; font-size:.74rem; margin-left:.1rem; }
+.nba-table .stat.shot { width:6.6rem; min-width:6.6rem; }
+.nba-table .split { display:inline-grid; grid-template-columns:2.3em 5.5em; column-gap:.3em; align-items:baseline; }
+.nba-table .split b { font-weight:600; text-align:right; }
+.nba-table .split .ma { text-align:left; color:#454b46; font-weight:400; }
 
 .nba-table .tier { width:1.9rem; padding:0; border-right:1px solid #e7e9e5; }
 .nba-table .tier span { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); color:#606760; font-size:.68rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
