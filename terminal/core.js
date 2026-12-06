@@ -275,8 +275,8 @@
   T.color = function (tri) { var c = H.colors[tri]; return c ? c[2] || c[0] : '#888'; };
   /* logo variant for the theme: [0] = primary colours (light backgrounds, Paper), [1] = the dark-background version */
   T.lsrc = function (tri) { var l = T.LOGO[tri]; return !l ? '' : T.theme() === 'paper' ? l[0] || l[1] : l[1] || l[0]; };
-  T.logo = function (tri, cls) { var l = T.LOGO[tri]; return l ? '<img class="lg' + (cls ? ' ' + cls : '') + '" src="' + T.lsrc(tri) + '" alt="' + T.esc(tri) + '">' : '<i class="lg"></i>'; };
-  T.tlink = function (tri, noCode) { return tri ? '<a class="tm" href="#/team/' + T.esc(tri) + '">' + T.logo(tri) + (noCode ? '' : T.esc(tri)) + '</a>' : '<span class="dim">' + DASH + '</span>'; };
+  T.logo = function (tri, cls, alt) { var l = T.LOGO[tri]; return l ? '<img class="lg' + (cls ? ' ' + cls : '') + '" src="' + T.lsrc(tri) + '" alt="' + T.esc(alt == null ? tri : alt) + '">' : '<i class="lg"></i>'; };   // alt '' when the tricode is printed beside it
+  T.tlink = function (tri, noCode) { return tri ? '<a class="tm" href="#/team/' + T.esc(tri) + '">' + T.logo(tri, '', noCode ? tri : '') + (noCode ? '' : T.esc(tri)) + '</a>' : '<span class="dim">' + DASH + '</span>'; };
   /* T.known(id): the site has a page for this player: an NBA player (Desk, NBA history or stats/). G League-only and college
      players are left out (G11: no pages yet; their routes show a 'not supported yet' page). T.glOnly(id): G League board only.
      T.phref(id, tab) -> '#/player/…' or null */
@@ -292,14 +292,14 @@
   };
   T.head = function (title, code, sub, right) { return '<div class="vh"><h1>' + title + '</h1>' + (code ? '<span class="code">' + code + '</span>' : '') + (sub ? '<span class="sub">' + sub + '</span>' : '') + '<span class="sp"></span>' + (right || '') + '</div>'; };
   T.tabs = function (list, on, name) { return '<div class="tabs"' + (name ? ' data-tabs="' + name + '"' : '') + '>' + list.map(function (x, i) { var k = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return '<button type="button" data-n="' + (i + 1) + '" data-tab="' + T.esc(k) + '"' + (k === on ? ' class="on"' : '') + '>' + l + '</button>'; }).join('') + '</div>'; };
-  T.seg = function (name, on, list) { return '<span class="seg" data-seg="' + name + '">' + list.map(function (x) { return '<button type="button" data-v="' + x[0] + '"' + (x[0] === on ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</span>'; };
+  T.seg = function (name, on, list) { return '<span class="seg" role="group" data-seg="' + name + '">' + list.map(function (x) { return '<button type="button" data-v="' + x[0] + '"' + (x[0] === on ? ' class="on"' : '') + ' aria-pressed="' + (x[0] === on) + '">' + x[1] + '</button>'; }).join('') + '</span>'; };
   T.dbar = function (v, max, w) { max = max || 1; var f = Math.min(1, Math.abs(v || 0) / max) * 50; return '<span class="db"' + (w ? ' style="width:' + w + 'px"' : '') + '><i class="' + (v >= 0 ? 'up' : 'dn') + '" style="' + (v >= 0 ? 'left:50%' : 'right:50%') + ';width:' + f.toFixed(1) + '%"></i></span>'; };
   T.pbar = function (p, triA, triB) { return '<span class="pbar"><i style="flex:' + p.toFixed(3) + ';background:' + T.color(triA) + '"></i><i style="flex:' + (1 - p).toFixed(3) + ';background:' + T.color(triB) + '"></i></span>'; };
-  T.spark = function (a, o) {   // o: {w,h,color,base (draw a baseline at this value), fill}
+  T.spark = function (a, o) {   // o: {w,h,color,base (draw a baseline at this value), fill, lo, hi (a shared y-domain, so a column of sparks compares)}
     o = o || {}; var w = o.w || 70, h = o.h || 18; a = (a || []).filter(function (v) { return v != null; });
     if (a.length < 2) return '<svg class="sp" width="' + w + '" height="' + h + '"></svg>';
-    var lo = Math.min.apply(null, a.concat(o.base != null ? [o.base] : [])), hi = Math.max.apply(null, a.concat(o.base != null ? [o.base] : [])), sp = hi - lo || 1;
-    var X = function (i) { return (i / (a.length - 1) * (w - 2) + 1).toFixed(1); }, Y = function (v) { return (h - 1 - (v - lo) / sp * (h - 2)).toFixed(1); };
+    var lo = o.lo != null ? o.lo : Math.min.apply(null, a.concat(o.base != null ? [o.base] : [])), hi = o.hi != null ? o.hi : Math.max.apply(null, a.concat(o.base != null ? [o.base] : [])), sp = hi - lo || 1;
+    var X = function (i) { return (i / (a.length - 1) * (w - 2) + 1).toFixed(1); }, Y = function (v) { return (h - 1 - (Math.max(lo, Math.min(hi, v)) - lo) / sp * (h - 2)).toFixed(1); };
     var c = o.color || (a[a.length - 1] >= a[0] ? 'var(--up)' : 'var(--dn)'), d = a.map(function (v, i) { return (i ? 'L' : 'M') + X(i) + ' ' + Y(v); }).join('');
     return '<svg class="sp" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + (o.base != null ? '<line x1="0" x2="' + w + '" y1="' + Y(o.base) + '" y2="' + Y(o.base) + '" stroke="var(--ln2)" stroke-dasharray="1 2"/>' : '') +
       (o.fill ? '<path d="' + d + 'L' + X(a.length - 1) + ' ' + h + 'L1 ' + h + 'Z" fill="' + c + '" opacity=".12"/>' : '') + '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.25"/><circle cx="' + X(a.length - 1) + '" cy="' + Y(a[a.length - 1]) + '" r="1.6" fill="' + c + '"/></svg>';
@@ -316,7 +316,11 @@
        bg: true -> thin dim context line: no badge, legend entry or hover dot, left out of the y-scale unless opts.bgScale.
      opts.xfmt(x) label for the crosshair and ticks; opts.yfmt(v); opts.xticks(x0, x1, W) -> [x | {x, label}] (optional);
      opts.h height (default 280); opts.zero: true (always include y=0) or 'auto' (only when the data comes within half its
-     height of 0); opts.marks: [{x, label}] vertical annotations; opts.refs: [{y, label, color?}] horizontal reference lines (in the y-scale unless free: true); opts.onHover(i, x) (i indexes the first non-bg series). */
+     height of 0); opts.marks: [{x, label}] vertical annotations; opts.refs: [{y, label, color?}] horizontal reference lines (in the y-scale unless free: true); opts.onHover(i, x) (i indexes the first non-bg series).
+     Round 3: an area fill is opt-in (series.area: true) and is drawn to y = 0 only when the domain spans 0 (else none; area:
+     'floor' keeps the old fill to the plot floor); opts.minSpan pads a narrow y-domain around its middle so day-to-day noise
+     reads at true scale (e.g. 4 for player ratings, 6 for team net); the idle legend is left out for a single series (the end
+     badge carries its value) unless opts.legend: true, and opts.legend: false drops it for any chart (hover still shows values). */
   T.chart = function (el, o) {
     var S = o.series.filter(function (s) { return s.x && s.x.length; });
     el.classList.add('ch');
@@ -338,6 +342,7 @@
       if (zero) { y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
       (o.refs || []).forEach(function (rf) { if (rf.y != null && !rf.free) { y0 = Math.min(y0, rf.y); y1 = Math.max(y1, rf.y); } });
       if (o.ymin != null) y0 = Math.min(y0, o.ymin); if (o.ymax != null) y1 = Math.max(y1, o.ymax);
+      if (o.minSpan && y1 - y0 < o.minSpan) { var mid = (y0 + y1) / 2; y0 = mid - o.minSpan / 2; y1 = mid + o.minSpan / 2; }
       var pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad; if (x1 === x0) x1 = x0 + 1;
       var X = function (x) { return ml + (x - x0) / (x1 - x0) * (W - ml - mr); }, Y = function (v) { return mt + (1 - (v - y0) / (y1 - y0)) * (Hh - mt - mb); };
       var s = '<svg width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '"><defs>';
@@ -352,7 +357,7 @@
       for (j = badges.length - 1; j >= 0; j--) { if (badges[j].y > hiY) badges[j].y = hiY; if (j < badges.length - 1 && badges[j].y > badges[j + 1].y - GAP) badges[j].y = badges[j + 1].y - GAP; }
       var step = niceStep((y1 - y0) / 5), v;
       for (v = Math.ceil(y0 / step) * step; v <= y1; v += step) {
-        var ty = Y(v), hid = badges.some(function (b) { return Math.abs(b.y - ty) < 11; });
+        var ty = Y(v), hid = badges.some(function (b) { return Math.abs(b.y - ty) < 13; });
         s += '<line class="gl" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + ty.toFixed(1) + '" y2="' + ty.toFixed(1) + '"/>' + (hid ? '' : '<text class="tk" x="' + (W - mr + 6) + '" y="' + (ty + 3).toFixed(1) + '">' + yfmt(+v.toFixed(6)) + '</text>');
       }
       if (zero && y0 < 0 && y1 > 0) s += '<line class="zero" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(0) + '" y2="' + Y(0) + '"/>';
@@ -367,7 +372,8 @@
         var d = pts.map(function (p, jj) { return (jj && p[2] === pts[jj - 1][2] + 1 ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('');   // a missing value breaks the line
         if (bg) { s += '<path clip-path="url(#c' + el.dataset.cid + ')" d="' + d + '" fill="none" stroke="' + sr.color + '" stroke-width="' + (sr.w || 1) + '" stroke-linejoin="round" opacity=".45"' + (sr.dash ? ' stroke-dasharray="' + sr.dash + '"' : '') + '/>'; return; }
         if (sr.lo && sr.hi) { var up = pts.map(function (p) { return p[0].toFixed(1) + ' ' + Y(sr.hi[p[2]]).toFixed(1); }), dn = pts.map(function (p) { return p[0].toFixed(1) + ' ' + Y(sr.lo[p[2]]).toFixed(1); }).reverse(); s += '<path d="M' + up.join('L') + 'L' + dn.join('L') + 'Z" fill="' + sr.color + '" opacity=".10"/>'; }
-        if (sr.area || (sr === FG[0] && o.area !== false && FG.length === 1)) s += '<path d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + (Hh - mb) + 'L' + pts[0][0].toFixed(1) + ' ' + (Hh - mb) + 'Z" fill="url(#g' + k + el.dataset.cid + ')"/>';
+        var base = sr.area === 'floor' ? Hh - mb : sr.area && y0 < 0 && y1 > 0 ? Y(0) : null;   // area to zero (opt-in); none when 0 is off the chart
+        if (base != null) s += '<path d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + base.toFixed(1) + 'L' + pts[0][0].toFixed(1) + ' ' + base.toFixed(1) + 'Z" fill="' + (sr.area === 'floor' ? 'url(#g' + k + el.dataset.cid + ')' : sr.color) + '"' + (sr.area === 'floor' ? '' : ' fill-opacity=".09"') + '/>';
         s += '<path d="' + d + '" fill="none" stroke="' + sr.color + '" stroke-width="' + (sr.w || 1.5) + '" stroke-linejoin="round"' + (sr.dash ? ' stroke-dasharray="' + sr.dash + '"' : '') + '/>';
       });
       badges.forEach(function (b) { s += '<rect x="' + (W - mr + 2) + '" y="' + (b.y - 8).toFixed(1) + '" width="' + (mr - 4) + '" height="16" fill="' + b.sr.color + '"/><text x="' + (W - mr + 6) + '" y="' + (b.y + 4).toFixed(1) + '" style="font:600 10px var(--mono)" fill="var(--bg)">' + yfmt(b.v) + '</text>'; });
@@ -376,8 +382,10 @@
       s += '</svg>';
       el.innerHTML = s + '<div class="lg2"></div>';
       var svg = el.querySelector('svg'), xh = svg.querySelector('.xh'), lg = el.querySelector('.lg2'), dots = svg.querySelectorAll('.dot');
+      var idle = o.legend === false ? false : o.legend === true || FG.length > 1;
       function legend(ix) {
-        lg.innerHTML = (ix == null ? '' : '<span class="am">' + T.esc(xfmt(ix.x)) + '</span>') + FG.map(function (sr, k) { var i = ix == null ? lastIdx(sr) : ix.idx[k]; return i == null ? '' : '<span><i style="background:' + sr.color + '"></i>' + T.esc(sr.name || '') + ' <b style="color:var(--tx)">' + yfmt(sr.y[i]) + '</b>' + (sr.lo && sr.hi ? ' <span class="dim">[' + yfmt(sr.lo[i]) + ', ' + yfmt(sr.hi[i]) + ']</span>' : '') + '</span>'; }).join('');
+        if (ix == null && !idle) { lg.innerHTML = ''; return; }
+        lg.innerHTML = (ix == null ? '' : '<span class="am">' + T.esc(xfmt(ix.x)) + '</span>') + FG.map(function (sr, k) { var i = ix == null ? lastIdx(sr) : ix.idx[k]; return i == null ? '' : '<span><i style="background:' + sr.color + '"></i>' + T.esc(sr.name || '') + ' <b style="color:var(--tx)">' + yfmt(sr.y[i]) + '</b>' + (sr.lo && sr.hi ? ' <span class="mu">[' + yfmt(sr.lo[i]) + ', ' + yfmt(sr.hi[i]) + ']</span>' : '') + '</span>'; }).join('');
       }
       legend(null);
       svg.onmousemove = function (e) {
@@ -473,10 +481,11 @@
     t = t === 'paper' ? 'paper' : 'terminal';
     document.documentElement.setAttribute('data-theme', t);
     try { localStorage.setItem('hd.theme', t); } catch (e) { }
-    var b = document.getElementById('theme'); if (b) b.querySelector('span').textContent = t === 'paper' ? 'Paper' : 'Terminal';
+    var b = document.getElementById('theme'); if (b) { var sp = b.querySelector('span'); if (sp) sp.textContent = t === 'paper' ? 'Paper' : 'Terminal'; themeName(b); }
     swapLogos(t);
     document.dispatchEvent(new CustomEvent('themechange', { detail: t }));
   };
+  function themeName(b) { var n = 'Theme: ' + (T.theme() === 'paper' ? 'Paper' : 'Terminal') + '. Switch to ' + (T.theme() === 'paper' ? 'Terminal' : 'Paper'); b.setAttribute('aria-label', n); b.setAttribute('title', n); }
   function swapLogos(t) {   // re-point every rendered logo (img + svg image) at the variant for the new theme
     var to = {}, k = t === 'paper' ? 0 : 1;
     Object.keys(T.LOGO).forEach(function (tri) { var l = T.LOGO[tri]; if (l[0] && l[1]) to[l[1 - k]] = l[k]; });
@@ -524,12 +533,36 @@
       instead of a stat-tile row), wash (team tri: a light team-colour wash behind the header), right (html at the far right),
       tabs: [['overview', 'Overview'], …], tab (current key), base ('#/player/123': tab k links to base + '/' + k, the first
       tab to base itself)} */
+  /* league switch (round 3): the crumb root is a small menu of leagues. Only the NBA is live; G League and College are listed
+     as 'soon' (FUTURE_GL_COLLEGE.md / PLAN_GL_COLLEGE.md): when one ships, give it an href and drop soon, and pages in that
+     league pass T.page({league: 'gl'}) so their crumbs start at it. Nothing in the top nav has to move. */
+  /* Leagues drive the crumb-root switch and the top nav: each entry's `nav` is its list of [code, label, href?] (round 3:
+     G League / College add theirs when their pages ship; PLAN_GL_COLLEGE.md). T.navFor(k) -> that league's nav, else NBA's. */
+  T.LEAGUES = [{ k: 'nba', l: 'NBA', href: '#/', nav: [['today', 'Today', '#/'], ['standings', 'Standings'], ['teams', 'Teams'], ['players', 'Players'], ['games', 'Games'], ['screener', 'Screener'], ['compare', 'Compare']] },
+    { k: 'gl', l: 'G League', soon: true }, { k: 'cbb', l: 'College', soon: true }];
+  T.navFor = function (k) { var x = T.LEAGUES.filter(function (l) { return l.k === k && l.nav; })[0] || T.LEAGUES[0]; return x.nav; };
+  T.leagueSwitch = function (cur) {
+    var L = T.LEAGUES, c = L.filter(function (x) { return x.k === cur; })[0] || L[0];
+    return '<details class="lgsw"><summary aria-label="League: ' + T.esc(c.l) + ' (switch league)">' + T.esc(c.l) + '</summary><div class="lgm">' + L.map(function (x) {
+      if (x.k === c.k) return '<a href="' + T.esc(x.href || '#/') + '" aria-current="true">' + T.esc(x.l) + '</a>';
+      if (x.soon || !x.href) return '<span aria-disabled="true" title="coming soon">' + T.esc(x.l) + '<em>soon</em></span>';
+      return '<a href="' + T.esc(x.href) + '">' + T.esc(x.l) + '</a>';
+    }).join('') + '</div></details>';
+  };
   T.page = function (o) {
-    var cr = [['NBA', '#/']].concat(o.crumbs || []);
-    var crumbs = '<nav class="crumbs">' + cr.map(function (c, i) { var last = i === cr.length - 1; if (Array.isArray(c) && !last) return '<a href="' + T.esc(c[1]) + '">' + T.esc(c[0]) + '</a>'; return '<span>' + T.esc(Array.isArray(c) ? c[0] : c) + '</span>'; }).join('<i>›</i>') + '</nav>';
-    var tabs = '', nums = o.nums && o.nums.length && window.UI ? UI.inums(o.nums, { size: 'lg' }) : '';
+    /* crumbs start at the league switch; a top-level page (no parent link before its own name) shows the switch alone, since
+       the lit nav item and the h1 already say where you are */
+    var cr = (o.crumbs || []).slice(), top = !cr.slice(0, -1).some(Array.isArray);
+    if (top) cr = [];
+    var crumbs = '<nav class="crumbs" aria-label="Breadcrumb">' + [T.leagueSwitch(o.league || 'nba')].concat(cr.map(function (c, i) { var last = i === cr.length - 1; if (Array.isArray(c) && !last) return '<a href="' + T.esc(c[1]) + '">' + T.esc(c[0]) + '</a>'; return '<span' + (last ? ' aria-current="page"' : '') + '>' + T.esc(Array.isArray(c) ? c[0] : c) + '</span>'; })).join('<i aria-hidden="true">›</i>') + '</nav>';
+    var tabs = '', nums = (o.nums && o.nums.length && window.UI ? UI.inums(o.nums, { size: 'lg' }) : '') + (o.nums2 && o.nums2.length && window.UI ? UI.inums(o.nums2, { size: 'sh' }) : '');   // nums2: a quieter second line (round 3: player shooting)
     if (o.tabs && o.tabs.length) {
-      tabs = '<nav class="ptabs">' + o.tabs.map(function (t, i) { var k = Array.isArray(t) ? t[0] : t, l = Array.isArray(t) ? t[1] : t, href = t[2] || (i === 0 ? o.base : o.base + '/' + encodeURIComponent(k)); return '<a href="' + T.esc(href) + '" data-tab="' + T.esc(k) + '"' + (k === o.tab ? ' class="on"' : '') + '>' + l + '</a>'; }).join('') + '</nav>';
+      /* a tab [key, label, href?, off] with off truthy renders disabled (e.g. a player with no games this season) */
+      tabs = '<nav class="ptabs" aria-label="Sections">' + o.tabs.map(function (t, i) {
+        var k = Array.isArray(t) ? t[0] : t, l = Array.isArray(t) ? t[1] : t, href = t[2] || (i === 0 ? o.base : o.base + '/' + encodeURIComponent(k));
+        if (Array.isArray(t) && t[3] && k !== o.tab) return '<span class="off" aria-disabled="true" data-tab="' + T.esc(k) + '"' + (typeof t[3] === 'string' ? ' data-tip="' + T.esc(t[3]) + '"' : '') + '>' + l + '</span>';
+        return '<a href="' + T.esc(href) + '" data-tab="' + T.esc(k) + '"' + (k === o.tab ? ' class="on" aria-current="page"' : '') + '>' + l + '</a>';
+      }).join('') + '</nav>';
     }
     var wash = o.wash && T.TM[o.wash] ? ' wash" style="--tc:' + T.color(o.wash) : '';
     return '<header class="ph' + wash + '">' + crumbs + '<div class="phr"><div class="phl">' + (o.lead || '') + '<div style="min-width:0"><h1>' + (o.title || '') + '</h1>' + (o.sub ? '<div class="sub">' + o.sub + '</div>' : '') + nums + '</div></div>' + (o.right ? '<div class="phx">' + o.right + '</div>' : '') + '</div>' + tabs + '</header>';
@@ -544,9 +577,15 @@
   T.view = function (code, def) { code = String(code).toLowerCase(); def.code = code; if (!VIEWS[code]) ORDER.push(code); VIEWS[code] = def; };
   T.views = function () { return ORDER.map(function (c) { return VIEWS[c]; }); };
   T.active = function (root) { return !!(root && root.isConnected); };
-  var NAV = [['today', 'Today', '#/'], ['standings', 'Standings'], ['teams', 'Teams'], ['players', 'Players'], ['games', 'Games'], ['screener', 'Screener'], ['compare', 'Compare']];   // Leaders lives in Players (P10)
+  var NAV = T.navFor('nba');   // Leaders lives in Players (P10); per-league lists live on T.LEAGUES
   T.NAV = NAV;
-  function setNav(code) { document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.code === code); }); }
+  function setNav(code) {
+    var cur = null;
+    document.querySelectorAll('#nav a').forEach(function (a) { var on = a.dataset.code === code; a.classList.toggle('on', on); if (on) { a.setAttribute('aria-current', 'page'); cur = a; } else a.removeAttribute('aria-current'); });
+    var nav = document.getElementById('nav');
+    if (cur && nav && nav.scrollWidth > nav.clientWidth + 2) { var l = cur.offsetLeft - nav.offsetLeft, r = l + cur.offsetWidth; if (l < nav.scrollLeft || r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, l - 24); }
+    if (window.UI && UI.edges) UI.edges(nav);
+  }
   T.pageName = function (code, args) {
     args = args || [];
     if (code === 'team') return T.TM[args[0]] ? T.TM[args[0]].city + ' ' + T.TM[args[0]].name : args[0] || '';
@@ -580,8 +619,22 @@
     if (keep) window.scrollTo(0, sy);
     else if (same) { var tb = root.querySelector('.ptabs'), y = tb ? tb.getBoundingClientRect().top + window.scrollY - document.getElementById('top').offsetHeight - 70 : 0; window.scrollTo(0, Math.max(0, Math.min(sy, y))); }
     else window.scrollTo(0, 0);
+    if (!keep && LAST) focusPage(root, same, 0);   // not on the first render: Tab should still reach the skip link first
     LAST = r; selIdx = -1;
   }
+  /* after a navigation, move focus into the new page (the active tab on a tab switch, else the h1) so keyboard and screen-reader
+     users land on it; never steal focus from a field the reader is typing in */
+  function focusPage(root, same, n) {
+    var ae = document.activeElement, tag = ae && (ae.tagName || '').toLowerCase();
+    if (!root.isConnected || tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (n && ae && ae !== document.body && root.contains(ae) && ae.isConnected) return;   // focus already sits in the page
+    var t = same && root.querySelector('.ptabs a.on');
+    if (!t) { t = root.querySelector('h1'); if (t) t.setAttribute('tabindex', '-1'); }
+    if (t) try { t.focus({ preventScroll: true }); } catch (e) { }
+    /* views that draw (or redraw) their header after data loads: try again while focus has fallen back to the body */
+    if ((n || 0) < 15) setTimeout(function () { var a2 = document.activeElement; if (!t || !t.isConnected || a2 === document.body || !a2) focusPage(root, same, (n || 0) + 1); }, 120);
+  }
+  T.focusPage = function () { var h = main && main.querySelector('h1'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } };
   function rerenderAll() { render(true); }
   /* G11: G League-only, college and unknown player ids get a polite page from the shell (no view runs). Before deciding, a
      player not in the Desk waits once for stats/league.js (it may hold him). Returns true when it rendered the page. */
@@ -652,12 +705,13 @@
   function showRes() {
     hits = search(q.value); hi = 0;
     var g = null, html = '';
-    hits.forEach(function (h, i) { if (h.g !== g) { g = h.g; html += '<div class="rg">' + g + '</div>'; } html += '<a href="' + T.esc(h.h) + '" data-i="' + i + '"' + (i === hi ? ' class="on"' : '') + '><span class="ri">' + (h.ic || '') + '</span><span class="t">' + h.t + '</span><span class="d">' + T.esc(h.d || '') + '</span></a>'; });
-    res.innerHTML = html || '<div class="none">No match for “' + T.esc(q.value) + '”. Try a name (jokic, SGA), a team (DAL, Celtics), a page, or “jokic vs tatum”.</div>';
-    res.hidden = false;
+    hits.forEach(function (h, i) { if (h.g !== g) { g = h.g; html += '<div class="rg" role="presentation">' + g + '</div>'; } html += '<a href="' + T.esc(h.h) + '" data-i="' + i + '" id="hit-' + i + '" role="option" aria-selected="' + (i === hi) + '"' + (i === hi ? ' class="on"' : '') + '><span class="ri">' + (h.ic || '') + '</span><span class="t">' + h.t + '</span><span class="d">' + T.esc(h.d || '') + '</span></a>'; });
+    res.innerHTML = html || '<div class="none" role="presentation">No match for “' + T.esc(q.value) + '”. Try a name (jokic, SGA), a team (DAL, Celtics), a page, or “jokic vs tatum”.</div>';
+    res.hidden = false; q.setAttribute('aria-expanded', 'true');
+    if (hits.length) q.setAttribute('aria-activedescendant', 'hit-' + hi); else q.removeAttribute('aria-activedescendant');
   }
-  function moveRes(d) { if (!hits.length) return; hi = (hi + d + hits.length) % hits.length; res.querySelectorAll('a').forEach(function (a) { var on = +a.dataset.i === hi; a.classList.toggle('on', on); if (on) a.scrollIntoView({ block: 'nearest' }); }); }
-  function closeRes() { if (res) res.hidden = true; }
+  function moveRes(d) { if (!hits.length) return; hi = (hi + d + hits.length) % hits.length; res.querySelectorAll('a').forEach(function (a) { var on = +a.dataset.i === hi; a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); if (on) a.scrollIntoView({ block: 'nearest' }); }); q.setAttribute('aria-activedescendant', 'hit-' + hi); }
+  function closeRes() { if (res) res.hidden = true; if (q) { q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); } }
   function runHit(h) { if (!h) return; q.value = ''; closeRes(); q.blur(); location.hash = h.h; }
   T.focusSearch = function () { q.focus(); q.select(); showRes(); };
 
@@ -681,6 +735,8 @@
       return;
     }
     if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
+    if (e.key === 'Escape') document.querySelectorAll('details.lgsw[open]').forEach(function (d) { d.open = false; });
+    if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-href]:not(a)') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); location.hash = e.target.getAttribute('data-href'); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); T.focusSearch(); return; }
     if (e.key === 'j') { e.preventDefault(); sel(1); return; }
@@ -698,31 +754,41 @@
     if (r && !e.target.closest('a,button,input,select,textarea,label')) { if (e.metaKey || e.ctrlKey) window.open(r.dataset.href); else location.hash = r.dataset.href; }
   }
 
-  /* ---------- scores strip: last results day + next slate day, every cell links ---------- */
+  /* ---------- scores strip: last results day + next slate day, every cell links ----------
+     day labels link to that day's scoreboard, 'All games ›' ends the row; ‹ › scroll it when it overflows (round 3) */
   function strip() {
     var el = document.getElementById('strip'); if (!el) return;
     var fin = H.finals || [], last = fin.length ? fin[fin.length - 1][0] : null, html = '';
     var cell = function (h, a, hs, as, x) {
       var done = hs != null, hw = done && hs > as;
-      return '<span class="lg2">' + T.logo(a) + '</span><span class="' + (done && !hw ? 'w' : '') + '">' + a + '</span><span class="n' + (done && !hw ? ' w' : '') + '">' + (done ? as : '') + '</span>' +
-        '<span>' + T.logo(h) + '</span><span class="' + (hw ? 'w' : '') + '">' + h + '</span><span class="n' + (hw ? ' w' : '') + '">' + (done ? hs : '') + '</span>' + (x ? '<span></span><span class="x">' + x + '</span>' : '');
+      return '<span class="lg2">' + T.logo(a, '', '') + '</span><span class="' + (done && !hw ? 'w' : '') + '">' + a + '</span><span class="n' + (done && !hw ? ' w' : '') + '">' + (done ? as : '') + '</span>' +
+        '<span>' + T.logo(h, '', '') + '</span><span class="' + (hw ? 'w' : '') + '">' + h + '</span><span class="n' + (hw ? ' w' : '') + '">' + (done ? hs : '') + '</span>' + (x ? '<span></span><span class="x">' + x + '</span>' : '');
     };
     if (last) {
-      html += '<div class="sl">Final<b>' + T.esc(T.day(last)) + '</b></div>';
+      html += '<a class="sl" href="' + T.href('games', [last]) + '">Final<b>' + T.esc(T.day(last)) + '</b></a>';
       fin.filter(function (f) { return f[0] === last; }).forEach(function (f) { var id = T.gidFor(f[0], f[1], f[2]); html += '<a class="sg" href="' + (id ? T.href('game', [id]) : T.href('games', [f[0]])) + '">' + cell(f[1], f[2], f[3], f[4]) + '</a>'; });
     }
     var sl = T.slate(), nd = sl.length ? sl[0].g.date : null;
     if (nd) {
-      html += '<div class="sl">Next<b>' + T.esc(T.day(nd)) + '</b></div>';
+      html += '<a class="sl" href="' + T.href('games', [nd]) + '">Next<b>' + T.esc(T.day(nd)) + '</b></a>';
       sl.filter(function (x) { return x.g.date === nd; }).forEach(function (x) { html += '<a class="sg" href="' + T.href('game', [x.g.id]) + '">' + cell(x.g.home, x.g.away, null, null, T.tipET(x.g.utc) + (x.m != null ? ' · ' + T.esc(T.vegas.line(x.g.home, x.g.away, x.m)) : '')) + '</a>'; });
     }
-    el.innerHTML = html;
+    el.innerHTML = '<div class="ss">' + html + '<a class="sall" href="#/games">All games ›</a></div><span class="sarw"><button type="button" class="sarr" data-d="-1" aria-label="Earlier games">‹</button><button type="button" class="sarr" data-d="1" aria-label="Later games">›</button></span>';
+    var ss = el.firstChild; ss.addEventListener('scroll', stripEdges, { passive: true });
+    stripEdges();
+  }
+  function stripEdges() {
+    var el = document.getElementById('strip'), ss = el && el.querySelector('.ss'); if (!ss || !window.UI || !UI.edges) return;
+    var e = UI.edges(ss), b = el.querySelectorAll('.sarr');
+    el.classList.toggle('ovf', e.more);
+    if (b.length === 2) { b[0].disabled = e.start; b[1].disabled = e.end; }
   }
   T.strip = strip;
   function fmeta() {
     var m = H.meta;
+    var bt = m.built ? T.day(m.built) + (T.tipET(m.built) ? ' ' + T.tipET(m.built) + ' ET' : '') : '';
     document.getElementById('fmeta').innerHTML = (T.SINCE ? '<span class="sincek" data-tip="▲▼ marks compare with ' + T.esc(sinceLabel()) + '">Δ since ' + (T.SINCE.demo ? 'demo' : T.esc(T.day(T.SINCE.seen))) + '</span>' : '') +
-      '<span class="live">Data ' + T.esc(m.asof) + '</span><span>Results thru ' + T.esc(m.wl_thru || DASH) + '</span><span>Built ' + T.esc((m.built || '').replace('T', ' ')) + '</span>';
+      '<span>Data thru ' + T.esc(T.day(m.asof)) + (m.wl_thru && m.wl_thru !== m.asof ? ' · results thru ' + T.esc(T.day(m.wl_thru)) : '') + '</span>' + (bt ? '<span>Updated ' + T.esc(bt) + '</span>' : '');
     var a = document.getElementById('asof'); if (a) a.innerHTML = 'DATA AS OF<b>' + T.esc(T.day(m.asof)) + '</b>';
   }
   var toastT;
@@ -776,16 +842,34 @@
     init(window.HOOPS); gindex();
     document.getElementById('nav').innerHTML = NAV.map(function (n) { return '<a href="' + (n[2] || '#/' + n[0]) + '" data-code="' + n[0] + '">' + n[1] + '</a>'; }).join('');
     var tb = document.getElementById('theme');
-    tb.innerHTML = '<i></i><span>' + (T.theme() === 'paper' ? 'Paper' : 'Terminal') + '</span>';
+    tb.innerHTML = '<i aria-hidden="true"></i><span>' + (T.theme() === 'paper' ? 'Paper' : 'Terminal') + '</span>'; themeName(tb);
     tb.addEventListener('click', function () { T.setTheme(T.theme() === 'paper' ? 'terminal' : 'paper'); });
     var vb = document.getElementById('vegas');
-    if (vb) { vb.innerHTML = '<i></i><span>Odds</span>'; vb.classList.toggle('on', T.vegas.on()); vb.setAttribute('aria-pressed', T.vegas.on() ? 'true' : 'false'); vb.addEventListener('click', function () { T.vegas.set(!T.vegas.on()); }); }
+    if (vb) { vb.innerHTML = '<i aria-hidden="true"></i><span>Odds</span>'; vb.classList.toggle('on', T.vegas.on()); vb.setAttribute('aria-pressed', T.vegas.on() ? 'true' : 'false'); vb.addEventListener('click', function () { T.vegas.set(!T.vegas.on()); }); }
     since(); fmeta();
     q.addEventListener('input', showRes);
     q.addEventListener('focus', showRes);
     q.addEventListener('blur', function () { setTimeout(closeRes, 150); });
     res.addEventListener('mousedown', function (e) { var a = e.target.closest('a'); if (a) { e.preventDefault(); runHit(hits[+a.dataset.i]); } });
     document.addEventListener('keydown', keys);
+    if (window.matchMedia && matchMedia('(max-width: 760px)').matches) q.placeholder = 'Search';
+    /* skip link: jump past the top bar and the scores strip to the page heading */
+    var sk = document.querySelector('.skip'); if (sk) sk.addEventListener('click', function () { T.focusPage(); });
+    /* strip arrows */
+    var stp = document.getElementById('strip');
+    if (stp) stp.addEventListener('click', function (e) { var b = e.target.closest('.sarr'); if (!b) return; var ss = stp.querySelector('.ss'); if (ss) ss.scrollBy({ left: +b.dataset.d * ss.clientWidth * 0.8, behavior: 'smooth' }); });
+    window.addEventListener('resize', function () { clearTimeout(T._srz); T._srz = setTimeout(stripEdges, 150); });
+    /* the league menu closes on an outside click */
+    document.addEventListener('click', function (e) { document.querySelectorAll('details.lgsw[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
+    /* tips for keyboard and touch: focus shows an element's tip; a tap on a tip that is not a link shows it until the next tap */
+    document.addEventListener('focusin', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t && e.target.matches(':focus-visible')) { var r = t.getBoundingClientRect(); T.tip(t.getAttribute('data-tip'), r.left - 14, r.bottom - 8); } });
+    document.addEventListener('focusout', function () { T.tip(null); });
+    document.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'touch') return;
+      var t = e.target.closest && e.target.closest('[data-tip]');
+      if (!t || e.target.closest('a, [data-href], button, input, select, label')) { T.tip(null); return; }
+      T.tip(t.getAttribute('data-tip'), e.clientX, e.clientY);
+    }, { passive: true });
     document.addEventListener('mouseover', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t) T.tip(t.getAttribute('data-tip'), e.clientX, e.clientY); });
     document.addEventListener('mousemove', function (e) { var t = e.target.closest && e.target.closest('[data-tip]'); if (t) T.tip(t.getAttribute('data-tip'), e.clientX, e.clientY); else if (!e.target.closest('.ch')) T.tip(null); });
     window.addEventListener('scroll', function () { T.tip(null); }, { passive: true });

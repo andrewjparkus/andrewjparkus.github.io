@@ -129,8 +129,6 @@
     '.v-today .lad .tk0 { font: 600 9px var(--mono); fill: var(--tx); }',
     /* two-column rows */
     '.v-today .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 32px; }',
-    '.v-today .daylab { font: 600 10px var(--mono); letter-spacing: .14em; color: var(--am); text-transform: uppercase; margin: 2px 0 8px; display: flex; gap: 10px; align-items: baseline; }',
-    '.v-today .daylab span { color: var(--mu); font-weight: 400; letter-spacing: .04em; }',
     /* game cards */
     '.v-today .slate { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; align-items: start; }',
     '.v-today .fins { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; align-items: start; }',
@@ -165,10 +163,13 @@
     '.v-today .fin .tmr:not(.w) { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 7%, transparent) 0%, transparent 60%); }',
     '.v-today .fin .tmr:not(.w) .lg { opacity: .7; }',
     '.v-today .flow { display: block; margin: 8px 12px 10px; height: 30px; position: relative; }',
+    '.v-today .flow:not(.sk) { padding-left: 26px; }',
     '.v-today .flow svg { display: block; width: 100%; height: 30px; overflow: visible; }',
     '.v-today .flow .q { stroke: var(--ln); stroke-width: 1; }',
     '.v-today .flow .z { stroke: var(--ln2); stroke-width: 1; }',
     '.v-today .flow .ln2 { fill: none; stroke: var(--tx2); stroke-width: 1; opacity: .8; }',
+    '.v-today .flow .fl { position: absolute; left: 0; font: 600 8px/1 var(--mono); letter-spacing: .06em; color: var(--mu); pointer-events: none; }',
+    '.v-today .flow .fl.a { bottom: calc(50% + 2px); } .v-today .flow .fl.h { top: calc(50% + 2px); }',
     '.v-today .flow.sk { background: repeating-linear-gradient(90deg, var(--ln) 0 1px, transparent 1px 25%); opacity: .5; }',
     /* map */
     '.v-today .odm { position: relative; }',
@@ -176,7 +177,7 @@
     '.v-today .odm .gl { stroke: var(--ln); }',
     '.v-today .odm .iso { stroke: var(--ln2); stroke-dasharray: 2 4; fill: none; }',
     '.v-today .odm .iso0 { stroke: var(--mu); stroke-dasharray: 3 3; opacity: .6; }',
-    '.v-today .odm .isol { font: 9px var(--mono); fill: var(--dim); letter-spacing: .06em; }',
+    '.v-today .odm .isol { font: 9px var(--mono); fill: var(--mu); letter-spacing: .06em; }',
     '.v-today .odm .ax { stroke: var(--mu); stroke-opacity: .55; }',
     '.v-today .odm .tk { font: 10px var(--mono); fill: var(--mu); }',
     '.v-today .odm .q { font: 650 10px var(--mono); letter-spacing: .16em; fill: var(--mu); }',
@@ -211,8 +212,8 @@
     '.v-today .bfr .br { position: relative; height: 100%; display: flex; align-items: center; }',
     '.v-today .bfr.l .br { justify-content: flex-end; }',
     '.v-today .bfr .br i { display: block; height: 14px; border-radius: 1px; }',
-    '.v-today .bfr.l .br i { background: linear-gradient(270deg, var(--dn), color-mix(in oklab, var(--dn) 45%, transparent)); }',
-    '.v-today .bfr.r .br i { background: linear-gradient(90deg, var(--up), color-mix(in oklab, var(--up) 45%, transparent)); }',
+    '.v-today .bfr.l .br i { background: color-mix(in oklab, var(--dn) 75%, transparent); }',
+    '.v-today .bfr.r .br i { background: color-mix(in oklab, var(--up) 75%, transparent); }',
     '.v-today .bfr .br em { font: 650 12px var(--mono); font-style: normal; padding: 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }',
     '.v-today .bfr.l .br em { color: var(--dn); } .v-today .bfr.r .br em { color: var(--up); }',
     '.v-today .bfr.l { padding-left: 0; } .v-today .bfr.r { padding-left: 0; }',
@@ -220,21 +221,27 @@
     '.v-today .lrow { margin-top: 18px; }',
     '.v-today .lrow:first-child { margin-top: 2px; }',
     '.v-today .lrl { font: 600 9.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--mu); margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }',
-    '.v-today .lrl i { font-style: normal; font-weight: 400; letter-spacing: .04em; text-transform: none; color: var(--dim); }',
+    '.v-today .lrl i { font-style: normal; font-weight: 400; letter-spacing: .04em; text-transform: none; color: var(--mu); }',
+    /* rows 2-3 are <details>: open on desktop, folded on a phone */
+    '.v-today details.lrow > summary { list-style: none; cursor: pointer; }',
+    '.v-today details.lrow > summary::-webkit-details-marker { display: none; }',
+    '.v-today details.lrow > summary::before { content: "▾"; color: var(--mu); font-weight: 400; margin-right: -4px; }',
+    '.v-today details.lrow:not([open]) > summary::before { content: "▸"; }',
+    '.v-today details.lrow > summary:hover { color: var(--tx); }',
     '.v-today .lrl::after { content: ""; flex: 1; border-top: 1px dashed var(--ln2); }',
     '.v-today .boards { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 14px 18px; }',
     '.v-today .bd h3 { font: 600 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; margin: 0 0 2px; display: flex; color: var(--tx); align-items: baseline; }',
-    '.v-today .bd h3 a { margin-left: auto; color: var(--dim); font-weight: 400; letter-spacing: .04em; text-transform: none; }',
+    '.v-today .bd h3 a { margin-left: auto; color: var(--mu); font-weight: 400; letter-spacing: .04em; text-transform: none; }',
     '.v-today .bd h3 a:hover { color: var(--am); }',
     '.v-today .bd .top { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 8px 0 9px; border-bottom: 1px solid var(--ln2); cursor: pointer; }',
     '.v-today .bd .top .nm { min-width: 0; display: flex; flex-direction: column; gap: 4px; }',
     '.v-today .bd .top .nm b { font: 600 14px/1.1 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.v-today .bd .top .nm span { font: 10px/1 var(--mono); color: var(--mu); white-space: nowrap; }',
     '.v-today .bd .top .nm span .lg { vertical-align: -3px; margin-right: 5px; }',
-    '.v-today .bd .top .v { font: 650 22px/1 var(--mono); color: var(--am); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }',
-    '.v-today .bd .top:hover .nm b, .v-today .bd .top.sel .nm b { color: var(--am); }',
+    '.v-today .bd .top .v { font: 650 22px/1 var(--mono); color: var(--tx); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }',
+    '.v-today .bd .top:hover .nm b, .v-today .bd .top.sel .nm b, .v-today .bd .top:hover .v, .v-today .bd .top.sel .v { color: var(--am); }',
     '.v-today .bd .ldr { display: grid; grid-template-columns: 12px 22px minmax(0, 1fr) auto; align-items: center; gap: 0 7px; height: 29px; cursor: pointer; position: relative; }',
-    '.v-today .bd .ldr .rk { font: 10px var(--mono); color: var(--dim); text-align: right; margin: 0; }',
+    '.v-today .bd .ldr .rk { font: 10px var(--mono); color: var(--mu); text-align: right; margin: 0; }',
     '.v-today .bd .ldr .nm { font: 500 12.5px var(--sans); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
     '.v-today .bd .ldr:hover .nm, .v-today .bd .ldr.sel .nm { color: var(--am); }',
     '.v-today .bd .ldr .v { font: 600 12.5px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }',
@@ -242,9 +249,11 @@
     '.v-today .bd .ldr i.b { position: absolute; left: 41px; bottom: 0; height: 2px; background: var(--bar); opacity: .9; }',
     '.v-today .bd .top i.b { display: none; }',
     /* responsive */
-    '@media (max-width: 1400px) { .v-today .boards { grid-template-columns: repeat(min(var(--n, 5), 3), minmax(0, 1fr)); } }',
+    /* 1400 down to 900: keep five boards a row and shrink them (no 3 + 2 wrap); the leader's value drops under his name */
+    '@media (max-width: 1400px) { .v-today .boards { gap: 12px 14px; } .v-today .bd .top { grid-template-columns: 46px minmax(0, 1fr); gap: 6px 8px; } .v-today .bd .top .v { grid-column: 1 / -1; font-size: 18px; } }',
     '@media (max-width: 1100px) { .v-today .two { grid-template-columns: 1fr; } }',
-    '@media (max-width: 760px) { .v-today .boards { grid-template-columns: 1fr 1fr; } .v-today .slate, .v-today .fins { grid-template-columns: 1fr; } }',
+    '@media (max-width: 900px) { .v-today .boards { grid-template-columns: 1fr 1fr; } }',
+    '@media (max-width: 760px) { .v-today .slate, .v-today .fins { grid-template-columns: 1fr; } }',
     '@media (max-width: 480px) { .v-today .boards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 16px; padding-bottom: 6px; scrollbar-width: thin; } .v-today .boards > .bd { flex: 0 0 84%; scroll-snap-align: start; } .v-today .bfr .nm span { display: none; } .v-today .bfr { height: 36px; } .v-today .bfr.l { grid-template-columns: 26px minmax(0, 1fr) minmax(30px, .6fr); } .v-today .bfr.r { grid-template-columns: minmax(30px, .6fr) minmax(0, 1fr) 26px; } }'
   ].join('\n');
   function css() { if (document.getElementById('css-today')) return; var s = document.createElement('style'); s.id = 'css-today'; s.textContent = CSS; document.head.appendChild(s); }
@@ -338,7 +347,7 @@
       var x = place[t.tri][0], L = place[t.tri][1], cf = t.conf === 'W' ? 'W' : 'E', col = T.color(t.tri);
       var cy = cf === 'W' ? ay - 6 - s / 2 - L * step : ay + band + 6 + s / 2 + L * step;
       var tip = '<b>' + t.tri + '</b> ' + esc(t.city + ' ' + t.name) + ' · ' + t.w + '–' + t.l + '<br>net ' + T.sg(t.r[0], 1) + ' ' + T.rank(rk.net[t.tri]) + ' · off ' + T.sg(t.r[1], 1) + ' ' + T.rank(rk.off[t.tri]) + ' · def ' + T.sg(t.r[2], 1) + ' ' + T.rank(rk.def[t.tri]);
-      svg += '<g class="mk" data-href="' + T.href('team', [t.tri]) + '" data-tip="' + esc(tip) + '">' +
+      svg += '<g class="mk" role="link" aria-label="' + esc(t.tri + ' ' + t.city + ' ' + t.name + ', net ' + T.sg(t.r[0], 1)) + '" data-href="' + T.href('team', [t.tri]) + '" data-tip="' + esc(tip) + '">' +
         '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (cf === 'W' ? cy + s / 2 : cy - s / 2).toFixed(1) + '" y2="' + (cf === 'W' ? ay : ay + band) + '" stroke="' + col + '" stroke-opacity=".9" stroke-width="1.5"/>' +
         '<circle cx="' + x.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (s / 2 + 1) + '" fill="var(--pn)" stroke="' + col + '" stroke-opacity=".6"/>' +
         (T.LOGO[t.tri] ? '<image href="' + T.lsrc(t.tri) + '" x="' + (x - s / 2 + 3).toFixed(1) + '" y="' + (cy - s / 2 + 3).toFixed(1) + '" width="' + (s - 6) + '" height="' + (s - 6) + '"/>' : '') + '</g>';
@@ -353,7 +362,6 @@
     var xr = Math.max.apply(null, xs) + 1, yr = Math.max.apply(null, ys) + 1;
     var X = function (v) { return ml + (v + xr) / (2 * xr) * (W - ml - mr); }, Y = function (v) { return mt + (1 - (v + yr) / (2 * yr)) * (Hh - mt - mb); };
     var x0 = X(-xr), x1 = X(xr), y0 = Y(yr), y1 = Y(-yr), cx = X(0), cy = Y(0);
-    var tint = function (x, y, w, h, c, a) { return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" style="fill:color-mix(in oklab, var(' + c + ') ' + a + '%, transparent)"/>'; };
     var s = '<svg width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '"><defs>' +
       '<radialGradient id="qg' + uid + '" cx="1" cy="0" r="1.1"><stop offset="0" style="stop-color:var(--up);stop-opacity:.20"/><stop offset="1" style="stop-color:var(--up);stop-opacity:.03"/></radialGradient>' +
       '<radialGradient id="qb' + uid + '" cx="0" cy="1" r="1.1"><stop offset="0" style="stop-color:var(--dn);stop-opacity:.18"/><stop offset="1" style="stop-color:var(--dn);stop-opacity:.03"/></radialGradient>' +
@@ -362,17 +370,23 @@
       '<clipPath id="oc' + uid + '"><rect x="' + x0 + '" y="' + y0 + '" width="' + (x1 - x0) + '" height="' + (y1 - y0) + '"/></clipPath></defs>';
     s += '<rect x="' + cx + '" y="' + y0 + '" width="' + (x1 - cx) + '" height="' + (cy - y0) + '" fill="url(#qg' + uid + ')"/>';
     s += '<rect x="' + x0 + '" y="' + cy + '" width="' + (cx - x0) + '" height="' + (y1 - cy) + '" fill="url(#qb' + uid + ')"/>';
-    s += tint(x0, y0, cx - x0, cy - y0, '--am', 3.5) + tint(cx, cy, x1 - cx, y1 - cy, '--am', 3.5);
-    for (v = -Math.floor(xr); v <= xr; v += 1) if (v) s += '<line class="gl" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + y0 + '" y2="' + y1 + '" opacity="' + (v % 2 ? .35 : .8) + '"/>';
-    for (v = -Math.floor(yr); v <= yr; v += 1) if (v) s += '<line class="gl" x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" opacity="' + (v % 2 ? .35 : .8) + '"/>';
+    /* gridlines at the labelled even values only */
+    for (v = -Math.floor(xr / 2) * 2; v <= xr; v += 2) if (v) s += '<line class="gl" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + y0 + '" y2="' + y1 + '" opacity=".7"/>';
+    for (v = -Math.floor(yr / 2) * 2; v <= yr; v += 2) if (v) s += '<line class="gl" x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" opacity=".7"/>';
     for (v = -Math.floor(xr / 2) * 2; v <= xr; v += 2) s += '<text class="tk" x="' + X(v).toFixed(1) + '" y="' + (y1 + 14) + '" text-anchor="middle">' + (v ? T.sg(v, 0) : '0') + '</text>';
     for (v = -Math.floor(yr / 2) * 2; v <= yr; v += 2) s += '<text class="tk" x="' + (x0 - 7) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end">' + (v ? T.sg(v, 0) : '0') + '</text>';
     s += '<g clip-path="url(#oc' + uid + ')">';
     [-12, -8, -4, 0, 4, 8, 12].forEach(function (c) { s += '<line class="' + (c ? 'iso' : 'iso0') + '" x1="' + X(c + yr) + '" y1="' + Y(-yr) + '" x2="' + X(c - yr) + '" y2="' + Y(yr) + '"/>'; });
     s += '</g>';
-    [-8, -4, 0, 4, 8].forEach(function (c) {
-      var lx, ly, anc;
-      if (c - yr >= -xr && c - yr <= xr) { lx = X(c - yr) + 4; ly = y0 + 10; anc = 'start'; } else if (c - xr >= -yr && c - xr <= yr) { lx = x1 - 4; ly = Y(c - xr) - 5; anc = 'end'; } else return;
+    /* three iso labels (net −8, 0, +8), clear of the quadrant labels: where the line meets the right or left edge, else the
+       top edge, else on the line just below the top quadrant labels */
+    [-8, 0, 8].forEach(function (c) {
+      var lx, ly, anc, mid = function (y) { return y > y0 + 36 && y < y1 - 24; }, yy = yr - (48 / (Hh - mt - mb)) * 2 * yr;
+      if (c - xr >= -yr && c - xr <= yr && mid(Y(c - xr) - 5)) { lx = x1 - 4; ly = Y(c - xr) - 5; anc = 'end'; }
+      else if (c + xr >= -yr && c + xr <= yr && mid(Y(c + xr) - 5)) { lx = x0 + 4; ly = Y(c + xr) - 5; anc = 'start'; }
+      else if (c - yr >= -xr && c - yr <= xr && X(c - yr) + 4 > x0 + 120 && X(c - yr) + 4 < x1 - 120) { lx = X(c - yr) + 4; ly = y0 + 10; anc = 'start'; }
+      else if (c - yy > -xr && c - yy < xr - 2) { lx = X(c - yy) + 5; ly = Y(yy); anc = 'start'; }
+      else return;
       s += '<text class="isol" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '">NET ' + (c ? T.sg(c, 0) : '0') + '</text>';
     });
     s += '<line class="ax" x1="' + cx + '" x2="' + cx + '" y1="' + y0 + '" y2="' + y1 + '"/><line class="ax" x1="' + x0 + '" x2="' + x1 + '" y1="' + cy + '" y2="' + cy + '"/>';
@@ -392,15 +406,17 @@
         '<circle class="tl" cx="' + ax.toFixed(1) + '" cy="' + ay.toFixed(1) + '" r="2" style="fill:var(' + (up ? '--up' : '--dn') + ')"/>';
       if (L > R + 2) s += '<line class="ar ' + (up ? 'up' : 'dn') + '" x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '" marker-end="url(#a' + (up ? 'u' : 'd') + uid + ')"/>';
     });
+    /* tricode under a disc only where no other disc sits within 2.2 R (the logo and the tip name the rest) */
+    var crowded = function (p) { var px = X(p.x), py = Y(p.y); return pts.some(function (q) { if (q === p) return false; var dx = X(q.x) - px, dy = Y(q.y) - py; return dx * dx + dy * dy < 2.2 * R * 2.2 * R; }); };
     pts.slice().sort(function (a, b) { return (a.x + a.y) - (b.x + b.y); }).forEach(function (p) {
       var l = T.LOGO[p.tri], px = X(p.x), py = Y(p.y), col = T.color(p.tri);
       var tip = '<b>' + p.tri + '</b> ' + esc(p.t.city + ' ' + p.t.name) + ' · ' + p.t.w + '–' + p.t.l + '<br>net ' + T.sg(p.x + p.y, 1) + ' ' + T.rank(rk.net[p.tri]) + ' · off ' + T.sg(p.x, 1) + ' ' + T.rank(rk.off[p.tri]) + ' · def ' + T.sg(p.y, 1) + ' ' + T.rank(rk.def[p.tri]) +
         (p.tx != null ? '<br>' + esc(wlab) + ': net ' + T.sg(p.dn, 1) + ' (off ' + T.sg(p.x - p.tx, 1) + ', def ' + T.sg(p.y - p.ty, 1) + ')' : '') + (p.t.pw != null ? '<br>projected ' + T.fx(p.t.pw, 1) + ' wins' : '');
       var lab = big.indexOf(p.tri) >= 0 && Math.abs(p.dn) >= 0.1 ? '<text class="dv ' + (p.dn >= 0 ? 'up' : 'dn') + '" x="' + (R + 3) + '" y="' + (-R + 4) + '">' + T.sg(p.dn, 1) + '</text>' : '';
-      s += '<g class="mk" data-href="' + T.href('team', [p.tri]) + '" data-tip="' + esc(tip) + '" transform="translate(' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
+      s += '<g class="mk" role="link" aria-label="' + esc(p.tri + ' ' + p.t.city + ' ' + p.t.name + ', offense ' + T.sg(p.x, 1) + ', defense ' + T.sg(p.y, 1)) + '" data-href="' + T.href('team', [p.tri]) + '" data-tip="' + esc(tip) + '" transform="translate(' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
         '<circle r="' + R + '" fill="' + col + '" fill-opacity=".28" stroke="' + col + '" stroke-opacity=".9" stroke-width="1.3"/>' +
         (l ? '<image href="' + T.lsrc(p.tri) + '" x="' + (-R + 3) + '" y="' + (-R + 3) + '" width="' + (2 * R - 6) + '" height="' + (2 * R - 6) + '"/>' : '') +
-        '<text y="' + (R + 10) + '" text-anchor="middle">' + p.tri + '</text>' + lab + '</g>';
+        (crowded(p) ? '' : '<text y="' + (R + 10) + '" text-anchor="middle">' + p.tri + '</text>') + lab + '</g>';
     });
     return s + '</svg>';
   }
@@ -423,7 +439,8 @@
     return '<span class="flow" data-tip="' + esc(tip) + '"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><defs>' +
       '<clipPath id="fa' + uid + '"><rect x="0" y="0" width="' + W + '" height="' + m + '"/></clipPath><clipPath id="fh' + uid + '"><rect x="0" y="' + m + '" width="' + W + '" height="' + m + '"/></clipPath></defs>' + qs +
       '<path d="' + area + '" clip-path="url(#fa' + uid + ')" fill="' + T.color(away) + '" fill-opacity=".55"/><path d="' + area + '" clip-path="url(#fh' + uid + ')" fill="' + T.color(home) + '" fill-opacity=".55"/>' +
-      '<line class="z" x1="0" x2="' + W + '" y1="' + m + '" y2="' + m + '" vector-effect="non-scaling-stroke"/><path class="ln2" d="' + d + '" vector-effect="non-scaling-stroke"/></svg></span>';
+      '<line class="z" x1="0" x2="' + W + '" y1="' + m + '" y2="' + m + '" vector-effect="non-scaling-stroke"/><path class="ln2" d="' + d + '" vector-effect="non-scaling-stroke"/></svg>' +
+      '<span class="fl a">' + esc(away) + '</span><span class="fl h">' + esc(home) + '</span></span>';
   }
 
   /* ---------- leader boards (H7): three rows ---------- */
@@ -480,21 +497,18 @@
       if (D && D.meta && D.meta.asof !== asof) D = null;   // a stale daily file must not draw arrows to the wrong place
       var OS = {}; if (O && O.sched) Object.keys(O.sched).forEach(function (tri) { O.sched[tri].forEach(function (r) { if (r[3] === 'H') OS[r[0]] = r; }); });   // model totals by game id
       var V = T.vegas, von = V && V.on();
+      /* the reference day: once the as-of day's finals are in, "tonight" is the next day (data-relative, not the wall clock) */
+      var ref = lastDay && lastDay >= today ? HX.addDays(lastDay, 1) : today;
 
-      /* ---------- header (H1: no tile row; a few numbers set in type) ---------- */
-      var nums = [];
-      if (d0) nums.push({ v: tonight.length, l: (rel(d0, today) === 'Tonight' ? 'games tonight' : 'games ' + T.day(d0)), href: T.href('games', [d0]) });
-      if (L && L.lg) {
-        nums.push({ v: T.fx(L.lg.ortg, 1), l: 'pts / 100', tip: 'League points per 100 possessions', href: '#/teams' });
-        nums.push({ v: T.fx(L.lg.ts, 1) + '%', l: 'true shooting', tip: HX.num(L.lg.ts0) ? 'League TS% ' + T.sg(L.lg.ts - L.lg.ts0, 1) + ' vs 2025-26' : 'League TS%' });
-      }
-      var sub = '<span>' + esc(T.day(today)) + '</span><span class="m">results thru ' + esc(T.day(through)) + ' · ratings ' + esc(T.day(asof)) + '</span>';
-      var html = T.page({ crumbs: ['Today'], title: 'Today', sub: sub, nums: nums });
+      /* ---------- header (H1: no tile row, no number strip; the league environment sits on the ladder's meta) ---------- */
+      var sub = '<span>' + esc(T.day(ref)) + '</span><span class="m">' + (through === asof ? 'results and ratings thru ' + esc(T.day(through)) : 'results thru ' + esc(T.day(through)) + ' · ratings ' + esc(T.day(asof))) + '</span>';
+      var html = T.page({ crumbs: ['Today'], title: 'Today', sub: sub });
+      var env = L && L.lg && HX.num(L.lg.ortg) ? ' · <span data-tip="' + esc('League points per 100 possessions and true shooting' + (HX.num(L.lg.ts0) ? ' (TS% ' + T.sg(L.lg.ts - L.lg.ts0, 1) + ' vs 2025-26)' : '')) + '">league ' + T.fx(L.lg.ortg, 1) + ' pts / 100, ' + T.fx(L.lg.ts, 1) + '% TS</span>' : '';
 
       /* ---------- league ladder ---------- */
       var top = byNet[0], nx = byNet[1];
       var ixHead = top ? '<b>' + esc(top.city + ' ' + top.name) + '</b> lead at <b>' + T.sg(top.r[0], 1) + '</b> per 100' + (nx ? ', ' + T.fx(top.r[0] - nx.r[0], 1) + ' clear of the <b>' + esc(nx.name) + '</b>.' : '.') : 'No team ratings yet.';
-      html += UI.section({ label: 'League <i>· net rating, every team</i>', meta: UI.asof(asof), head: ixHead, body: '<div class="lad" id="td-lad"></div>' });
+      html += UI.section({ label: 'League <i>· net rating, every team</i>', meta: UI.asof(asof) + env, head: ixHead, body: '<div class="lad" id="td-lad"></div>' });
 
       /* ---------- tonight + last night ---------- */
       var slHead = '', slBody = '';
@@ -505,7 +519,7 @@
         if (tonight.length > 1 && close && big && close !== big) slHead = nG + '; tightest <b>' + close.g.away + ' at ' + close.g.home + '</b>, biggest favourite <b>' + esc(V.spread(big.g.home, big.g.away, big.m)) + '</b>.';
         else if (big) slHead = nG + '; ' + (tonight.length > 1 ? 'biggest favourite ' : '') + '<b>' + esc(V.spread(big.g.home, big.g.away, big.m)) + '</b>' + (tonight.length === 1 ? ' at ' + big.g.home : '') + '.';
         else slHead = nG + '.';
-        slBody = '<div class="daylab">' + esc(rel(d0, today)) + '<span>' + esc(T.day(d0)) + ' · ' + (von ? 'fair odds, our model' : 'our model') + '</span></div><div class="slate">' + tonight.map(function (x) {
+        slBody = '<div class="slate">' + tonight.map(function (x) {
           var g = x.g, p = x.p, fav = p == null ? (x.m == null ? null : x.m >= 0 ? g.home : g.away) : p >= 0.5 ? g.home : g.away;
           var row = function (tri, pv, isFav) {
             var tm = T.TM[tri], pc = pv == null ? DASH : von ? V.american(pv) : T.pct(pv);
@@ -533,14 +547,16 @@
       } else { slHead = 'No games on the schedule.'; slBody = UI.empty('No games scheduled', ''); }
       var homeW = ln.filter(function (f) { return f[3] > f[4]; }).length;
       var lnHead = ln.length ? '<b>' + ln.length + '</b> final' + (ln.length === 1 ? '' : 's') + '; home teams went ' + homeW + '–' + (ln.length - homeW) + '.' : 'No results yet this season.';
-      var lnBody = ln.length ? '<div class="daylab">' + esc(rel(lastDay, today)) + '<span>' + esc(T.day(lastDay)) + ' · score margin through each game</span></div><div class="fins">' + ln.map(function (f) {
+      var lnBody = ln.length ? '<div class="fins">' + ln.map(function (f) {
         var id = f[5] || T.gidFor(f[0], f[1], f[2]), hw = f[3] > f[4];
         var row = function (tri, sc, w) { var tm = T.TM[tri]; return '<div class="tmr' + (w ? ' w' : '') + '" style="--tc:' + T.color(tri) + '">' + UI.logo(tri, 28) + '<span class="tri">' + tri + '</span><span class="rec">' + (tm ? tm.w + '–' + tm.l : '') + '</span><span class="sc">' + sc + '</span></div>'; };
-        return '<div class="gc fin"' + (id ? ' data-href="' + T.href('game', [id]) + '" data-gid="' + esc(id) + '"' : '') + '><div class="gch"><span class="st">Final</span><span class="sp1"></span><span>' + (hw ? f[1] : f[2]) + ' by ' + Math.abs(f[3] - f[4]) + '</span></div>' +
+        return '<div class="gc fin"' + (id ? ' data-href="' + T.href('game', [id]) + '" data-gid="' + esc(id) + '"' : '') + '><div class="gch"><span class="st">Final</span><span class="sp1"></span></div>' +
           row(f[2], f[4], !hw) + row(f[1], f[3], hw) + '<span class="flow sk"></span></div>';
       }).join('') + '</div>' : UI.empty('No finals yet', '');
-      html += '<div class="two">' + UI.section({ label: 'Tonight <i>· slate</i>', meta: UI.asof(asof, 'forecasts '), head: slHead, body: slBody, id: 'td-slate' }) +
-        UI.section({ label: 'Last night <i>· results</i>', meta: UI.asof(lastDay, 'final '), head: lnHead, body: lnBody, id: 'td-last' }) + '</div>';
+      /* section labels carry the day: "Tonight · Sat 5 Dec", "Last night · Fri 4 Dec" (both relative to ref) */
+      var dayLab = function (d, word) { var r = rel(d, ref); return (r === T.day(d) ? word : r) + ' <i>· ' + esc(T.day(d)) + '</i>'; };
+      html += '<div class="two">' + UI.section({ label: d0 ? dayLab(d0, 'Next games') : 'Tonight', meta: UI.asof(asof, 'forecasts ') + ' · ' + (von ? 'fair odds, our model' : 'our model'), head: slHead, body: slBody, id: 'td-slate' }) +
+        UI.section({ label: lastDay ? dayLab(lastDay, 'Latest results') : 'Last night', meta: UI.asof(lastDay, 'final '), head: lnHead, body: lnBody, id: 'td-last' }) + '</div>';
 
       /* ---------- offense × defense map + movers ---------- */
       var mapPts = function (mode) {
@@ -564,7 +580,7 @@
       };
       var pts0 = mapPts(MAPW);
       var mapSeg = D ? UI.seg('mw', MAPW, [['g', 'Last game'], ['7', '7D'], ['30', '30D']]) : '';
-      var mapFoot = '<div class="mapf">' + (D ? '<span class="k">' + arrowKey() + '<span id="td-mapk">move ' + esc(wlab(MAPW)) + '</span></span>' : '') + '<span>dashed lines: equal net rating</span><span>tap a team for its page</span></div>';
+      var mapFoot = '<div class="mapf">' + (D ? '<span class="k">' + arrowKey() + '<span id="td-mapk">move ' + esc(wlab(MAPW)) + '</span></span>' : '') + '<span>dashed lines: equal net rating</span></div>';
       var mv = movers(MV, D);
       html += '<div class="two">' + UI.section({ label: 'Offense × defense', meta: UI.asof(asof), right: mapSeg, head: '<span id="td-maph">' + mapHead(pts0, MAPW) + '</span>', body: '<div class="odm" id="td-map"></div>' + mapFoot }) +
         UI.section({ label: 'Movers <i>· net rating</i>', meta: UI.asof((D && D.meta.asof) || (H.pd && H.pd.last) || asof, 'daily '), right: UI.seg('mv', MV, [['7', '7D'], ['30', '30D'], ['proj', 'Vs preseason']]), head: '<span id="td-mvh">' + moversHead(mv, MV) + '</span>', body: '<div id="td-mv">' + moversHtml(mv, MV) + '</div>' }) + '</div>';
@@ -576,8 +592,11 @@
         lbHead = '<b>' + esc(p0.n) + '</b> leads the scoring race at <b>' + T.fx(p0.pts, 1) + '</b>' + (p1 ? ', ' + T.fx(p0.pts - p1.pts, 1) + ' ahead of <b>' + esc(p1.n) + '</b>.' : '.');
         if (lbHead.replace(/<[^>]+>/g, '').length > 90 && p1) lbHead = '<b>' + esc(p0.n) + '</b> leads the scoring race at <b>' + T.fx(p0.pts, 1) + '</b>, ' + T.fx(p0.pts - p1.pts, 1) + ' clear.';
       } else lbHead = 'Leaders appear once box scores are loaded.';
-      var lbBody = LROWS.map(function (row) {
-        return '<div class="lrow"><div class="lrl">' + row[0] + '</div><div class="boards" style="--n:' + row[1].length + '">' + row[1].map(function (b) { return board(b, tops[b[0]] || []); }).join('') + '</div></div>';
+      /* H7: three rows on desktop; on a phone rows 2-3 fold into <details> (closed) so the page ends sooner */
+      var wide = !window.matchMedia || window.matchMedia('(min-width: 761px)').matches;
+      var lbBody = LROWS.map(function (row, i) {
+        var boards = '<div class="boards" style="--n:' + row[1].length + '">' + row[1].map(function (b) { return board(b, tops[b[0]] || []); }).join('') + '</div>';
+        return i ? '<details class="lrow"' + (wide ? ' open' : '') + '><summary class="lrl">' + row[0] + '</summary>' + boards + '</details>' : '<div class="lrow"><div class="lrl">' + row[0] + '</div>' + boards + '</div>';
       }).join('');
       html += UI.section({ label: 'Leaders <i>· ' + esc((L && L.meta && L.meta.season) || m.season || '') + '</i>', meta: UI.asof(through, 'thru '), head: lbHead, body: lbBody });
 

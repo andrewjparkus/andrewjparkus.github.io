@@ -5,11 +5,16 @@
 (function () {
   'use strict';
   var CSS = [
-    /* S9: chronicaria-style team-colour wash (a fading band from the left; heat cells keep their own colour) */
-    '.v-standings .stw tbody td { background: color-mix(in srgb, var(--tc, transparent) var(--tw, 9%), transparent); }',
-    'html[data-theme="paper"] .v-standings .stw tbody td { --tw: 5.5%; }',
+    /* S9: chronicaria-style team-colour wash on the identity cells only (move, #, team), fading out across W-L, so the
+       red/green heat and streak cells keep their meaning (round 3) */
+    '.v-standings .stw tbody td.tc { background: color-mix(in srgb, var(--tc, transparent) var(--tw, 12%), var(--bg)); }',
+    '.v-standings .stw tbody td.tcf { background: linear-gradient(90deg, color-mix(in srgb, var(--tc, transparent) var(--tw, 12%), transparent), transparent); }',
+    'html[data-theme="paper"] .v-standings .stw tbody td:is(.tc, .tcf) { --tw: 8%; }',
     '.v-standings .stw tbody td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tc, transparent) 80%, transparent); }',
-    '.v-standings .stw tbody tr:hover td { --tw: 20%; }',
+    '.v-standings .stw tbody tr:hover td:is(.tc, .tcf) { --tw: 20%; }',
+    /* last 10: wins stay bright, losses recede, so the strip is quieter than the rating and odds heat */
+    '.v-standings .fs.sm > .w { background: color-mix(in srgb, var(--up) 70%, transparent); }',
+    '.v-standings .fs.sm > .l { background: color-mix(in srgb, var(--dn) 40%, var(--track)); }',
     '.v-standings .stw td.mv { width: 30px; padding-right: 2px; font: 600 10.5px var(--mono); text-align: right; }',
     '.v-standings .stw th.mv { padding-right: 2px; }',
     '.v-standings .sd { font: 600 12px var(--mono); color: var(--mu); }',
@@ -18,20 +23,32 @@
     '.v-standings .sxs { display: inline-flex; gap: 1px; vertical-align: middle; }',
     '.v-standings .sxs i { width: 10px; height: 16px; background: var(--track); display: block; border-radius: 1px; }',
     '.v-standings .sxs i.g { margin-left: 4px; }',
-    '.v-standings .sxh2 { display: inline-flex; gap: 1px; font: 9px var(--mono); color: var(--dim); }',
+    '.v-standings .sxh2 { display: inline-flex; gap: 1px; font: var(--t-lab) var(--mono); color: var(--mu); }',
     '.v-standings .sxh2 span { width: 10px; text-align: center; } .v-standings .sxh2 span.g { margin-left: 4px; }',
     '.v-standings td.od { font: 600 12.5px var(--mono); }',
-    '.v-standings td.od.z { color: var(--dim); font-weight: 400; }',
+    '.v-standings td.od.z { color: var(--mu); font-weight: 400; }',
     '.v-standings .rk { min-width: 3.4em; display: inline-block; text-align: left; }',
+    /* the heat already says good or bad: the rank stays neutral so it reads on any cell colour */
+    '.v-standings td .rk, .v-standings td .rk.up, .v-standings td .rk.dn { color: var(--tx2); opacity: .75; }',
     '.v-standings th.og { border-bottom-color: var(--am); }',
     /* cut lines after seeds 6 and 10 whenever the order is a seed order (current, projected wins, projected seed) */
     '.v-standings .cut table:is(:has(th.on.asc[data-k="seed"]), :has(th.on:not(.asc)[data-k="pw"]), :has(th.on.asc[data-k="pseed"])) tbody tr:is(:nth-child(6), :nth-child(10)) td { border-bottom: 1px dashed var(--amln); }',
+    '.v-standings .dvt table.grid td, .v-standings .dvt table.grid th { padding-left: 6px; padding-right: 6px; }',
     '.v-standings .dvt { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 0 28px; }',
     '.v-standings .leg2 { display: flex; gap: 8px 18px; flex-wrap: wrap; font: 10.5px var(--mono); color: var(--mu); margin-top: 10px; align-items: center; }',
     '.v-standings .leg2 .sxs i { width: 12px; height: 10px; }',
     '.v-standings .leg2 .up, .v-standings .leg2 .dn { font-weight: 600; }',
+    '.v-standings details.how { font: 10.5px/1.5 var(--mono); color: var(--mu); margin-top: 8px; }',
+    '.v-standings details.how summary { cursor: pointer; list-style: none; display: inline-flex; gap: 6px; align-items: center; }',
+    '.v-standings details.how summary::-webkit-details-marker { display: none; }',
+    '.v-standings details.how summary::before { content: "▸"; color: var(--mu); }',
+    '.v-standings details.how[open] summary::before { content: "▾"; }',
+    '.v-standings details.how summary:hover { color: var(--tx); }',
+    '.v-standings details.how p { margin: 6px 0 0 14px; max-width: 72ch; color: var(--tx2); font-family: var(--sans); font-size: 12px; }',
     '@media (max-width: 1400px) { .v-standings .stw table.grid td, .v-standings .stw table.grid th { padding-left: 7px; padding-right: 7px; } .v-standings .sxs i, .v-standings .sxh2 span { width: 7px; } .v-standings .sxs i.g, .v-standings .sxh2 span.g { margin-left: 3px; } }',
-    '@media (max-width: 1100px) { .v-standings .dvt { grid-template-columns: minmax(0, 1fr); } .v-standings .stw .tnm span { display: none; } }'
+    '@media (max-width: 1100px) { .v-standings .dvt { grid-template-columns: minmax(0, 1fr); } .v-standings .stw .tnm span { display: none; } }',
+    /* phone: the rating rank and the wide padding step aside so the odds columns fit (rank stays in the team page and tips) */
+    '@media (max-width: 760px) { .v-standings .stw table.grid td, .v-standings .stw table.grid th { padding-left: 4px; padding-right: 4px; } .v-standings .stw td .rk { display: none; } .v-standings .stw td.mv { width: 18px; } .v-standings td.od { font-size: 12px; } .v-standings .stw table.grid th { letter-spacing: .04em; } }'
   ].join('\n');
   function css() {
     if (document.getElementById('css-standings')) return;
@@ -40,11 +57,16 @@
     document.head.appendChild(s);
   }
 
-  var DIVS = [['E', 'Atlantic', ['BOS', 'BKN', 'NYK', 'PHI', 'TOR']], ['E', 'Central', ['CHI', 'CLE', 'DET', 'IND', 'MIL']], ['E', 'Southeast', ['ATL', 'CHA', 'MIA', 'ORL', 'WAS']],
-    ['W', 'Northwest', ['DEN', 'MIN', 'OKC', 'POR', 'UTA']], ['W', 'Pacific', ['GSW', 'LAC', 'LAL', 'PHX', 'SAC']], ['W', 'Southwest', ['DAL', 'HOU', 'MEM', 'NOP', 'SAS']]];
+  /* grid order reads West left, East right (as the Conference tab puts West first) */
+  var DIVS = [['W', 'Northwest', ['DEN', 'MIN', 'OKC', 'POR', 'UTA']], ['E', 'Atlantic', ['BOS', 'BKN', 'NYK', 'PHI', 'TOR']],
+    ['W', 'Pacific', ['GSW', 'LAC', 'LAL', 'PHX', 'SAC']], ['E', 'Central', ['CHI', 'CLE', 'DET', 'IND', 'MIL']],
+    ['W', 'Southwest', ['DAL', 'HOU', 'MEM', 'NOP', 'SAS']], ['E', 'Southeast', ['ATL', 'CHA', 'MIA', 'ORL', 'WAS']]];
   var TABS = [['conference', 'Conference'], ['league', 'League'], ['division', 'Division']];
   var SORTS = [['seed', 'Current'], ['pw', 'Proj wins'], ['pseed', 'Proj seed']];
-  var esc = function (s) { return T.esc(s); }, DASH = T.DASH, MINUS = '−', ODDC = '--up';
+  var esc = function (s) { return T.esc(s); }, DASH = T.DASH, MINUS = '−';
+  var ODDS_HEAT = { seq: true, max: 34, gamma: 1.1 };   // probabilities use the accent ramp (green/red stays for signed values)
+  /* columns that step aside below 760 px so # · team · W-L · GB · rating · proj · playoffs · title fit a phone */
+  var PHONE_HIDE = ['l10w', 'skv', 'h', 'cf', 'fin', 'pseed', 'gb', 'gbL', 'dgb'];   // GB too: the headline gives the lead
   function num(v) { return v != null && !isNaN(v); }
   function wpct(t) { return t.w == null || t.w + t.l === 0 ? null : t.w / (t.w + t.l); }
   function gbS(g) { return g == null || g <= 0 ? DASH : g === 0.5 ? '½' : (g % 1 ? Math.floor(g) + '½' : String(g)); }
@@ -112,27 +134,47 @@
       return '<span data-tip="' + esc(r.tri + ' ' + (v * 100).toFixed(1) + '%' + ch) + '">' + txt + '</span>';
     };
   }
-  function oddsCol(k, l, tip, hi) { return { k: k, l: l, num: true, tip: tip, fmt: oddsFmt(k), cls: function (v) { return 'od' + (num(v) && v < 0.005 ? ' z' : ''); }, heat: { domain: [0, hi], seq: true, max: 34, gamma: 1.1, color: ODDC } }; }
+  function oddsCol(k, l, tip, hi) { return { k: k, l: l, num: true, tip: tip, fmt: oddsFmt(k), cls: function (v) { return 'od' + (num(v) && v < 0.005 ? ' z' : ''); }, heat: { domain: [0, hi], seq: ODDS_HEAT.seq, max: ODDS_HEAT.max, gamma: ODDS_HEAT.gamma } }; }
+  /* trend sparkline on one shared y-scale (±D) so swings compare down the table; colour = direction since opening night */
+  function spark(a, D) {
+    var w = 84, h = 26, v = (a || []).filter(num); if (v.length < 2) return '';
+    var X = function (i) { return (i / (v.length - 1) * (w - 2) + 1).toFixed(1); }, Y = function (x) { return (h - 1 - (Math.max(-D, Math.min(D, x)) + D) / (2 * D) * (h - 2)).toFixed(1); };
+    var c = v[v.length - 1] >= v[0] ? 'var(--up)' : 'var(--dn)', d = v.map(function (x, i) { return (i ? 'L' : 'M') + X(i) + ' ' + Y(x); }).join('');
+    return '<svg class="sp" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><line x1="0" x2="' + w + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--ln2)" stroke-dasharray="1 2"/>' +
+      '<path d="' + d + 'L' + X(v.length - 1) + ' ' + Y(0) + 'L1 ' + Y(0) + 'Z" fill="' + c + '" opacity=".12"/><path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.25"/><circle cx="' + X(v.length - 1) + '" cy="' + Y(v[v.length - 1]) + '" r="1.6" fill="' + c + '"/></svg>';
+  }
+  /* per-table phone rule: hide PHONE_HIDE columns by position (th and td alike, survives re-sorting) */
+  function phoneCss(id, cs) {
+    var n = []; cs.forEach(function (c, i) { if (PHONE_HIDE.indexOf(c.k) >= 0) n.push(':nth-child(' + (i + 1) + ')'); });
+    return n.length ? '@media (max-width: 760px) { .v-standings [data-ut="' + id + '"] :is(th, td):is(' + n.join(', ') + ') { display: none; } }' : '';
+  }
 
   function cols(kind, hasOdds, hasDaily, R) {
-    var c = [{ k: 'mv', l: '', num: true, nosort: true, cls: 'mv', tip: kind === 'league' ? 'League rank change since the previous game day' : 'Seed change since the previous game day', fmt: mvCell }];
-    if (kind === 'league') c.push({ k: 'lrank', l: '#', num: true, fmt: function (v) { return '<span class="sd">' + v + '</span>'; }, tip: 'League rank by win percentage' });
-    else c.push({ k: 'seed', l: '#', num: true, tip: 'Conference seed (win %, then point differential)', fmt: function (v) { return '<span class="sd">' + v + '</span>'; } });
+    var c = [{ k: 'mv', l: '', num: true, nosort: true, cls: 'mv tc', tip: kind === 'league' ? 'League rank change since the previous game day' : 'Seed change since the previous game day', fmt: mvCell }];
+    if (kind === 'league') c.push({ k: 'lrank', l: '#', num: true, cls: 'tc', fmt: function (v) { return '<span class="sd">' + v + '</span>'; }, tip: 'League rank by win percentage' });
+    else c.push({ k: 'seed', l: kind === 'division' ? 'Seed' : '#', num: true, cls: 'tc', tip: kind === 'division' ? 'Conference seed' : 'Conference seed (win %, then point differential)', fmt: function (v) { return '<span class="sd">' + v + '</span>'; } });
     c = c.concat([
-      { k: 'tri', l: 'Team', st: true, fmt: function (v) { return UI.team(v, { px: 22 }); } },
-      { k: 'wp', l: 'W-L', num: true, tip: 'Record (hover for home and away)', fmt: function (v, r) { return r.w == null ? DASH : '<b data-tip="' + esc('Home ' + r.home + ' · away ' + r.away + ' · ' + (r.wp == null ? '' : r.wp.toFixed(3).replace(/^0/, '')) + ' · avg margin ' + T.sg(r.mg, 1)) + '">' + r.w + '-' + r.l + '</b>'; } },
+      { k: 'tri', l: 'Team', st: true, cls: 'tc', fmt: function (v) { return UI.team(v, { px: 22 }); } },
+      { k: 'wp', l: 'W-L', num: true, cls: 'tcf', tip: 'Record (hover for home and away)', fmt: function (v, r) { return r.w == null ? DASH : '<b data-tip="' + esc('Home ' + r.home + ' · away ' + r.away + ' · ' + (r.wp == null ? '' : r.wp.toFixed(3).replace(/^0/, '')) + ' · avg margin ' + T.sg(r.mg, 1)) + '">' + r.w + '-' + r.l + '</b>'; } },
       { k: kind === 'division' ? 'dgb' : kind === 'league' ? 'gbL' : 'gb', l: 'GB', num: true, fmt: gbS, cls: 'mu', tip: kind === 'division' ? 'Games behind the division leader' : kind === 'league' ? 'Games behind the league leader' : 'Games behind the conference leader' },
       { k: 'l10w', l: 'Last 10', num: true, tip: 'Last ten games, oldest first', fmt: function (v, r) { return r.l10.length ? UI.form(r.l10, { tri: r.tri, small: true }) : DASH; } },
       { k: 'skv', l: 'Strk', num: true, fmt: function (v, r) { return '<span class="' + (v > 0 ? 'up' : v < 0 ? 'dn' : '') + '">' + (r.sk || DASH) + '</span>'; } },
       { k: 'net', l: 'Rating', num: true, heat: [-8, 0, 8], tip: 'Net rating per 100 possessions for the players expected to play next (league rank). Hover for offense and defense.',
         fmt: function (v, r) { return '<span data-tip="' + esc(r.tri + ' · offense ' + T.sg(r.off, 1) + ' ' + T.rank(r.orank) + ' · defense ' + T.sg(r.def, 1) + ' ' + T.rank(r.drank)) + '"><b>' + T.sg(v, 1) + '</b>' + T.rk(r.rank, 30) + '</span>'; } }
     ]);
-    if (kind !== 'division') c.push({ k: 'h', l: 'Trend', nosort: true, tip: hasDaily ? 'Net rating each day since opening night (' + T.day(T.dailyNow().meta.d0) + ')' : 'Team rating by day this season', fmt: function (v, r) {
-      var n = (v || []).filter(num); if (n.length < 2) return '';
-      var last = n[n.length - 1], first = n[0];
-      return '<span data-tip="' + esc(r.tri + ' · opening night ' + T.sg(first, 1) + ' → now ' + T.sg(last, 1)) + '">' + T.spark(v, { w: 84, h: 20, base: 0, fill: true, color: last >= 0 ? 'var(--up)' : 'var(--dn)' }) + '</span>';
+    if (kind !== 'division') {
+      /* one domain for every row: ±max |rating| rounded up to 2 */
+      var D = 2 * Math.ceil(Math.max.apply(null, [2].concat(Object.keys(R).map(function (t) { return Math.max.apply(null, [0].concat((R[t].h || []).filter(num).map(Math.abs))); }))) / 2);
+      c.push({ k: 'h', l: 'Trend', nosort: true, tip: (hasDaily ? 'Net rating each day since opening night (' + T.day(T.dailyNow().meta.d0) + ')' : 'Team rating by day this season') + '; every row on the same ±' + D + ' scale, green = up since opening night', fmt: function (v, r) {
+        var n = (v || []).filter(num); if (n.length < 2) return '';
+        var last = n[n.length - 1], first = n[0];
+        return '<span data-tip="' + esc(r.tri + ' · opening night ' + T.sg(first, 1) + ' → now ' + T.sg(last, 1)) + '">' + spark(v, D) + '</span>';
+      } });
+    }
+    c.push({ k: 'pw', l: 'Proj W-L', num: true, tip: 'Projected final record, mean of the simulated seasons', cls: 'b', fmt: function (v, r) {
+      if (!num(v)) return DASH; var w = Math.round(v);
+      return '<span data-tip="' + esc(r.tri + ' · ' + T.fx(v, 1) + ' projected wins') + '">' + w + '-' + (82 - w) + '</span>';
     } });
-    c.push({ k: 'pw', l: 'Proj W', num: true, tip: 'Projected final wins, mean of the simulated seasons', cls: 'am' });
     if (hasOdds) {
       var mx = function (k) { return Math.max(0.05, Math.max.apply(null, Object.keys(R).map(function (t) { return R[t][k] || 0; }))); };
       c = c.concat([
@@ -154,7 +196,7 @@
     var lead = gbBetween(a, b), parts = [];
     var fav = rows.filter(function (r) { return num(r.title); }).sort(function (x, y) { return y.title - x.title; })[0];
     var p0 = '<b>' + a.tri + '</b> ' + (lead > 0 ? 'leads the ' + c + ' by ' + gbS(lead) + (lead > 1 ? ' games' : ' game') : 'is level with <b>' + b.tri + '</b> atop the ' + c);
-    if (fav === a) p0 += ' and has its best title odds (' + T.pct(fav.title) + ')';
+    if (fav === a) p0 += ' and the ' + c + '\'s best title odds (' + T.pct(fav.title) + ')';
     parts.push(p0);
     if (fav && fav !== a) parts.push('<b>' + fav.tri + '</b> has the best title odds (' + T.pct(fav.title) + ')');
     var mover = rows.filter(function (r) { return num(r.mv) && r.mv !== 0; }).sort(function (x, y) { return Math.abs(y.mv) - Math.abs(x.mv); })[0];
@@ -167,7 +209,7 @@
     render: function (root, args, ctx) {
       css();
       var m = T.meta, tab = T.tab(args[0], TABS), dead = false, sortBy = getSort();
-      root.innerHTML = T.page({ crumbs: ['Standings'], title: 'Standings', sub: '<span>2026-27 regular season</span><span class="m">results thru ' + esc(T.day(m.wl_thru)) + ' · ratings and odds ' + esc(T.day(m.asof)) + '</span>',
+      root.innerHTML = T.page({ crumbs: ['Standings'], title: 'Standings', sub: '<span>2026-27 regular season</span>',
         tabs: TABS, tab: tab, base: '#/standings', right: tab === 'division' ? '' : UI.seg('stsort', sortBy, SORTS) }) + '<div class="stb">' + UI.skel(600) + '</div>';
       var host = root.querySelector('.stb');
       function draw(O, D) {
@@ -175,15 +217,25 @@
         var R = build(O, D), all = Object.keys(R).map(function (k) { return R[k]; }), hasOdds = !!(O && O.teams), hasDaily = !!(D && D.teams);
         var meta = UI.asof(m.wl_thru, 'thru ') + ' · ' + UI.asof(hasOdds ? O.meta.asof : m.asof, 'odds ') + (T.vegas.on() && hasOdds ? ' ' + T.vegas.tag() : '');
         var sortAsc = sortBy !== 'pw';
-        var legend = '<div class="leg2"><span><span class="up">▲</span><span class="dn">▼</span> seed change since ' + esc(T.day(hasOdds ? O.meta.prev_through : m.wl_thru)) + '</span>' +
-          (hasOdds ? '<span>odds ' + UI.heatLegend([0, 1], { seq: true, max: 34, gamma: 1.1, color: ODDC }, function (v) { return v ? 'likely' : 'unlikely'; }) + '</span>' : '') +
-          '<span>seed odds <span class="sxs">' + [0, 0.03, 0.1, 0.2, 0.35].map(function (p) { var a = seedA(p); return '<i style="' + (a ? 'background:color-mix(in srgb, var(--am) ' + a.toFixed(0) + '%, var(--track))' : '') + '"></i>'; }).join('') + '</span> 0 → 35%+</span>' +
-          '<span>dashed = 6/7 and 10/11 cut lines</span>' + (hasOdds ? '<span>' + Math.round(O.meta.sims / 1000) + 'k simulated seasons, play-in and best-of-7 bracket</span>' : '') + '</div>';
+        /* legend per tab: only what that tab's table shows; the method note folds away below it */
+        var legend = function (kind) {
+          var odds = hasOdds ? '<span>odds ' + UI.heatLegend([0, 1], ODDS_HEAT, function (v) { return v ? 'likely' : 'unlikely'; }) + '</span>' : '';
+          if (kind === 'division') return odds ? '<div class="leg2">' + odds + '</div>' : '';
+          var s = '<div class="leg2"><span><span class="up">▲</span><span class="dn">▼</span> ' + (kind === 'league' ? 'rank' : 'seed') + ' change since ' + esc(T.day(hasOdds ? O.meta.prev_through : m.wl_thru)) + '</span>' + odds;
+          if (kind === 'conference') s += '<span>seed odds <span class="sxs">' + [0, 0.03, 0.1, 0.2, 0.35].map(function (p) { var a = seedA(p); return '<i style="' + (a ? 'background:color-mix(in srgb, var(--am) ' + a.toFixed(0) + '%, var(--track))' : '') + '"></i>'; }).join('') + '</span> 0 → 35%+</span>' +
+            '<span>dashed = 6/7 and 10/11 cut lines</span>';
+          s += '</div>';
+          if (hasOdds) s += '<details class="how"><summary>How the odds work</summary><p>' + Math.round(O.meta.sims / 1000) + 'k simulated seasons of the remaining schedule from our ratings, then the play-in and a best-of-7 bracket. ' +
+            'Turn on Odds in the top bar to read them as fair American odds.</p></details>';
+          return s;
+        };
+        var css2 = [];
         var body = '';
         if (tab === 'conference') {
-          body = [['W', 'West', 'Western Conference'], ['E', 'East', 'Eastern Conference']].map(function (c) {
-            var rows = all.filter(function (r) { return r.conf === c[0]; }).sort(function (a, b) { return a.seed - b.seed; });
-            return UI.section({ label: c[2], meta: meta, head: confHead(rows, c[1]), cls: 'cut', body: '<div class="stw">' + UI.table({ id: 'st-' + c[0], cols: cols('conference', hasOdds, hasDaily, R), rows: rows, sort: sortBy, asc: sortAsc, href: function (r) { return T.href('team', [r.tri]); } }) + '</div>' + legend });
+          body = [['W', 'West', 'Western Conference'], ['E', 'East', 'Eastern Conference']].map(function (c, i) {
+            var rows = all.filter(function (r) { return r.conf === c[0]; }).sort(function (a, b) { return a.seed - b.seed; }), cc = cols('conference', hasOdds, hasDaily, R);
+            css2.push(phoneCss('st-' + c[0], cc));
+            return UI.section({ label: c[2], meta: meta, head: confHead(rows, c[1]), cls: 'cut', body: '<div class="stw">' + UI.table({ id: 'st-' + c[0], cols: cc, rows: rows, sort: sortBy, asc: sortAsc, href: function (r) { return T.href('team', [r.tri]); } }) + '</div>' + (i ? legend('conference') : '') });
           }).join('');
         } else if (tab === 'league') {
           var rows = all.slice().sort(function (a, b) { return a.lg != null && b.lg != null ? a.lg - b.lg : ((b.wp || 0) - (a.wp || 0)) || ((b.mg || -99) - (a.mg || -99)); });
@@ -194,21 +246,27 @@
           if (hasOdds && tTop === L0) p0 += (netTop === L0 ? ', and' : ' and') + ' is the title favourite (' + T.pct(tTop.title) + ')';
           var head = fit([p0, netTop !== L0 ? '<b>' + netTop.tri + '</b> rates best (' + T.sg(netTop.net, 1) + ')' : '', hasOdds && tTop && tTop !== L0 ? '<b>' + tTop.tri + '</b> is the title favourite (' + T.pct(tTop.title) + ')' : '']);
           var lc = cols('league', hasOdds, hasDaily, R), sk = sortBy === 'seed' ? 'lrank' : sortBy === 'pseed' ? 'pw' : sortBy;
-          lc.splice(3, 0, { k: 'conf', l: 'Conf', cls: 'mono mu' });
-          body = UI.section({ label: 'League <i>· 30 teams</i>', meta: meta, head: head, body: '<div class="stw">' + UI.table({ id: 'st-L', cols: lc, rows: rows, sort: sk, asc: sk === 'lrank', href: function (r) { return T.href('team', [r.tri]); } }) + '</div>' + legend.replace('seed change', 'rank change') });
+          lc.splice(3, 0, { k: 'conf', l: 'Conf', cls: 'mono mu tc' });
+          css2.push(phoneCss('st-L', lc));
+          body = UI.section({ label: 'League <i>· 30 teams</i>', meta: meta, head: head, body: '<div class="stw">' + UI.table({ id: 'st-L', cols: lc, rows: rows, sort: sk, asc: sk === 'lrank', href: function (r) { return T.href('team', [r.tri]); } }) + '</div>' + legend('league') });
         } else {
           body = '<div class="dvt">' + DIVS.map(function (d) {
             var rows = d[2].map(function (k) { return R[k]; }).filter(Boolean).sort(function (a, b) { return a.seed - b.seed; }), L = rows[0];
             rows.forEach(function (r) { r.dgb = ((L.w - r.w) + (r.l - L.l)) / 2; });
             var dc = cols('division', hasOdds, hasDaily, R).filter(function (c) { return ['skv', 'cf', 'fin'].indexOf(c.k) < 0; });
             var g2 = rows[1] ? gbBetween(L, rows[1]) : 0;
+            css2.push(phoneCss('st-d' + d[1], dc));
             return UI.section({ label: d[1] + ' <i>· ' + (d[0] === 'E' ? 'East' : 'West') + '</i>', meta: UI.asof(m.wl_thru, 'thru '),
               head: '<b>' + L.tri + '</b> ' + (g2 > 0 ? 'leads by ' + gbS(g2) : 'shares the lead') + ' at ' + L.w + '-' + L.l + '.',
               body: '<div class="stw">' + UI.table({ id: 'st-d' + d[1], dense: true, cols: dc, rows: rows, sort: 'seed', asc: true, href: function (r) { return T.href('team', [r.tri]); } }) + '</div>' });
-          }).join('') + '</div>';
+          }).join('') + '</div>' + legend('division');
         }
-        host.innerHTML = body;
+        host.innerHTML = (css2.length ? '<style>' + css2.join('\n') + '</style>' : '') + body;
+        quiet();
       }
+      /* the row is the link (and keeps j/k): the small last-10 squares leave the tab order (again after a header re-sort) */
+      function quiet() { Array.prototype.forEach.call(host.querySelectorAll('.fs.sm a'), function (a) { a.tabIndex = -1; }); }
+      host.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('th[data-k], [data-more]')) setTimeout(quiet, 0); });
       UI.onSeg(root, 'stsort', function (v) { sortBy = v; setSort(v); draw(T.oddsNow(), T.dailyNow()); });
       Promise.all([T.odds().catch(function () { return null; }), T.daily().catch(function () { return null; })]).then(function (x) { draw(x[0], x[1]); });
       return function () { dead = true; };

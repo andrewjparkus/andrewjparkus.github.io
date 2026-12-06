@@ -68,11 +68,28 @@
 
   /* ---------- section: heavy rule + mono caps label + editorial headline ----------
      UI.section({label: 'Shooting <i>· 2026-27</i>', meta: 'thru 3 Dec', head: 'Takes 45% of his shots at the rim.', right, body, id, cls}) */
+  var SXN = 0;
   U.section = function (o) {
-    return '<section class="sx' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '><header class="sxh"><span class="sxl">' + (o.label || '') + '</span>' +
+    var hid = (o.id || 'sx' + (++SXN)) + '-h';   // the label is the section's h2 (same look as before: .sxl); the section is named by it
+    return '<section class="sx' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + ' aria-labelledby="' + hid + '"><header class="sxh"><h2 class="sxl" id="' + hid + '">' + (o.label || '') + '</h2>' +
       (o.meta ? '<span class="sxm">' + o.meta + '</span>' : '') + (o.right ? '<span class="sxr">' + o.right + '</span>' : '') + '</header>' +
       (o.head ? '<p class="sxhl">' + o.head + '</p>' : '<div style="height:14px"></div>') + '<div class="sxb">' + (o.body || '') + '</div></section>';
   };
+  /* ---------- fold: collapsible secondary material (round 3) ----------
+     UI.fold({label, body, open, count, meta, id, cls}) -> a <details> in the terminal idiom: hairline, mono caps label, amber +/−,
+     optional count after the label and meta at the right. With an id the open state is remembered for the session.
+     Use it to keep information reachable while moving it out of the first read (zone tables, deep bench, methods notes).
+     UI.more = UI.fold (alias). */
+  var FOLDK = 'hd.fold.';
+  U.fold = function (o) {
+    o = o || {}; var open = !!o.open;
+    if (o.id) { try { var v = sessionStorage.getItem(FOLDK + o.id); if (v != null) open = v === '1'; } catch (e) { } }
+    return '<details class="fold' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' data-fold="' + esc(o.id) + '"' : '') + (open ? ' open' : '') + '><summary><span>' + (o.label || 'More') + '</span>' +
+      (o.count != null && o.count !== '' ? '<span class="fc2">' + o.count + '</span>' : '') + (o.meta ? '<span class="fm">' + o.meta + '</span>' : '') + '</summary><div class="foldb">' + (o.body || '') + '</div></details>';
+  };
+  U.more = U.fold;
+  document.addEventListener('toggle', function (e) { var d = e.target; if (d && d.matches && d.matches('details.fold[data-fold]')) { try { sessionStorage.setItem(FOLDK + d.getAttribute('data-fold'), d.open ? '1' : '0'); } catch (x) { } } }, true);
+
   /* ---------- card: UI.card({title, meta, body, flush, cls, href, style}) ---------- */
   U.card = function (o) {
     var tag = o.href ? 'a' : 'div';
@@ -124,15 +141,16 @@
 
   /* ---------- percentile rows (btb): label · value · 4-segment track with a dot · percentile ----------
      UI.track(pct) -> the track alone (pct null -> empty track)
-     UI.pctRows([{name: 'Scoring', rows: [{label, value (string), pct (0–100 | null), tip, href}]}]) */
-  U.track = function (p) {
-    var dot = num(p) ? '<b class="' + U.tone(p) + '" style="left:' + clamp(p, 1.5, 98.5).toFixed(1) + '%"></b>' : '';
+     UI.pctRows([{name: 'Scoring', rows: [{label, value (string), pct (0–100 | null), tip, href, neu}]}])
+     neu: true for role / volume stats (usage, 3PA rate, touches, speed …): the dot and percentile stay neutral, never green/red */
+  U.track = function (p, neu) {
+    var dot = num(p) ? '<b class="' + (neu ? '' : U.tone(p)) + '" style="left:' + clamp(p, 1.5, 98.5).toFixed(1) + '%"></b>' : '';
     return '<span class="trk"><s></s><s></s><s></s><s></s>' + dot + '</span>';
   };
   U.pctRow = function (r) {
     var tag = r.href ? 'a' : 'div', p = r.pct;
-    return '<' + tag + ' class="pr"' + (r.href ? ' href="' + esc(r.href) + '"' : '') + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="prl">' + esc(r.label) + '</span><span class="prv">' + (r.value == null ? DASH : r.value) + '</span>' +
-      U.track(p) + '<span class="prp ' + U.tone(p) + '">' + (num(p) ? Math.round(p) : DASH) + '</span></' + tag + '>';
+    return '<' + tag + ' class="pr' + (r.neu ? ' neu' : '') + '"' + (r.href ? ' href="' + esc(r.href) + '"' : '') + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="prl">' + esc(r.label) + '</span><span class="prv">' + (r.value == null ? DASH : r.value) + '</span>' +
+      U.track(p, r.neu) + '<span class="prp ' + (r.neu ? '' : U.tone(p)) + '">' + (num(p) ? Math.round(p) : DASH) + '</span></' + tag + '>';
   };
   U.pctRows = function (groups) {
     return groups.filter(function (g) { return g.rows && g.rows.length; }).map(function (g) { return '<div class="prg">' + (g.name ? '<h4>' + esc(g.name) + '</h4>' : '') + g.rows.map(U.pctRow).join('') + '</div>'; }).join('');
@@ -207,7 +225,8 @@
     var tk = U.ticks(lo, hi, 4); lo = Math.min(lo, tk[0]); hi = Math.max(hi, tk[tk.length - 1]);
     var bw = (w - ml - mr) / n, Y = function (v) { return mt + (1 - (v - lo) / (hi - lo)) * (Hh - mt - mb); }, X = function (i) { return ml + bw * (i + 0.5); };
     var s = '<svg class="vb" width="' + w + '" height="' + Hh + '" viewBox="0 0 ' + w + ' ' + Hh + '">';
-    tk.forEach(function (t) { var y = Y(t).toFixed(1); s += '<line class="gl" x1="' + ml + '" x2="' + (w - mr) + '" y1="' + y + '" y2="' + y + '"/><text class="tk" x="' + (w - mr + 6) + '" y="' + (+y + 3) + '">' + esc(fmt(t)) + '</text>'; });
+    var refY = num(o.ref) ? Y(o.ref) : null;
+    tk.forEach(function (t) { var y = Y(t).toFixed(1), hid = refY != null && Math.abs(Y(t) - refY) < 12; s += '<line class="gl" x1="' + ml + '" x2="' + (w - mr) + '" y1="' + y + '" y2="' + y + '"/>' + (hid ? '' : '<text class="tk" x="' + (w - mr + 6) + '" y="' + (+y + 3) + '">' + esc(fmt(t)) + '</text>'); });
     s += '<line class="ax" x1="' + ml + '" x2="' + (w - mr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>';
     var every = Math.max(1, Math.ceil(46 / bw)), bwi = Math.max(1, Math.min(bw * 0.72, 28));
     V.forEach(function (v, i) {
@@ -217,13 +236,16 @@
       s += o.hrefs && o.hrefs[i] ? '<a href="' + esc(o.hrefs[i]) + '">' + rect + '</a>' : rect;
     });
     if (o.labels) o.labels.forEach(function (l, i) { if ((n - 1 - i) % every === 0) s += '<text class="tk" x="' + X(i).toFixed(1) + '" y="' + (Hh - 6) + '" text-anchor="middle">' + esc(l) + '</text>'; });
-    if (num(o.ref)) { var ry = Y(o.ref).toFixed(1); s += '<line class="ref" x1="' + ml + '" x2="' + (w - mr) + '" y1="' + ry + '" y2="' + ry + '"/><text class="rl" x="' + (ml + 2) + '" y="' + (+ry - 4) + '">' + esc(o.refLabel || 'AVG ' + fmt(o.ref)) + '</text>'; }
+    if (num(o.ref)) { var ry = refY.toFixed(1), rl = o.refLabel || 'AVG ' + fmt(o.ref); s += '<g data-tip="' + esc(rl) + '"><line class="ref" x1="' + ml + '" x2="' + (w - mr) + '" y1="' + ry + '" y2="' + ry + '"/><rect class="rtag" x="' + (w - mr + 2) + '" y="' + (refY - 8).toFixed(1) + '" width="' + (mr - 4) + '" height="16" rx="1"/><text class="rtx" x="' + (w - mr + 6) + '" y="' + (refY + 4).toFixed(1) + '">' + esc(fmt(o.ref)) + '</text><title>' + esc(rl) + '</title></g>'; }
     if (o.avg) { var d = '', pen = false; o.avg.forEach(function (v, i) { if (!num(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }); if (d) s += '<path class="avg" d="' + d + '"/>'; }
     return s + '</svg>';
   };
 
   /* ---------- deviation bars (HTML columns): each game's value minus a baseline ----------
-     UI.devbars({rows: [{label, sub, v (deviation), txt, href, tip}], fmt, max, h}) */
+     UI.devbars({rows: [{label, short, sub, v (deviation), txt, href, tip}], fmt, max, h}) — narrow columns (< 48px) show the
+     short label (default: the leading day number of '14 Nov') and hide sub (keep the opponent in tip) */
+  /* full label + a short one ('14 Nov' -> '14', or r.short) that CSS swaps in when the column is under 48px wide */
+  function clab(r) { var l = String(r.label == null ? '' : r.label), m = /^(\d{1,2})\s/.exec(l), sh = r.short != null ? String(r.short) : m ? m[1] : null; return sh == null ? esc(l) : '<span class="cf">' + esc(l) + '</span><span class="cs">' + esc(sh) + '</span>'; }
   U.devbars = function (o) {
     var rows = o.rows || [], fmt = o.fmt || function (v) { return T.sg(v, 1); }, h = o.h || 130;
     var mx = o.max || Math.max.apply(null, rows.map(function (r) { return num(r.v) ? Math.abs(r.v) : 0; }).concat([1]));
@@ -233,7 +255,7 @@
       return '<' + tag + ' class="c"' + (r.href ? ' href="' + esc(r.href) + '"' : '') + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '>' +
         '<div class="half">' + (up ? val + '<i style="height:' + (f * 0.78).toFixed(1) + '%"></i>' : '') + '</div><div class="axis"></div>' +
         '<div class="half lo">' + (!up && num(r.v) ? '<i style="height:' + (f * 0.78).toFixed(1) + '%"></i>' + val : '') + '</div>' +
-        '<span class="cl">' + esc(r.label || '') + '</span>' + (r.sub ? '<span class="cl2">' + esc(r.sub) + '</span>' : '') + '</' + tag + '>';
+        '<span class="cl">' + clab(r) + '</span>' + (r.sub ? '<span class="cl2">' + esc(r.sub) + '</span>' : '') + '</' + tag + '>';
     }).join('') + '</div>';
   };
 
@@ -260,21 +282,23 @@
   U.zones = function (zone, lg) {
     return ZONES.map(function (z) { var a = (zone && zone[z[0]]) || [0, 0], l = lg && lg[z[0]]; return { k: z[0], label: z[1], fgm: a[0], fga: a[1], lg: Array.isArray(l) ? (l[1] ? l[0] / l[1] : null) : l }; });
   };
-  /* UI.diet({zone, lg, zones, table, max, invert}): invert = shots a defence allowed (opponents above league read red) */
+  /* UI.diet({zone, lg, zones, table, max, invert, full}): invert = shots a defence allowed (opponents above league read red).
+     Colour strength grows with attempts (full strength at `full` FGA, default 40): a 1-for-6 zone stays near grey, and
+     diffs on fewer than 20 FGA are set in --mu. */
   U.diet = function (o) {
-    var zs = o.zones || U.zones(o.zone, o.lg), tot = zs.reduce(function (a, z) { return a + (z.fga || 0); }, 0), mx = o.max || 0.10, iv = o.invert ? -1 : 1;
-    var dc = function (d) { return U.divColor(d == null ? null : iv * d, mx); }, opp = o.invert ? 'opponent ' : '', oppFg = o.invert ? 'opponents ' : '';
+    var zs = o.zones || U.zones(o.zone, o.lg), tot = zs.reduce(function (a, z) { return a + (z.fga || 0); }, 0), mx = o.max || 0.10, iv = o.invert ? -1 : 1, full = o.full || 40;
+    var dc = function (d, n) { return U.divColor(d == null ? null : iv * d * Math.min(1, (n == null ? full : n) / full), mx); }, opp = o.invert ? 'opponent ' : '', oppFg = o.invert ? 'opponents ' : '';
     if (!tot) return U.empty('', 'No shots');
     var segs = zs.filter(function (z) { return z.fga > 0; }).map(function (z) {
       var sh = z.fga / tot, fg = z.fgm / z.fga, d = num(z.lg) ? fg - z.lg : null;
-      return '<div class="seg2" style="flex:' + sh.toFixed(4) + ' 1 0" data-tip="' + esc(z.label + ' · ' + T.pct(sh) + ' of ' + opp + 'FGA · ' + oppFg + T.pct(fg, 1) + ' FG' + (d == null ? '' : ' · league ' + T.pct(z.lg, 1) + ' (' + T.sg(d * 100, 1) + ')')) + '">' +
-        '<div class="tx">' + (sh >= 0.15 ? esc(z.label.replace('Above-break 3', 'AB 3').replace('Mid-range', 'Mid').replace('Corner 3', 'Corner')) + ' <em>' + Math.round(sh * 100) + '%</em>' : sh >= 0.06 ? '<em>' + Math.round(sh * 100) + '%</em>' : '&nbsp;') + '</div><i style="background:' + dc(d) + '"></i></div>';
+      return '<div class="seg2" style="flex:' + sh.toFixed(4) + ' 1 0" data-tip="' + esc(z.label + ' · ' + T.pct(sh) + ' of ' + opp + 'FGA · ' + oppFg + T.pct(fg, 1) + ' FG' + (d == null ? '' : ' · league ' + T.pct(z.lg, 1) + ' (' + T.sg(d * 100, 1) + ')') + (z.fga < 20 ? ' · small sample' : '')) + '">' +
+        '<div class="tx">' + (sh >= 0.15 ? esc(z.label.replace('Above-break 3', 'AB 3').replace('Mid-range', 'Mid').replace('Corner 3', 'Corner')) + ' <em>' + Math.round(sh * 100) + '%</em>' : sh >= 0.06 ? '<em>' + Math.round(sh * 100) + '%</em>' : '&nbsp;') + '</div><i style="background:' + dc(d, z.fga) + '"></i></div>';
     }).join('');
     var s = '<div class="diet"><div class="segs">' + segs + '</div>';
     if (o.table !== false) {
       s += '<table><thead><tr><th>Zone</th><th>Share</th><th>' + (o.invert ? 'Opp FG%' : 'FG%') + '</th><th>Made</th><th>League</th><th>Diff</th></tr></thead><tbody>' + zs.map(function (z) {
         var fg = z.fga ? z.fgm / z.fga : null, d = fg != null && num(z.lg) ? fg - z.lg : null;
-        return '<tr><td><i style="background:' + dc(d) + '"></i>' + esc(z.label) + '</td><td>' + T.pct(z.fga / tot) + '</td><td>' + (fg == null ? DASH : T.pct(fg, 1)) + '</td><td class="mu">' + z.fgm + '/' + z.fga + '</td><td>' + (num(z.lg) ? T.pct(z.lg, 1) : DASH) + '</td><td class="' + T.cls(d == null ? null : iv * d, 0.0005) + '">' + (d == null ? DASH : T.sg(d * 100, 1)) + '</td></tr>';
+        return '<tr><td><i style="background:' + dc(d, z.fga) + '"></i>' + esc(z.label) + '</td><td>' + T.pct(z.fga / tot) + '</td><td>' + (fg == null ? DASH : T.pct(fg, 1)) + '</td><td class="mu">' + z.fgm + '/' + z.fga + '</td><td>' + (num(z.lg) ? T.pct(z.lg, 1) : DASH) + '</td><td class="' + (z.fga < 20 ? 'lo' : T.cls(d == null ? null : iv * d, 0.0005)) + '"' + (z.fga < 20 && d != null ? ' data-tip="' + esc('Only ' + z.fga + ' FGA: too few to read much into') + '"' : '') + '>' + (d == null ? DASH : T.sg(d * 100, 1)) + '</td></tr>';
       }).join('') + '</tbody></table>';
       s += '<div class="scale">' + (o.invert ? 'Opp FG% vs league, green = held below' : 'FG% vs league') + ' <i></i> −' + Math.round(mx * 100) + ' to +' + Math.round(mx * 100) + ' pts</div>';
     }
@@ -333,9 +357,11 @@
 
   /* ---------- sortable table ----------
      UI.table({cols: [{k, l (header), num, d (decimals), fmt(v, row) (html), get(row), cls(v, row), tip, st (sticky), nosort, w,
-                       heat ('auto' | [lo, mid, hi] | [lo, hi] | {domain, inv, seq, mid, max} | fn(v, row) -> style; see UI.heat)}],
+                       heat ('auto' | [lo, mid, hi] | [lo, hi] | {domain, inv, seq, mid, max} | fn(v, row) -> style; see UI.heat),
+                       g (column group label: consecutive columns with the same g share a header above), ctip(v, row) -> cell tooltip text}],
                rows, sort (k), asc, href(row), hi(row) -> bool, dense, foot: [row objects], limit (show more), empty, id})
-     Click a header to sort (numbers start high-first). Rows with href get data-href (click + j/k). */
+     Click a header to sort (numbers start high-first). Rows with href get data-href (click + j/k). Every td carries data-k = its
+     column key (views can hide columns by key at narrow widths). The header sticks under the top bar while the table fits its box. */
   var TB = {}, TBN = 0;
   function cellV(c, r) { return c.get ? c.get(r) : r[c.k]; }
   function cellH(c, r) { var v = cellV(c, r); return c.fmt ? c.fmt(v, r) : c.num ? (num(v) ? T.fx(v, c.d == null ? 1 : c.d) : DASH) : esc(v == null ? DASH : v); }
@@ -345,7 +371,10 @@
     if (Array.isArray(h)) return U.heat(v, h);
     return c._hd ? U.heat(v, c._hd, h === 'auto' ? null : h) : '';
   }
-  function td(c, r, foot) { var v = cellV(c, r), cl = [c.num ? 'n' : '', c.st ? 'st' : '', c.heat && !foot ? 'ht' : '', c.cls ? (typeof c.cls === 'function' ? c.cls(v, r) : c.cls) : ''].filter(Boolean).join(' '), hs = c.heat && !foot ? heatStyle(c, v, r) : ''; return '<td' + (cl ? ' class="' + cl + '"' : '') + (hs ? ' style="' + hs + '"' : '') + '>' + cellH(c, r) + '</td>'; }
+  function td(c, r, foot) {
+    var v = cellV(c, r), cl = [c.num ? 'n' : '', c.st ? 'st' : '', c.heat && !foot ? 'ht' : '', c.cls ? (typeof c.cls === 'function' ? c.cls(v, r) : c.cls) : ''].filter(Boolean).join(' '), hs = c.heat && !foot ? heatStyle(c, v, r) : '', tp = c.ctip && !foot ? c.ctip(v, r) : '';
+    return '<td data-k="' + esc(c.k) + '"' + (cl ? ' class="' + cl + '"' : '') + (hs ? ' style="' + hs + '"' : '') + (tp ? ' data-tip="' + esc(tp) + '"' : '') + '>' + cellH(c, r) + '</td>';
+  }
   /* resolve 'auto' / {domain} heat columns against the current rows */
   function heatDomains(o) {
     o.cols.forEach(function (c) {
@@ -374,8 +403,18 @@
     if (!rows.length) return '<tr><td colspan="' + o.cols.length + '" class="mu" style="text-align:center;padding:24px">' + (o.empty || 'Nothing to show') + '</td></tr>';
     return rows.slice(0, lim).map(function (r) { var h = o.href && o.href(r); return '<tr' + (h ? ' data-href="' + esc(h) + '"' : '') + (o.hi && o.hi(r) ? ' class="hi"' : '') + '>' + o.cols.map(function (c) { return td(c, r); }).join('') + '</tr>'; }).join('');
   }
+  /* sortable headers hold a real <button> (keyboard + screen readers) and carry aria-sort; an optional first row groups columns (col.g) */
   function thead(o) {
-    return '<tr>' + o.cols.map(function (c) { var cl = [c.num ? 'n' : '', c.st ? 'st' : '', c.k === o.sort ? 'on' : '', c.k === o.sort && o.asc ? 'asc' : ''].filter(Boolean).join(' '); return '<th' + (cl ? ' class="' + cl + '"' : '') + (c.nosort ? '' : ' data-k="' + esc(c.k) + '"') + (c.tip ? ' data-tip="' + esc(c.tip) + '"' : '') + (c.w ? ' style="width:' + c.w + '"' : '') + '>' + (c.l == null ? c.k : c.l) + '</th>'; }).join('') + '</tr>';
+    var grp = '';
+    if (o.cols.some(function (c) { return c.g; })) {
+      var runs = []; o.cols.forEach(function (c) { var g = c.g || ''; if (runs.length && runs[runs.length - 1][0] === g) runs[runs.length - 1][1]++; else runs.push([g, 1]); });
+      grp = '<tr class="tgrp">' + runs.map(function (r) { return '<th' + (r[0] ? ' class="g"' : '') + ' colspan="' + r[1] + '" scope="colgroup">' + esc(r[0]) + '</th>'; }).join('') + '</tr>';
+    }
+    return grp + '<tr>' + o.cols.map(function (c) {
+      var on = c.k === o.sort, cl = [c.num ? 'n' : '', c.st ? 'st' : '', on ? 'on' : '', on && o.asc ? 'asc' : ''].filter(Boolean).join(' '), lab = c.l == null ? esc(c.k) : c.l;
+      return '<th scope="col"' + (cl ? ' class="' + cl + '"' : '') + (c.nosort ? '' : ' data-k="' + esc(c.k) + '" aria-sort="' + (on ? (o.asc ? 'ascending' : 'descending') : 'none') + '"') + (c.tip ? ' data-tip="' + esc(c.tip) + '"' : '') + (c.w ? ' style="width:' + c.w + '"' : '') + '>' +
+        (c.nosort ? lab : '<button type="button" class="thb">' + lab + '</button>') + '</th>';
+    }).join('') + '</tr>';
   }
   function more(o) { return o.limit && !o.open && o.rows.length > o.limit ? '<button type="button" class="tag" data-more style="margin:10px 10px 0">Show all ' + o.rows.length + '</button>' : ''; }
   U.table = function (o) {
@@ -389,22 +428,38 @@
   U.tableRows = function (id, rows) { var o = TB[id], w = document.querySelector('[data-ut="' + id + '"]'); if (!o || !w) return; o.rows = rows; retable(w); };
   document.addEventListener('click', function (e) {
     var th = e.target.closest && e.target.closest('.tw[data-ut] th[data-k]');
-    if (th) { var w = th.closest('.tw'), o = TB[w.dataset.ut]; if (!o) return; var k = th.dataset.k, c = o.cols.filter(function (x) { return x.k === k; })[0]; if (o.sort === k) o.asc = !o.asc; else { o.sort = k; o.asc = !(c && c.num); } retable(w); return; }
+    if (th) {
+      var w = th.closest('.tw'), o = TB[w.dataset.ut]; if (!o) return; var k = th.dataset.k, c = o.cols.filter(function (x) { return x.k === k; })[0], kb = document.activeElement && document.activeElement.closest && document.activeElement.closest('.thb');
+      if (o.sort === k) o.asc = !o.asc; else { o.sort = k; o.asc = !(c && c.num); }
+      retable(w);
+      if (kb) { var nb = w.querySelector('th[data-k="' + k.replace(/"/g, '') + '"] .thb'); if (nb) nb.focus(); }   // keep keyboard focus on the header just sorted
+      return;
+    }
     var mb = e.target.closest && e.target.closest('.tw[data-ut] [data-more]');
     if (mb) { var w2 = mb.closest('.tw'), o2 = TB[w2.dataset.ut]; if (o2) { o2.open = true; retable(w2); } }
   });
   U.gc = function () { Object.keys(TB).forEach(function (id) { if (!document.querySelector('[data-ut="' + id + '"]')) delete TB[id]; }); };
 
   /* ---------- segmented control ----------
-     UI.seg(name, on, [[value, label], …]) -> html; UI.onSeg(root, name, fn(value)) wires it (toggles .on, calls fn) */
-  U.seg = function (name, on, list) { return '<span class="seg" data-seg="' + esc(name) + '">' + list.map(function (x) { var v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return '<button type="button" data-v="' + esc(v) + '"' + (String(v) === String(on) ? ' class="on"' : '') + '>' + l + '</button>'; }).join('') + '</span>'; };
+     UI.seg(name, on, [[value, label], …], label?) -> html; UI.onSeg(root, name, fn(value)) wires it (toggles .on + aria-pressed,
+     calls fn). label (optional, plain text) names the group for screen readers ('Sort by'); each button carries aria-pressed. */
+  U.seg = function (name, on, list, label) {
+    return '<span class="seg" role="group" data-seg="' + esc(name) + '"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + list.map(function (x) {
+      var v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x, onb = String(v) === String(on);
+      return '<button type="button" data-v="' + esc(v) + '"' + (onb ? ' class="on"' : '') + ' aria-pressed="' + onb + '">' + l + '</button>';
+    }).join('') + '</span>';
+  };
   U.onSeg = function (root, name, fn) {
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-seg="' + name + '"] button'); if (!b || !root.contains(b)) return;
-      b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
       fn(b.dataset.v);
     });
   };
+  /* keep aria-pressed in step with .on for seg buttons a view toggles by hand (and legacy T.seg) */
+  function syncSeg(root) { (root || document).querySelectorAll('.seg button').forEach(function (b) { var v = b.classList.contains('on') ? 'true' : 'false'; if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); }); }
+  document.addEventListener('click', function (e) { var sg = e.target.closest && e.target.closest('.seg'); if (sg) setTimeout(function () { syncSeg(sg.isConnected ? sg : document.getElementById('main')); }, 0); });
+  U.syncSeg = syncSeg;
 
   /* ---------- logos, faces, avatars (G7, G8) ----------
      UI.logo(tri, px)  team logo img (local data/logos.js). Sizes: 12–16 only inside dense text; 20–28 in tables and lists;
@@ -417,7 +472,7 @@
        scripts), on a team-colour wash with the initials underneath; on error (or offline, or a pid with no NBA headshot) the
        initials avatar stays. G League-only / college / unknown ids never request a photo.
      UI.avatar(pid | {id, n, t} | {t}, px) — kept for ports: a player id (or {id}) -> UI.face; {n, t} -> initials; {t} -> team crest. */
-  U.logo = function (tri, px) { var l = T.LOGO[tri]; px = px || 16; return l ? '<img class="lg" style="width:' + px + 'px;height:' + px + 'px" src="' + T.lsrc(tri) + '" alt="' + esc(tri) + '">' : '<i class="lg" style="width:' + px + 'px;height:' + px + 'px"></i>'; };
+  U.logo = function (tri, px, alt) { var l = T.LOGO[tri]; px = px || 16; return l ? '<img class="lg" style="width:' + px + 'px;height:' + px + 'px" src="' + T.lsrc(tri) + '" alt="' + esc(alt == null ? tri : alt) + '">' : '<i class="lg" style="width:' + px + 'px;height:' + px + 'px"></i>'; };   // alt '' when the tricode is printed next to it
   U.crest = function (tri, px) {
     px = px || 64; var col = tri && T.TM[tri] ? T.color(tri) : 'var(--mu)';
     return '<span class="crest" style="width:' + px + 'px;height:' + px + 'px;--tc:' + col + '">' + U.logo(tri, Math.round(px * 0.78)) + '</span>';
@@ -426,7 +481,7 @@
     o = o || {}; var t = T.TM[tri], px = o.px || 20, nm = o.name === undefined ? 'nick' : o.name;
     if (!tri) return '<span class="dim">' + DASH + '</span>';
     var name = !t || !nm ? '' : nm === 'full' ? t.city + ' ' + t.name : nm === 'city' ? t.city : t.name;
-    var inner = U.logo(tri, px) + (o.code === false ? '' : '<b>' + esc(tri) + '</b>') + (name ? '<span>' + esc(name) + '</span>' : '');
+    var inner = U.logo(tri, px, o.code === false && !name ? tri : '') + (o.code === false ? '' : '<b>' + esc(tri) + '</b>') + (name ? '<span>' + esc(name) + '</span>' : '');
     return o.link === false ? '<span class="tnm' + (o.cls ? ' ' + o.cls : '') + '">' + inner + '</span>' : '<a class="tnm' + (o.cls ? ' ' + o.cls : '') + '" href="#/team/' + esc(tri) + '">' + inner + '</a>';
   };
   U.initials = function (n) { var w = String(n || '').replace(/\b(Jr|Sr|II|III|IV)\b\.?/g, '').split(/[\s\-]+/).filter(Boolean); return ((w[0] || '').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : (w[0] || '').charAt(1))).toUpperCase(); };
@@ -440,7 +495,7 @@
     var n = (x && typeof x === 'object' && x.n) || (p && p.n) || (id != null ? T.pname(id) : '') || '';
     var tri = o.tri || (x && typeof x === 'object' && x.t) || (p && p.t) || null;
     var col = tri && T.TM[tri] ? T.color(tri) : null;
-    var photo = id != null && /^\d{3,8}$/.test(String(id)) && T.known(id) && !FAIL[id];
+    var photo = id != null && /^\d{3,8}$/.test(String(id)) && (o.photo || T.known(id)) && !FAIL[id];   // o.photo: an NBA roster id the Desk has no rating for yet (e.g. an unsigned rookie)
     var badge = (o.logo != null ? o.logo : px >= 40) && tri && T.LOGO[tri];
     var bg = col ? 'background:linear-gradient(160deg, color-mix(in srgb, ' + col + ' 34%, var(--pn)) 0%, color-mix(in srgb, ' + col + ' 8%, var(--pn)) 100%)' : 'background:var(--pn2)';
     return '<span class="fc' + (o.round ? ' rd' : '') + (o.ring ? ' ring' : '') + '" style="width:' + px + 'px;height:' + px + 'px;' + bg + '"' + (n ? ' title="' + esc(n) + '"' : '') + '>' +
@@ -468,7 +523,7 @@
     return '<span class="fs' + (o.small ? ' sm' : '') + '">' + gs.map(function (g) {
       var tip = g.us != null ? (g.won ? 'W ' : 'L ') + g.us + '–' + g.them + (g.home ? ' vs ' : ' @ ') + g.opp + ' · ' + T.day(g.date) : g.tip || '';
       var id = o.tri && g.date ? T.gidFor(g.date, g.home ? o.tri : g.opp, g.home ? g.opp : o.tri) : null, href = g.href || (id ? T.href('game', [id]) : null);
-      return '<' + (href ? 'a href="' + esc(href) + '"' : 'span') + ' class="' + (g.won ? 'w' : 'l') + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '>' + (g.won ? 'W' : 'L') + '</' + (href ? 'a' : 'span') + '>';
+      return '<' + (href ? 'a href="' + esc(href) + '"' + (o.small ? ' tabindex="-1"' : '') : 'span') + ' class="' + (g.won ? 'w' : 'l') + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '>' + (g.won ? 'W' : 'L') + '</' + (href ? 'a' : 'span') + '>';
     }).join('') + '</span>';
   };
 
@@ -505,13 +560,23 @@
     s += '<text class="q qg" x="' + (x1 - 10) + '" y="' + (y0 + 26) + '" text-anchor="end">TWO-WAY</text><text class="q" x="' + (x0 + 10) + '" y="' + (cy - 9) + '">DEFENSE-LED</text>' +
       '<text class="q" x="' + (x1 - 10) + '" y="' + (cy + 17) + '" text-anchor="end">OFFENSE-LED</text><text class="q qb" x="' + (x0 + 10) + '" y="' + (y1 - 10) + '">NEITHER END</text>';
     s += '<text class="at" x="' + x1 + '" y="' + (Hh - 3) + '" text-anchor="end">OFFENSE →</text><text class="at" transform="translate(10 ' + y0 + ') rotate(-90)" text-anchor="end">DEFENSE →</text>';
-    var R = Math.max(9, Math.min(14, Math.round(Math.min(W, Hh) / 38)));
-    teams.slice().sort(function (a, b) { return (a.x + a.y) - (b.x + b.y); }).forEach(function (t) {
-      var l = T.LOGO[t.tri], px = X(t.x), py = Y(t.y), col = T.color(t.tri), tip = t.tip || t.tri;
-      s += '<g class="mk" data-href="' + T.href('team', [t.tri]) + '" data-tip="' + esc(tip) + '" transform="translate(' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
+    var R = W < 900 ? Math.max(9, Math.min(11, Math.round(Math.min(W, Hh) / 40))) : Math.max(9, Math.min(14, Math.round(Math.min(W, Hh) / 38)));
+    /* label pass: each tricode tries below its disc, then right, left, above; the first spot that clears every disc and every
+       placed label wins (a leader line marks a moved label); if none clears, the least-crowded spot is used */
+    var P = teams.map(function (t) { return { t: t, x: X(t.x), y: Y(t.y) }; }), LW = 24, LH = 11, boxes = [];
+    function hits(b) { var n = 0; P.forEach(function (q) { var cx = Math.max(b[0], Math.min(q.x, b[2])), cy = Math.max(b[1], Math.min(q.y, b[3])); if ((cx - q.x) * (cx - q.x) + (cy - q.y) * (cy - q.y) < R * R) n++; }); boxes.forEach(function (o2) { if (b[0] < o2[2] && b[2] > o2[0] && b[1] < o2[3] && b[3] > o2[1]) n += 2; }); if (b[0] < x0 || b[2] > x1 || b[1] < y0 || b[3] > y1 + 14) n += 1; return n; }
+    P.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (p) {
+      var c = [[0, R + 10, 'middle'], [R + 3, 4, 'start'], [-R - 3, 4, 'end'], [0, -R - 4, 'middle']], best = null;
+      c.forEach(function (k, i) { var lx = p.x + k[0], ly = p.y + k[1], x0b = k[2] === 'middle' ? lx - LW / 2 : k[2] === 'start' ? lx : lx - LW, b = [x0b, ly - LH + 2, x0b + LW, ly + 2], sc = hits(b) * 10 + i; if (!best || sc < best.sc) best = { sc: sc, k: k, b: b }; });
+      boxes.push(best.b); p.lab = best.k;
+    });
+    P.slice().sort(function (a, b) { return (a.t.x + a.t.y) - (b.t.x + b.t.y); }).forEach(function (p) {
+      var t = p.t, l = T.LOGO[t.tri], col = T.color(t.tri), tip = t.tip || t.tri, tm = T.TM[t.tri], k = p.lab;
+      s += '<g class="mk" data-href="' + T.href('team', [t.tri]) + '" data-tip="' + esc(tip) + '" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')">' +
+        '<title>' + esc(tm ? tm.city + ' ' + tm.name : t.tri) + '</title>' +
         '<circle r="' + R + '" fill="' + col + '" fill-opacity=".22" stroke="' + col + '" stroke-opacity=".75"/>' +
         (l ? '<image href="' + T.lsrc(t.tri) + '" x="' + (-R + 3) + '" y="' + (-R + 3) + '" width="' + (2 * R - 6) + '" height="' + (2 * R - 6) + '"/>' : '') +
-        '<text y="' + (R + 10) + '" text-anchor="middle">' + t.tri + '</text></g>';
+        '<text x="' + k[0] + '" y="' + k[1] + '" text-anchor="' + k[2] + '">' + t.tri + '</text></g>';
     });
     return s + '</svg>';
   };
@@ -586,12 +651,42 @@
       if (h && h !== here) b.innerHTML = '<a class="al" href="' + h + '">' + b.innerHTML + '</a>';
     });
   };
+  /* ---------- a11y + layout passes (round 3), run after every change under #main ----------
+     linkify: clickable divs / SVG groups with data-href (not rows, not links) become focusable links (Enter opens: core.js)
+     fitTables: .tw gets .fit when its table is no wider than the box, so the sticky header can stick to the viewport
+     U.edges(el): .fr on a sideways-scrolling row (nav, tabs, strip) while more is hidden to the right */
+  function linkify(root) {
+    (root || document).querySelectorAll('[data-href]:not(a):not(tr):not([tabindex])').forEach(function (el) {
+      el.setAttribute('tabindex', '0'); el.setAttribute('role', 'link');
+      if (!el.getAttribute('aria-label') && !el.querySelector('title')) { var t = el.getAttribute('data-tip'); if (t) el.setAttribute('aria-label', t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)); }
+    });
+  }
+  function scroller(el) { var cs = getComputedStyle(el); return /(auto|scroll|hidden)/.test(cs.overflowX + cs.overflowY); }
+  function fitTables(root) {
+    (root || document).querySelectorAll('.tw').forEach(function (w) {
+      var t = w.querySelector('table'); if (!t || !w.clientWidth) return;
+      var fit = t.offsetWidth <= w.clientWidth + 1;
+      if (fit) for (var p = w.parentElement; p && p.id !== 'main' && p !== document.body; p = p.parentElement) if (scroller(p)) { fit = false; break; }   // a scrolling ancestor would catch the sticky header
+      if (w.classList.contains('fit') !== fit) w.classList.toggle('fit', fit);
+      if (fit && scroller(w)) w.classList.remove('fit');   // a view keeps this box scrolling: leave its header at top 0
+    });
+  }
+  U.edges = function (el) {
+    if (!el) return;
+    var more = el.scrollWidth > el.clientWidth + 2, end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    el.classList.toggle('fr', more && !end);
+    return { more: more, start: el.scrollLeft <= 1, end: end };
+  };
+  function edgesAll() { document.querySelectorAll('#nav, .ptabs, .tabs').forEach(U.edges); }
+  document.addEventListener('scroll', function (e) { var t = e.target; if (t && t.nodeType === 1 && t.matches('#nav, .ptabs, .tabs')) U.edges(t); }, true);
+  window.addEventListener('resize', function () { clearTimeout(U._rz2); U._rz2 = setTimeout(function () { fitTables(document.getElementById('main')); edgesAll(); }, 120); });
+  U.fitTables = fitTables;
   function watchMain() {
     var main = document.getElementById('main'), queued = false;
     if (!main || !window.MutationObserver) return;
     new MutationObserver(function () {
       if (queued) return; queued = true;
-      var run = function () { if (!queued) return; queued = false; U.autolink(main); centreRails(main); devChecks(main); };
+      var run = function () { if (!queued) return; queued = false; U.autolink(main); centreRails(main); devChecks(main); linkify(main); syncSeg(main); fitTables(main); edgesAll(); };
       requestAnimationFrame(run); setTimeout(run, 60);   // rAF is throttled in hidden tabs / iframes: the timeout is the fallback
     }).observe(main, { childList: true, subtree: true });
   }

@@ -119,6 +119,9 @@
     boxouts: ['Box outs', f2, 'trk', 'Per game; percentile per 36 minutes', 'box outs'],
     charges: ['Charges drawn', f2, 'trk', 'Per game; percentile per 36 minutes', 'charges drawn']
   };
+  /* style descriptors, not skills (round 3): neutral dot, never picked as a strength or weak spot */
+  ['usg', 'tpar', 'ftr', 'rimsh', 'midsh', 'c3sh', 'touches', 'passes', 'dist', 'speed', 'cont_fga', 'reb_chances'].forEach(function (k) { MET[k][5] = 1; });
+  function neu(k) { return !!(MET[k] && MET[k][5]); }
   var SKILL = ['pts36', 'usg', 'ts', 'ftr', 'efg', 'fg3', 'ft', 'rimfg', 'ast36', 'ast_pct', 'tov_pct', 'reb36', 'orb_pct', 'drb_pct', 'stl36', 'blk36', 'deflections', 'rim_dfg_pct', 'loose', 'contested'];
   function mval(X, k) { var m = MET[k], lp = X.lp; if (!lp) return null; if (m[2] === 'adv') return lp.adv ? lp.adv[k] : null; if (m[2] === 'trk') return lp.trk ? lp.trk[k] : null; return X.ext ? X.ext[k] : null; }
   function mpct(X, k) {
@@ -129,7 +132,24 @@
     if (k !== 'rimfg' && !(X.ext.fga >= 50)) return null;
     return pctIn(X.E.vals[k], X.ext[k]);
   }
-  function mrow(X, k, href) { var m = MET[k]; return { label: m[0], value: m[1](mval(X, k)), pct: mpct(X, k), tip: m[3], href: href }; }
+  function mrow(X, k, href) { var m = MET[k]; return { k: k, label: m[0], value: m[1](mval(X, k)), pct: mpct(X, k), tip: m[3] + (m[5] ? '. Describes his role, not good or bad' : ''), href: href, neu: !!m[5] }; }
+  /* percentile rows through UI.pctRow; neutral rows lose the green/red tone (works before and after ui.js learns r.neu);
+     pick = a key: rows with r.k become buttons (Tracking: the row list is the stat picker) */
+  function prow(r, pick) {
+    var h = UI.pctRow(r);
+    if (r.neu) h = h.replace(/(<b class=")(?:up|dn)(")/, '$1$2').replace(/class="prp (?:up|dn)"/, 'class="prp"').replace(/^<(a|div) class="pr"/, '<$1 class="pr neu"');
+    if (pick && r.k) h = h.replace(/^<div class="pr( neu)?"/, '<button type="button" class="pr$1 pk' + (pick === r.k ? ' on' : '') + '" data-k="' + r.k + '" aria-pressed="' + (pick === r.k) + '"').replace(/<\/div>$/, '</button>');
+    return h;
+  }
+  function pctRows(groups, pick) {
+    return groups.filter(function (g) { return g.rows && g.rows.length; }).map(function (g) { return '<div class="prg">' + (g.name ? '<h4>' + esc(g.name) + '</h4>' : '') + g.rows.map(function (r) { return prow(r, pick); }).join('') + '</div>'; }).join('');
+  }
+  /* a collapsible block: UI.fold (shell, round 3) when present, else the same markup locally */
+  function fold(o) {
+    if (UI.fold) return UI.fold({ label: o.label, meta: o.meta, id: o.id, open: o.open, body: o.body });
+    return '<details class="fold"' + (o.open ? ' open' : '') + '><summary><span>' + o.label + '</span>' + (o.meta ? '<span class="fm">' + o.meta + '</span>' : '') + '</summary><div class="foldb">' + o.body + '</div></details>';
+  }
+
 
   /* box totals (cols order) */
   var C = { gp: 0, gs: 1, min: 2, pts: 3, reb: 4, oreb: 5, dreb: 6, ast: 7, stl: 8, blk: 9, tov: 10, pf: 11, fgm: 12, fga: 13, tpm: 14, tpa: 15, ftm: 16, fta: 17, pm: 18 };
@@ -192,12 +212,22 @@
         return;
       }
       root.innerHTML = header(X) + '<div class="lay"><aside class="side">' + side(X) + '</aside><div class="pmain" id="pm"></div></div>';
+      offTabs(X);
       ctx.title(nm(X));
       var main = root.querySelector('#pm');
       try { ({ overview: overview, log: gamelog, shooting: shooting, rating: rating, tracking: tracking })[tab](main, X); }
       catch (e) { main.innerHTML = UI.empty('This tab failed', esc(e.message)); console.error(e); }
     });
     return function () { stops.forEach(function (f) { try { f(); } catch (e) { } }); };
+  }
+  /* tabs with nothing behind them (no 2026-27 games, shots or tracking) are shown but not clickable; the open tab never is */
+  function offTabs(X) {
+    var S = X.S, off = { log: !X.gl.length, shooting: !(S && ((S.sh && S.sh.length) || (S.sh0 && S.sh0.length))), tracking: !(X.lp && X.lp.trk) };
+    X.root.querySelectorAll('.ptabs a[data-tab]').forEach(function (a) {
+      var k = a.getAttribute('data-tab'); if (!off[k] || k === X.tab) return;
+      a.classList.add('off'); a.setAttribute('aria-disabled', 'true'); a.setAttribute('tabindex', '-1');   /* href kept: the URL still answers with an empty state */
+      a.setAttribute('title', k === 'log' ? 'No games this season' : k === 'shooting' ? 'No shots on record' : 'No tracking data this season');
+    });
   }
   function nm(X) { var n = T.pname(X.id); return n === String(X.id) && X.lp ? X.lp.n : n; }
   function teamOf(X) { return X.p && X.p.t || X.lp && X.lp.t || null; }
@@ -215,15 +245,31 @@
   function heroNums(X) {
     var p = X.p, lp = X.lp, out = [];
     if (lp && lp.tot && lp.tot[0]) {
-      var t = lp.tot;
-      out.push({ v: f1(pg(t, 'pts')), l: 'pts', tip: t[0] + ' games, ' + f1(lp.adv.mpg) + ' minutes a game' });
-      out.push({ v: f1(pg(t, 'reb')), l: 'reb' }, { v: f1(pg(t, 'ast')), l: 'ast' });
-      if (num(lp.adv.ts)) out.push({ v: T.fx(lp.adv.ts, 1) + '%', l: 'TS', tip: 'True shooting; league ' + pc(X.L.lg.ts) });
+      var t = lp.tot, P = lp.pct || {};
+      function pt(k) { return P[k] != null ? '; ' + T.ordinal(Math.round(P[k])) + ' percentile per 36' : ''; }
+      out.push({ v: f1(pg(t, 'pts')), l: 'pts', tip: t[0] + ' games, ' + f1(lp.adv.mpg) + ' minutes a game' + pt('pts36') });
+      out.push({ v: f1(pg(t, 'reb')), l: 'reb', tip: f1(pg(t, 'oreb')) + ' offensive, ' + f1(pg(t, 'dreb')) + ' defensive' + pt('reb36') }, { v: f1(pg(t, 'ast')), l: 'ast', tip: f1(pg(t, 'tov')) + ' turnovers a game' + pt('ast36') });
+      out.push({ v: f1(pg(t, 'stl')), l: 'stl', tip: t[C.stl] + ' steals' + pt('stl36') }, { v: f1(pg(t, 'blk')), l: 'blk', tip: t[C.blk] + ' blocks' + pt('blk36') });
     } else if (X.seasons && X.seasons.length) {
       var s = X.seasons[X.seasons.length - 1];
-      out.push({ v: f1(s[4]), l: 'pts', sub: s[0] }, { v: f1(s[5]), l: 'reb' }, { v: f1(s[6]), l: 'ast' });
+      out.push({ v: f1(s[4]), l: 'pts', sub: s[0] }, { v: f1(s[5]), l: 'reb' }, { v: f1(s[6]), l: 'ast' }, { v: f1(s[7]), l: 'stl' }, { v: f1(s[8]), l: 'blk' });
     }
     if (p) { var n = T.net(p); out.push({ v: T.sg(n, 1), l: 'rating', rank: p.rank || null, of: T.POOL.length, tone: T.cls(n, 0.05), href: '#/player/' + X.id + '/rating', tip: 'Points per 100 possessions above an average player' + (p.rank ? '; ' + T.ordinal(p.rank) + ' of ' + T.POOL.length + ' rated players' : '') }); }
+    return out;
+  }
+  /* Round 3: shooting line under the main numbers: FG / 3P / FT with makes-attempts a game, then TS */
+  function shootNums(X) {
+    var lp = X.lp, L = X.L; if (!lp || !lp.tot || !lp.tot[0]) return null;
+    var t = lp.tot, g = t[0], P = lp.pct || {}, lgfg = null;
+    if (L && L.players) { if (L._lgfg == null) { var m = 0, a = 0; Object.keys(L.players).forEach(function (k) { var q = L.players[k].tot; if (q) { m += q[C.fgm]; a += q[C.fga]; } }); L._lgfg = a ? m / a * 100 : null; } lgfg = L._lgfg; }
+    function it(lab, mk, at, lg, pk) {
+      if (!t[C[at]]) return { pre: lab, v: D, l: '0 att', tip: 'No attempts yet' };
+      var v = t[C[mk]] / t[C[at]] * 100;
+      return { pre: lab, v: T.fx(v, 1) + '%', l: f1(t[C[mk]] / g) + '-' + f1(t[C[at]] / g), tone: lg != null && t[C[at]] >= 20 ? (v - lg >= 3 ? 'up' : v - lg <= -3 ? 'dn' : '') : '',
+        tip: t[C[mk]] + ' of ' + t[C[at]] + ' (' + f1(t[C[mk]] / g) + ' of ' + f1(t[C[at]] / g) + ' a game)' + (lg != null ? '; league ' + T.fx(lg, 1) + '%' : '') + (pk && P[pk] != null ? '; ' + T.ordinal(Math.round(P[pk])) + ' percentile' : '') };
+    }
+    var out = [it('FG', 'fgm', 'fga', lgfg), it('3P', 'tpm', 'tpa', L && L.lg ? L.lg.fg3 : null, 'fg3'), it('FT', 'ftm', 'fta', L && L.lg ? L.lg.ft : null, 'ft')];
+    if (num(lp.adv.ts)) out.push({ pre: 'TS', v: T.fx(lp.adv.ts, 1) + '%', tone: L && L.lg && lp.tot[C.fga] >= 20 ? (lp.adv.ts - L.lg.ts >= 3 ? 'up' : lp.adv.ts - L.lg.ts <= -3 ? 'dn' : '') : '', tip: 'True shooting (counts threes and free throws)' + (L && L.lg ? '; league ' + T.fx(L.lg.ts, 1) + '%' : '') + (P.ts != null ? '; ' + T.ordinal(Math.round(P.ts)) + ' percentile' : '') });
     return out;
   }
   function header(X) {
@@ -232,7 +278,7 @@
     else if (X.h) bits.push('<span>Last NBA season ' + X.h[3] + '–' + String(X.h[3] + 1).slice(2) + '</span>');
     else if (!X.L) bits.push('<span class="mu">Loading…</span>');
     var b = bio(X);
-    if (b.length) bits.push('<span class="m">' + b.map(esc).join(' · ') + '</span>');
+    if (b.length) bits.push('<span class="m">' + b.map(function (x) { return esc(x).replace(/ /g, '&nbsp;'); }).join(' · ') + '</span>');   // items never split across lines
     var st = status(p);
     if (st) bits.push('<span class="tag ' + st.cls + '" data-tip="' + esc((st.ret ? 'Estimated return ' + T.day(st.ret) + '. ' : '') + (st.pr != null ? 'Chance he plays next game: ' + T.pct(st.pr) : '')) + '">' + esc(st.s) + '</span>');
     var sim = p && p.sim ? p.sim.filter(function (i) { return T.P[i]; }) : [];
@@ -240,7 +286,7 @@
       (tri && t ? '<a class="tag" href="#/team/' + tri + '/roster">' + esc(tri) + ' roster</a>' : '');
     return T.page({
       crumbs: [['Players', '#/players'], name], title: esc(name), sub: bits.join(''), right: right, wash: t ? tri : null,
-      nums: X.L || X.p ? heroNums(X) : null,
+      nums: X.L || X.p ? heroNums(X) : null, nums2: X.L ? shootNums(X) : null,
       lead: UI.face({ id: X.id, n: name, t: tri }, 104), tabs: TABS, tab: X.tab, base: '#/player/' + X.id
     });
   }
@@ -249,7 +295,9 @@
   function side(X) {
     var p = X.p, lp = X.lp, groups = [], h = '', st = status(p);
     /* G1/P3: name, face and team already sit in the header; the card keeps status, usage line and 8 key percentiles */
-    if (st) h += '<div class="pst mono sm"><span class="tag ' + st.cls + '">' + esc(st.s) + '</span>' + (st.ret ? ' est. return <b>' + T.day(st.ret) + '</b>' : '') + (st.pr != null ? ' · plays next <b>' + T.pct(st.pr) + '</b>' : '') + '</div>';
+    /* the status tag itself sits in the header; the card keeps the plain return line */
+    var sl = st ? [st.ret ? 'est. return <b>' + T.day(st.ret) + '</b>' : '', st.pr != null ? 'plays next <b>' + T.pct(st.pr) + '</b>' : ''].filter(Boolean) : [];
+    if (sl.length) h += '<div class="pst mono sm">' + sl.join(' · ') + '</div>';
     if (lp) h += '<div class="pst mono sm"><b>' + lp.tot[0] + '</b> games · <b>' + lp.tot[1] + '</b> starts · <b>' + f1(lp.adv.mpg) + '</b> min</div>';
     var P = p ? pools() : null, rt = '#/player/' + X.id + '/rating', sh = '#/player/' + X.id + '/shooting', tr = '#/player/' + X.id + '/tracking';
     var netRow = p ? { label: 'Net rating', short: 'Rating', value: T.sg(T.net(p), 1), pct: pctIn(P.net, T.net(p)), tip: 'Points per 100 possessions above average; percentile among ' + T.POOL.length + ' rated players', href: rt } : null;
@@ -269,20 +317,26 @@
       groups.push({ name: 'Hustle', rows: [mrow(X, 'loose', tr), mrow(X, 'contested', tr), mrow(X, 'boxouts', tr), mrow(X, 'charges', tr)] });
       if (!lp.trk) groups.forEach(function (g) { g.rows = g.rows.filter(function (r) { return !/tracking$/.test(r.href || ''); }); });
     }
-    if (key.length) h += SIDEV === 'radar' ? radar(key) : '<div class="pkey">' + UI.pctRows([{ rows: key }]) + '</div>';
-    var nr = groups.reduce(function (a, g) { return a + g.rows.length; }, 0);
-    if (nr > key.length) h += '<details class="pdet"><summary><span>All percentiles</span><span class="mu">' + nr + ' stats</span></summary><div class="pgrp">' + UI.pctRows(groups) + '</div></details>';
+    /* radar only when it has a shape (5+ axes with a percentile); else plain rows. No box stats: the three impact rows, no fold */
+    var nq = key.filter(function (r) { return num(r.pct); }).length, nr = groups.reduce(function (a, g) { return a + g.rows.length; }, 0), solo = !lp && groups.length === 1;
+    if (solo) key = groups[0].rows;
+    if (key.length) h += SIDEV === 'radar' && nq >= 5 ? radar(key) : '<div class="pkey">' + pctRows([{ rows: key }]) + '</div>';
     var notes = [];
     if (lp && !(lp.pct && lp.pct.mpg != null)) notes.push('Not qualified for box percentiles yet (10+ games, 15+ minutes a game).');
     else if (lp && X.E) notes.push('Percentile among ' + X.E.Q.length + ' qualified players' + (p ? '; rating among ' + T.POOL.length + ' rated' : '') + '.');
     if (!lp) notes.push(X.L ? 'No NBA games in 2026-27.' : 'Box-score stats are not in this build.');
-    h += '<p class="note">' + notes.join(' ') + '</p>';
+    h = '<div class="pcl">' + h + '<p class="note">' + notes.join(' ') + '</p></div>';
+    /* 761–1100px: the card spans the page, so the full list opens beside the radar */
+    var wide = window.matchMedia && matchMedia('(min-width:761px) and (max-width:1100px)').matches;
+    if (!solo && nr > key.length) h += '<details class="pdet"' + (wide ? ' open' : '') + '><summary><span>All percentiles</span><span class="mu">' + nr + ' stats</span></summary><div class="pgrp">' + pctRows(groups) + '</div></details>';
     return UI.card({ title: 'Key percentiles', meta: UI.asof(X.thru || T.meta.asof, 'thru '), body: h, cls: 'pcard' });
   }
   var SIDEV = 'radar';   /* G1: tried 8 percentile bars vs this radar (5 Dec); the radar reads as one shape and won */
   /* 8-axis percentile radar: rings at 25/50/75, the league-median ring dashed */
   function radar(rows) {
-    var W = 330, Hh = 250, cx = W / 2, cy = 124, R = 80, n = rows.length, s = '<svg class="prad" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%">';
+    var W = 360, Hh = 262, cx = W / 2, cy = 130, R = 80, n = rows.length;
+    var al = 'Percentiles: ' + rows.map(function (r) { return (r.short || r.label) + ' ' + (num(r.pct) ? Math.round(r.pct) : 'none'); }).join(', ');
+    var s = '<svg class="prad" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" role="img" aria-label="' + esc(al) + '">';
     var pt = function (i, f) { var a = -Math.PI / 2 + i / n * 2 * Math.PI; return [cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f]; };
     [0.25, 0.5, 0.75, 1].forEach(function (f) { s += '<polygon class="rg' + (f === 0.5 ? ' md' : '') + '" points="' + rows.map(function (_, i) { return pt(i, f).map(function (v) { return v.toFixed(1); }).join(','); }).join(' ') + '"/>'; });
     rows.forEach(function (_, i) { var e = pt(i, 1); s += '<line class="rx" x1="' + cx + '" y1="' + cy + '" x2="' + e[0].toFixed(1) + '" y2="' + e[1].toFixed(1) + '"/>'; });
@@ -292,7 +346,7 @@
       var q = ps[i], e = pt(i, 1.2), anc = Math.abs(e[0] - cx) < 8 ? 'middle' : e[0] > cx ? 'start' : 'end', tone = UI.tone(r.pct);
       s += '<circle class="pd ' + tone + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.2"><title>' + esc(r.label + ' · ' + r.value + ' · ' + (num(r.pct) ? Math.round(r.pct) + ' pct' : 'no percentile')) + '</title></circle>';
       s += '<a href="' + esc(r.href || '#/player/' + location.hash.split('/')[2]) + '"><text class="rl" x="' + e[0].toFixed(1) + '" y="' + (e[1] - 2).toFixed(1) + '" text-anchor="' + anc + '">' + esc(r.short || r.label) + '</text>' +
-        '<text class="rv ' + tone + '" x="' + e[0].toFixed(1) + '" y="' + (e[1] + 10).toFixed(1) + '" text-anchor="' + anc + '">' + esc(String(r.value)) + (num(r.pct) ? ' · ' + Math.round(r.pct) : '') + '</text></a>';
+        '<text class="rv" x="' + e[0].toFixed(1) + '" y="' + (e[1] + 11).toFixed(1) + '" text-anchor="' + anc + '">' + esc(String(r.value)) + (num(r.pct) ? ' <tspan class="rp ' + tone + '">' + Math.round(r.pct) + 'p</tspan>' : '') + '</text></a>';
     });
     return s + '</svg>';
   }
@@ -313,12 +367,16 @@
     /* seasons */
     if (X.seasons) s += seasonsSec(X);
     el.innerHTML = s;
+    if (X.seasons) fillSeasons(X, el);
     /* charts after insert */
     if (p) mount(X, el.querySelector('#pbee'), function (w) { return beeswarm(X, w); });
     var dm = el.querySelector('#pdmini');
     if (dm && p) seasonDaily(X).then(function (D) {
       if (!T.active(dm)) return;
-      if (D) return seasonChart(X, dm, D, 190);
+      var flat = D && Math.max.apply(null, D.net) - Math.min.apply(null, D.net) < 0.05;
+      if (D && !flat && p.poss > 0) return seasonChart(X, dm, D, 190);
+      /* no minutes this season: a flat line says nothing, so show his last 12 months on record instead */
+      var lb = dm.parentNode && dm.parentNode.querySelector('.lab2'); if (lb) lb.textContent = 'Daily rating · his last 12 months on record';
       T.pd(X.id).then(function (c) { if (T.active(dm)) miniPd(X, dm, c); }, function () { if (T.active(dm)) dm.innerHTML = '<div class="empty">The history file could not be loaded.</div>'; });
     });
     else if (dm) T.pd(X.id).then(function (c) { if (T.active(dm)) miniPd(X, dm, c); }, function () { if (T.active(dm)) dm.innerHTML = '<div class="empty">The history file could not be loaded.</div>'; });
@@ -347,7 +405,7 @@
     var n = D.net.length, first = D.net[0], last = D.net[n - 1];
     el.innerHTML = '';
     T.chart(el, { h: h, zero: 'auto', xticks: T.dayTicks, xfmt: function (x) { return T.dayY(T.dayN(Math.round(x))); }, yfmt: function (v) { return T.sg(v, 1); },
-      series: [{ name: 'Rating', x: D.x, y: D.net, color: 'var(--am)', area: true }],
+      area: false, minSpan: 4, series: [{ name: 'Rating', x: D.x, y: D.net, color: 'var(--am)', area: false }],
       refs: [{ y: first, label: 'OPENING ' + T.sg(first, 1), color: 'var(--mu)' }] });
     var cap = el.parentNode && el.parentNode.querySelector('.pdcap');
     if (cap) cap.innerHTML = 'Opening night <b>' + T.sg(first, 1) + '</b> → today <b class="' + T.cls(last - first, 0.05) + '">' + T.sg(last, 1) + '</b>';
@@ -361,17 +419,17 @@
       : p.rank ? 'Rated <b>' + T.sg(n, 1) + '</b> per 100 (' + T.ordinal(p.rank) + ' of ' + pool + '); ' + carry + '.'
       : 'Rated <b>' + T.sg(n, 1) + '</b> per 100 on ' + p.poss.toLocaleString('en-US') + ' possessions (250 needed for a rank).';
     var b = p.bl, pj = p.po == null ? null : n - p.po - p.pd;
-    var kv = '<dl class="kv">' + (b ? '<dt data-tip="His rating over roughly the last 60 days">Recent form</dt><dd class="' + T.cls(b[4] + b[5] - n, 0.3) + '">' + T.sg(b[4] + b[5], 1) + '</dd>' : '') +
+    var kv = '<dl class="kv">' + (b ? '<dt data-tip="His rating over roughly the last 60 days">Recent form</dt><dd class="' + T.cls(b[4] + b[5], 0.05) + '">' + T.sg(b[4] + b[5], 1) + ' <span class="mu sm nw">' + T.sg(b[4] + b[5] - n, 1) + ' vs rating</span></dd>' : '') +
       (pj != null ? '<dt data-tip="Change since his preseason projection">vs preseason</dt><dd class="' + T.cls(pj, 0.05) + '">' + T.sg(pj, 1) + '</dd>' : '') +
       '<dt>Possessions</dt><dd>' + p.poss.toLocaleString('en-US') + '</dd>' +
       (p.e != null ? '<dt>Expected minutes</dt><dd>' + (p.e * 48).toFixed(0) + '</dd>' : '') +
       (med != null ? '<dt>' + BKN[bk] + ' median</dt><dd>' + T.sg(med, 1) + '</dd>' : '') + '</dl>';
     var po = Math.max(1, Math.round(pctIn(P.o, p.o))), pd2 = Math.max(1, Math.round(pctIn(P.d, p.d)));
-    var left = '<div class="impl"><div class="bign ' + T.cls(n, 0.05) + '">' + T.sg(n, 1) + (p.rank ? T.rk(p.rank, pool) : '') + '</div><div class="mono mu sm">per 100 possessions vs average</div>' +
-      '<div style="height:16px"></div>' +
-      UI.hbars({ rows: [{ label: 'Offense', v: p.o, txt: T.sg(p.o, 1) + ' <span class="dim">' + T.ordinal(po) + ' pct</span>' }, { label: 'Defense', v: p.d, txt: T.sg(p.d, 1) + ' <span class="dim">' + T.ordinal(pd2) + ' pct</span>' }], tone: 'sign', min: -mx, max: mx }) + kv + '</div>';
-    var body = '<div class="imp">' + left + '<div class="impr"><div class="lab2">Every rated player · dashed = ' + (bk ? BKN[bk].toLowerCase() + ' median' : 'median') + '</div><div id="pbee"></div></div></div>' +
-      '<div class="pdc"><div class="row"><span class="lab2">Rating this season, day by day</span><span class="pdcap mono sm mu"></span><span class="sp1"></span><a class="am mono sm" href="#/player/' + X.id + '/rating">Full history →</a></div><div id="pdmini">' + UI.skel(190) + '</div></div>';
+    /* the headline carries the rating and its rank; the left column opens with the split that makes it */
+    var left = '<div class="impl">' +
+      UI.hbars({ rows: [{ label: 'Offense', v: p.o, txt: T.sg(p.o, 1) + ' <span class="mu">' + T.ordinal(po) + ' pct</span>' }, { label: 'Defense', v: p.d, txt: T.sg(p.d, 1) + ' <span class="mu">' + T.ordinal(pd2) + ' pct</span>' }], tone: 'sign', min: -mx, max: mx }) + kv + '</div>';
+    var body = '<div class="imp">' + left + '<div class="impr"><div id="pbee"></div></div></div>' +
+      (!(p.poss > 0) && !(T.H && T.H.pd) ? '' : '<div class="pdc"><div class="row"><span class="lab2">Rating this season, day by day</span><span class="pdcap mono sm mu"></span><span class="sp1"></span><a class="am mono sm" href="#/player/' + X.id + '/rating">Full history →</a></div><div id="pdmini">' + UI.skel(190) + '</div></div>');
     return UI.section({ label: 'Impact <i>· rating</i>', meta: UI.asof(T.meta.asof), head: head, body: body });
   }
   function beeswarm(X, w) {
@@ -382,17 +440,19 @@
   }
 
   function skillsSec(X) {
-    var lp = X.lp, L = X.L, ent = SKILL.map(function (k) { return { k: k, p: mpct(X, k) }; }).filter(function (e) { return num(e.p) && (MET[e.k][2] !== 'trk' || lp.trk); });
+    var lp = X.lp, L = X.L, ent = SKILL.map(function (k) { return { k: k, p: mpct(X, k) }; }).filter(function (e) { return num(e.p) && !neu(e.k) && (MET[e.k][2] !== 'trk' || lp.trk); });
     ent.sort(function (a, b) { return b.p - a.p; });
     var top = ent.filter(function (e) { return e.p >= 60; }).slice(0, 5), low = ent.filter(function (e) { return e.p < 40; }).slice(-3).reverse();
     var head;
-    if (!ent.length) head = 'Not enough minutes for percentiles yet; the shot diet below covers every attempt.';
+    if (!ent.length) head = 'Not enough minutes for percentiles yet (qualifies at 10 games, 15 minutes a game).';
     else head = (top.length ? 'Strongest in ' + sayList(top.slice(0, 2).map(function (e) { return MET[e.k][4]; })) : 'No standout strengths') + (low.length ? '; the weak spot is <b>' + MET[low[0].k][4] + '</b>.' : '; no percentile below 40.');
     var rows = function (a) { return a.map(function (e) { return mrow(X, e.k); }); };
     var z = UI.zones(lp.zone, L.lg.zone), fga = sum(z, function (x) { return x.fga; }), inside = fga ? (z[0].fga + z[1].fga) / fga : null, three = fga ? (z[3].fga + z[4].fga) / fga : null;
     var dietHead = fga ? 'Takes <b>' + T.pct(inside) + '</b> of his shots at the rim or in the paint and <b>' + T.pct(three) + '</b> from three.' : '';
-    var left = UI.card({ title: 'Percentile profile', meta: UI.asof(X.thru, 'thru '), body: ent.length ? UI.pctRows([{ name: 'Strengths', rows: rows(top.length ? top : ent.slice(0, 3)) }, { name: 'Weak spots', rows: rows(low) }]) : UI.empty('', 'Qualifies at 10 games and 15 minutes a game.') });
-    var right = UI.card({ title: 'Shot diet', meta: fga + ' FGA · thru ' + T.day(X.thru), body: (dietHead ? '<p class="cdhl">' + dietHead + '</p>' : '') + UI.diet({ zone: lp.zone, lg: L.lg.zone }) + '<a class="am mono sm" href="#/player/' + X.id + '/shooting">Shot map →</a>' });
+    var right = UI.card({ title: 'Shot diet', meta: fga + ' FGA', body: (dietHead ? '<p class="cdhl">' + dietHead + '</p>' : '') + UI.diet({ zone: lp.zone, lg: L.lg.zone }) + '<a class="am mono sm" href="#/player/' + X.id + '/shooting">Shot map →</a>' });
+    /* unqualified: no empty percentile box, the shot diet takes the row */
+    if (!ent.length) return UI.section({ label: 'Skills <i>· 2026-27</i>', meta: UI.asof(X.thru, 'thru '), head: head, body: right });
+    var left = UI.card({ title: 'Percentile profile', body: pctRows([{ name: 'Strengths', rows: rows(top.length ? top : ent.slice(0, 3)) }, { name: 'Weak spots', rows: rows(low) }]) });
     return UI.section({ label: 'Skills <i>· 2026-27</i>', meta: UI.asof(X.thru, 'thru '), head: head, body: '<div class="g2">' + left + right + '</div>' });
   }
 
@@ -402,7 +462,10 @@
     var head = l10.length < 3 ? (l10.length === 1 ? 'One game so far: <b>' + l10[0].pts + '</b> points in ' + l10[0].min.toFixed(0) + ' minutes.' : 'Two games so far: <b>' + f1(sAvg) + '</b> points a game.')
       : Math.abs(d) < 0.05 ? 'Last ' + l10.length + ' games: <b>' + f1(lAvg) + '</b> points a game, right on his season average.'
       : 'Last ' + l10.length + ' games: <b>' + f1(lAvg) + '</b> points a game, ' + T.fx(Math.abs(d), 1) + ' ' + (d >= 0 ? 'above' : 'below') + ' his season average.';
-    var dev = UI.devbars({ rows: l10.map(function (r) { return { label: sd(r.date), sub: oppTxt(r.ha, r.opp), v: r.pts - sAvg, txt: String(r.pts), href: '#/game/' + r.gid, tip: sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.pts + ' pts (' + T.sg(r.pts - sAvg, 1) + ' vs avg) · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') }; }), h: 120 });
+    var narrow = window.matchMedia && matchMedia('(max-width:760px)').matches, pm = null;
+    /* phones: day number only (month on its first game), no opponent line; the tip keeps both */
+    var lab = function (r) { var m = r.date.slice(5, 7), out = narrow ? (m !== pm ? sd(r.date) : String(+r.date.slice(8, 10))) : sd(r.date); pm = m; return out; };
+    var dev = UI.devbars({ rows: l10.map(function (r) { return { label: lab(r), sub: narrow ? '' : oppTxt(r.ha, r.opp), v: r.pts - sAvg, txt: String(r.pts), href: '#/game/' + r.gid, tip: sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.pts + ' pts (' + T.sg(r.pts - sAvg, 1) + ' vs avg) · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') }; }), h: 120 });
     var tbl = UI.table({ cols: logCols(true, X), rows: l10.slice().reverse(), href: function (r) { return r.gid ? '#/game/' + r.gid : null; }, foot: [agg(l10, 'Last ' + l10.length), agg(gl, 'Season')], dense: true });
     return UI.section({ label: 'Recent games <i>· points vs season average</i>', meta: UI.asof(X.thru, 'thru '), head: head, right: '<a class="am mono sm" href="#/player/' + X.id + '/log">Full game log →</a>',
       body: UI.card({ body: dev, cls: 'devc' }) + '<div style="height:14px"></div>' + UI.card({ body: tbl, flush: true }) });
@@ -417,7 +480,7 @@
     var hPm = function (v, r) { return r.avg ? '' : UI.heat(v, [-20, 0, 20]); };
     var cols = [
       { k: 'date', l: 'Date', st: 1, fmt: function (v, r) { return r.avg ? '<b>' + esc(r.label) + '</b>' : '<a href="#/game/' + r.gid + '">' + sd(v) + '</a>'; } },
-      { k: 'opp', l: 'Opp', fmt: function (v, r) { return r.avg ? '<span class="mu">' + r.gp + ' GP</span>' : '<span class="mu">' + (r.ha === 'A' ? '@' : 'vs') + '</span> ' + T.tlink(v); } },
+      { k: 'opp', l: 'Opp', fmt: function (v, r) { return r.avg ? '<span class="mu">' + r.gp + ' GP</span>' : '<span class="opp"><span class="mu">' + (r.ha === 'A' ? '@' : 'vs') + '</span>' + T.tlink(v) + '</span>'; } },
       { k: 'wl', l: 'Result', fmt: function (v, r) { return r.avg ? '<span class="mu">' + r.w + '–' + (r.gp - r.w) + '</span>' : '<span class="' + (v === 'W' ? 'up' : 'dn') + ' b">' + v + '</span> <span class="mu">' + (r.us != null ? r.us + '–' + r.them : '') + '</span>'; } },
       { k: 'min', l: 'MIN', num: 1, fmt: nf(1) }, { k: 'pts', l: 'PTS', num: 1, fmt: nf(0), cls: 'b', heat: hPts }, { k: 'reb', l: 'REB', num: 1, fmt: nf(0) }, { k: 'ast', l: 'AST', num: 1, fmt: nf(0) },
       { k: 'stl', l: 'STL', num: 1, fmt: nf(0) }, { k: 'blk', l: 'BLK', num: 1, fmt: nf(0) }, { k: 'tov', l: 'TOV', num: 1, fmt: nf(0) },
@@ -438,7 +501,22 @@
   }
 
   /* Seasons (P4): one row per season; a season with several teams gets a total row and one sub-row per team stint (D5) */
-  function seasonsSec(X) {
+  /* season averages of his daily rating (T.pd, the Rating tab's curve) by season end year */
+  function seasonRatings(c) {
+    var R = {}, i; if (!c || !c.t) return R;
+    for (i = 0; i < c.t.length; i++) { var y = season(c.t[i]), r = R[y] || (R[y] = [0, 0]); r[0] += c.o[i] + c.d[i]; r[1]++; }
+    Object.keys(R).forEach(function (k) { R[k] = R[k][0] / R[k][1]; });
+    return R;
+  }
+  /* fill the Rating column once the daily history arrives (re-renders the Seasons section in place) */
+  function fillSeasons(X, el) {
+    T.pd(X.id).then(function (c) {
+      var sec = el.querySelector('#psea'), R = seasonRatings(c);
+      if (!sec || !T.active(sec) || !Object.keys(R).length) return;
+      sec.outerHTML = seasonsSec(X, R);
+    }, function () { });
+  }
+  function seasonsSec(X, RT) {
     var S = X.seasons, cur = X.L.meta.season, st = X.L.stints && X.L.stints[X.id] || [], lgTs = X.L.lg.ts;
     var mk = function (r, kind) { return { s: r[0], t: r[1], gp: r[2], mpg: r[3], ppg: r[4], rpg: r[5], apg: r[6], spg: r[7], bpg: r[8], ts: r[9], kind: kind || '' }; };
     var base = S.map(function (r) { return mk(r); });
@@ -457,7 +535,6 @@
     else if (now && best === now) head = 'His best scoring season yet: <b>' + f1(now.ppg) + '</b> points a game on ' + pc(now.ts) + ' true shooting.';
     else if (now) head = 'Career high <b>' + f1(best.ppg) + '</b> points a game in ' + best.s + '; <b>' + f1(now.ppg) + '</b> this season.';
     else head = 'Last season on record: ' + base[base.length - 1].s + ', ' + f1(base[base.length - 1].ppg) + ' points a game.';
-    var mx = best.ppg || 1;
     var cols = [
       { k: 's', l: 'Season', nosort: 1, fmt: function (v, r) { return r.kind === 'sub' ? '' : v === cur ? '<b class="am">' + v + '</b>' : v; } },
       { k: 't', l: 'Team', nosort: 1, fmt: function (v, r) {
@@ -467,9 +544,10 @@
       { k: 'ppg', l: 'PTS', num: 1, nosort: 1, cls: 'b' }, { k: 'rpg', l: 'REB', num: 1, nosort: 1 }, { k: 'apg', l: 'AST', num: 1, nosort: 1 },
       { k: 'spg', l: 'STL', num: 1, nosort: 1 }, { k: 'bpg', l: 'BLK', num: 1, nosort: 1 },
       { k: 'ts', l: 'TS%', num: 1, nosort: 1, heat: function (v, r) { return r.gp >= 10 ? UI.heat(v, [lgTs - 8, lgTs, lgTs + 8]) : ''; } },
-      { k: 'sc', l: 'Scoring', nosort: 1, get: function (r) { return r.ppg; }, fmt: function (v, r) { return '<span class="sbar' + (r.kind === 'sub' ? ' sub' : '') + '"><i style="width:' + (v / mx * 100).toFixed(1) + '%"></i></span>'; } }
+      { k: 'rt', l: 'Rating', num: 1, nosort: 1, tip: 'Season average of his daily rating (points per 100 vs average; the Rating tab’s curve)', get: function (r) { var y = +String(r.s).slice(0, 4) + 1; return r.kind === 'sub' || !RT || !num(RT[y]) ? null : RT[y]; },
+        fmt: function (v) { return num(v) ? T.sg(v, 1) : ''; }, heat: function (v) { return num(v) ? UI.heat(v, [-6, 0, 6]) : ''; } }
     ];
-    return UI.section({ label: 'Seasons <i>· regular season</i>', meta: UI.asof(X.thru, 'thru '), head: head,
+    return UI.section({ id: 'psea', label: 'Seasons <i>· regular season</i>', meta: UI.asof(X.thru, 'thru '), head: head,
       body: UI.card({ flush: true, cls: 'pseas', body: UI.table({ cols: cols, rows: rows, dense: true, hi: function (r) { return r.s === cur && r.kind !== 'sub'; } }) }) +
         (st.length ? '<p class="note">Seasons with a trade show the total first, then each team’s stint.</p>' : '') });
   }
@@ -477,11 +555,12 @@
   /* ================= Game log ================= */
   function gamelog(el, X) {
     var gl = X.gl;
-    if (!gl.length) { el.innerHTML = UI.section({ label: 'Game log <i>· 2026-27</i>', meta: X.thru ? UI.asof(X.thru, 'thru ') : '', body: UI.empty('No games this season', X.L ? 'No 2026-27 NBA box scores for ' + esc(nm(X)) + '.' : 'Box scores are not in this build.') }) + (X.seasons ? seasonsSec(X) : ''); return; }
+    if (!gl.length) { el.innerHTML = UI.section({ label: 'Game log <i>· 2026-27</i>', meta: X.thru ? UI.asof(X.thru, 'thru ') : '', body: UI.empty('No games this season', X.L ? 'No 2026-27 NBA box scores for ' + esc(nm(X)) + '.' : 'Box scores are not in this build.') }) + (X.seasons ? seasonsSec(X) : ''); if (X.seasons) fillSeasons(X, el); return; }
     var ctl = '<div class="ctl">' + UI.seg('gstat', ST.gstat, GST.map(function (s) { return [s.k, s.l]; })) + '</div>' +
       '<div class="ctl">' + UI.seg('gloc', ST.gloc, [['all', 'Home + away'], ['H', 'Home'], ['A', 'Away']]) + UI.seg('gres', ST.gres, [['all', 'W + L'], ['W', 'Wins'], ['L', 'Losses']]) +
       UI.seg('glast', ST.glast, [['all', 'Season'], ['20', 'Last 20'], ['10', 'Last 10'], ['5', 'Last 5']]) + '<span class="sp1"></span><span class="mono mu sm">rolling</span>' + UI.seg('groll', ST.groll, [['3', '3'], ['5', '5'], ['10', '10']]) + '</div>';
-    el.innerHTML = '<div id="glc"></div>' + splitsSec(X) + '<div id="glt"></div>';
+    /* table-first like D&T / DARKO: chart, every game, then the splits folded */
+    el.innerHTML = '<div id="glc"></div><div id="glt"></div>' + splitsSec(X);
     var top = el.querySelector('#glc'), tb = el.querySelector('#glt');
     function filt() {
       var r = gl.filter(function (g) { return (ST.gloc === 'all' || g.ha === ST.gloc) && (ST.gres === 'all' || g.wl === ST.gres); });
@@ -508,7 +587,7 @@
       mount(X, top.querySelector('#glv'), function (wd) {
         return UI.vbars({ values: vals, labels: rows.map(function (r) { return sd(r.date); }), hrefs: rows.map(function (r) { return '#/game/' + r.gid; }),
           tips: rows.map(function (r, i) { return sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') + ' · ' + s.l + ' ' + (num(vals[i]) ? (s.sign ? T.sg(vals[i], 0) : s.pct ? T.fx(vals[i], 1) + '%' : T.fx(vals[i], s.k === 'min' || s.k === 'gmsc' ? 1 : 0)) : D) + ' · ' + r.min.toFixed(0) + ' min'; }),
-          avg: rolling(s, rows, w), ref: all, refLabel: 'SEASON ' + (s.sign ? T.sg(all, 1) : fmt(all)), tone: s.sign ? 'sign' : s.low ? '' : 'ref', fmt: function (v) { return s.pct ? T.fx(v, 0) : T.fx(v, 0); }, w: wd, h: wd < 600 ? 200 : 250 });
+          avg: rolling(s, rows, w), ref: all, refLabel: ' ', /* the section legend names the season line */ tone: s.sign ? 'sign' : s.low ? '' : 'ref', fmt: function (v) { return s.pct ? T.fx(v, 0) : T.fx(v, 0); }, w: wd, h: wd < 600 ? 200 : 250 });
       });
       tb.innerHTML = UI.section({ label: 'Every game <i>· ' + rows.length + ' shown</i>', meta: UI.asof(X.thru, 'thru '), head: rows.length ? '<b>' + f1(agg(rows).pts) + '</b> pts, ' + f1(agg(rows).reb) + ' reb and ' + f1(agg(rows).ast) + ' ast in these games; his team went ' + agg(rows).w + '–' + (rows.length - agg(rows).w) + '.' : '',
         body: UI.card({ flush: true, body: UI.table({ cols: logCols(false, X), rows: rows.slice().reverse(), href: function (r) { return r.gid ? '#/game/' + r.gid : null; }, foot: rows.length ? [agg(rows, 'Average')] : [], dense: true, empty: 'No games match these filters' }) }) });
@@ -540,23 +619,26 @@
       var dbar = dl == null ? '' : '<span class="spdb"><i class="' + tone + '" style="' + (dl >= 0 ? 'left:50%' : 'left:' + (50 - dw).toFixed(1) + '%') + ';width:' + Math.max(1, dw).toFixed(1) + '%"></i></span>';
       return '<div class="spr' + (groups.length === 2 ? '' : ' n3') + '"><span class="spl">' + k[1] + '</span><div class="spbs">' + bars + '</div>' + (groups.length === 2 ? '<span class="spd ' + tone + '">' + dbar + '<b>' + (dl == null ? '' : T.sg(dl, 1)) + '</b></span>' : '') + '</div>';
     }).join('');
-    return '<div class="spc"><div class="spt"><b>' + esc(title) + '</b><span class="spleg">' + leg + '</span></div>' + rows + '</div>';
+    var dh = groups.length === 2 ? '<span class="spdh" data-tip="' + esc(groups[0].l + ' minus ' + groups[1].l) + '">Δ</span>' : '';
+    return '<div class="spc"><div class="spt"><b>' + esc(title) + '</b><span class="spleg">' + leg + '</span>' + dh + '</div>' + rows + '</div>';
   }
-  function monthStrip(gl) {
+  function monthStrip(gl, wide) {
     var months = []; gl.forEach(function (r) { var m = r.date.slice(0, 7); if (months.indexOf(m) < 0) months.push(m); });
     if (months.length < 2) return '';
     var A = months.map(function (m) { return agg(gl.filter(function (r) { return r.date.slice(0, 7) === m; }), m); });
     var cells = SPK.map(function (k) {
       var vs = A.map(function (a) { return a[k[0]]; }), f = vs.filter(num), sgn = k[0] === 'pm';
-      var hi = Math.max.apply(null, f.map(sgn ? Math.abs : function (v) { return v; }).concat([1e-9])), lo = k[0] === 'ts' ? Math.max(0, Math.min.apply(null, f) - 10) : 0;
+      /* TS% on a fixed 40–75 scale (a floating floor made 65 vs 57 look double); counting stats from zero */
+      var ts = k[0] === 'ts', hi = ts ? 75 : Math.max.apply(null, f.map(sgn ? Math.abs : function (v) { return v; }).concat([1e-9])), lo = ts ? 40 : 0;
       var cols = A.map(function (a, i) {
-        var v = vs[i], hgt = !num(v) ? 0 : sgn ? Math.abs(v) / hi * 50 : (v - lo) / ((hi - lo) || 1) * 100, last = i === A.length - 1;
+        var v = vs[i], cv = num(v) && ts ? Math.max(lo, Math.min(hi, v)) : v, hgt = !num(v) ? 0 : sgn ? Math.abs(v) / hi * 50 : (cv - lo) / ((hi - lo) || 1) * 100, last = i === A.length - 1;
         var bar = sgn ? '<i class="' + (v >= 0 ? 'up' : 'dn') + '" style="height:' + Math.max(1, hgt).toFixed(1) + '%;' + (v >= 0 ? 'bottom:50%' : 'top:50%') + '"></i>' : '<i style="height:' + Math.max(1, hgt).toFixed(1) + '%;bottom:0"></i>';
-        return '<div class="mc' + (last ? ' now' : '') + '" data-tip="' + esc(MONL[+a.label.slice(5, 7) - 1] + ' · ' + a.gp + ' games · ' + k[1] + ' ' + spFmt(k[0], v)) + '"><span class="mv">' + spFmt(k[0], v) + '</span><span class="mb' + (sgn ? ' sg' : '') + '">' + bar + '</span><span class="ml">' + MON[+a.label.slice(5, 7) - 1] + '</span></div>';
+        /* the current month gets the accent only with 5+ games; a thin month stays faint */
+        return '<div class="mc' + (last ? ' now' : '') + (a.gp < 5 ? ' few' : '') + '" data-tip="' + esc(MONL[+a.label.slice(5, 7) - 1] + ' · ' + a.gp + ' game' + (a.gp === 1 ? '' : 's') + ' · ' + k[1] + ' ' + spFmt(k[0], v)) + '"><span class="mv">' + spFmt(k[0], v) + '</span><span class="mb' + (sgn ? ' sg' : '') + '">' + bar + '</span><span class="ml">' + MON[+a.label.slice(5, 7) - 1] + '<em>' + a.gp + ' gp</em></span></div>';
       }).join('');
       return '<div class="mst"><span class="spl">' + k[1] + '</span><div class="mcs">' + cols + '</div></div>';
     }).join('');
-    return '<div class="spc spm"><div class="spt"><b>By month</b><span class="spleg"><span>' + A.map(function (a) { return MON[+a.label.slice(5, 7) - 1] + ' <em>' + a.gp + '</em>'; }).join(' · ') + '</span></span></div><div class="msg">' + cells + '</div></div>';
+    return '<div class="spc spm' + (wide ? ' wide' : '') + '"><div class="spt"><b>By month</b></div><div class="msg">' + cells + '</div></div>';
   }
   function splitsSec(X) {
     var gl = X.gl, by = function (f) { return agg(gl.filter(f)); };
@@ -574,7 +656,7 @@
       : 'Splits need games in both groups.';
     var cards = dims.map(function (d) { return splitCard(d[0], d[1]); }).filter(Boolean);
     return UI.section({ label: 'Splits <i>· per game</i>', meta: UI.asof(X.thru, 'thru '), head: head,
-      body: '<div class="spg">' + cards.join('') + '</div>' + monthStrip(gl) + '<p class="note">Bars compare the groups stat by stat; the number on the right is the first group minus the second. Hover a month for its games.</p>' });
+      body: fold({ label: 'Show splits', meta: 'home/away · wins/losses · starter/bench · rest · by month', id: 'p-splits', body: '<div class="spg">' + cards.join('') + monthStrip(gl, cards.length % 2 === 0) + '</div>' })   /* the month card fills the hole beside an odd card, else takes a full row */ });
   }
 
   /* ================= Shooting ================= */
@@ -674,12 +756,13 @@
       var cmp = '';
       if (X.lp && X.lp.zone && X.lp.zone0) {
         var z1 = UI.zones(X.lp.zone, L.lg.zone), z0 = UI.zones(X.lp.zone0, L.lg.zone0), n1 = sum(z1, function (q) { return q.fga; }), n0 = sum(z0, function (q) { return q.fga; });
-        var rows = z1.map(function (q, i) { var p = z0[i]; return { z: q.label, s1: n1 ? q.fga / n1 * 100 : null, s0: n0 ? p.fga / n0 * 100 : null, g1: q.fga ? q.fgm / q.fga * 100 : null, g0: p.fga ? p.fgm / p.fga * 100 : null }; });
+        var rows = z1.map(function (q, i) { var p = z0[i]; return { z: q.label, a1: q.fga, a0: p.fga, s1: n1 ? q.fga / n1 * 100 : null, s0: n0 ? p.fga / n0 * 100 : null, g1: q.fga ? q.fgm / q.fga * 100 : null, g0: p.fga ? p.fgm / p.fga * 100 : null }; });
         rows.forEach(function (r) { r.ds = num(r.s1) && num(r.s0) ? r.s1 - r.s0 : null; r.dg = num(r.g1) && num(r.g0) ? r.g1 - r.g0 : null; });
         var big = rows.slice().sort(function (x, y) { return Math.abs(y.ds || 0) - Math.abs(x.ds || 0); })[0];
         cmp = UI.card({ title: 'Season over season', meta: '2026-27 vs 2025-26', flush: true, body: (big && num(big.ds) ? '<p class="cdhl" style="padding:10px 14px 0">The biggest change: <b>' + big.z.toLowerCase() + '</b> share ' + (big.ds >= 0 ? 'up' : 'down') + ' <b>' + T.fx(Math.abs(big.ds), 1) + ' pts</b>.</p>' : '') + UI.table({ dense: true, rows: rows, cols: [
           { k: 'z', l: 'Zone', nosort: 1 }, { k: 's1', l: 'Share 26-27', num: 1, nosort: 1, fmt: pc0 }, { k: 's0', l: '25-26', num: 1, nosort: 1, fmt: pc0 }, { k: 'ds', l: 'Δ', num: 1, nosort: 1, fmt: function (v) { return T.sg(v, 1); }, cls: function () { return 'mu'; } },
-          { k: 'g1', l: 'FG% 26-27', num: 1, nosort: 1, fmt: pc }, { k: 'g0', l: '25-26', num: 1, nosort: 1, fmt: pc }, { k: 'dg', l: 'Δ', num: 1, nosort: 1, fmt: function (v) { return T.sg(v, 1); }, cls: function (v) { return T.cls(v, 0.5); } }] }) });
+          { k: 'g1', l: 'FG% 26-27', num: 1, nosort: 1, fmt: pc }, { k: 'g0', l: '25-26', num: 1, nosort: 1, fmt: pc }, { k: 'dg', l: 'Δ', num: 1, nosort: 1, tip: 'FG% change; grey when either season has under 20 attempts in the zone',
+            fmt: function (v, r) { return '<span data-tip="' + esc(r.z + ': ' + r.a1 + ' FGA in 2026-27, ' + r.a0 + ' in 2025-26') + '">' + T.sg(v, 1) + '</span>'; }, cls: function (v, r) { return r.a1 < 20 || r.a0 < 20 ? 'mu' : T.cls(v, 0.5); } }] }) });
       }
       X.root.querySelector('#shd').innerHTML = UI.section({ label: 'Shot distance <i>· share of FGA by feet</i>', meta: '<span class="asof">' + o.lab + '</span>', head: head,
         body: '<div class="' + (cmp ? 'g2' : '') + '">' + UI.card({ title: 'Distance', meta: 'bars ' + o.lab + (b ? ' · ticks ' + oLab : ''), body: UI.hist({ bins: bins, fmt: function (v) { return Math.round(v) + ''; }, h: 150, legend: [o.lab + ' share (%)', b ? oLab : null].filter(Boolean) }) }) + cmp + '</div>' });
@@ -759,7 +842,7 @@
     var series = mode === 'od' ? [
       { name: 'Offense', x: xs, y: sl(c.o), lo: sl(c.o, function (v, j) { return v - c.s[j] * 0.7746; }), hi: sl(c.o, function (v, j) { return v + c.s[j] * 0.7746; }), color: 'var(--am)' },
       { name: 'Defense', x: xs, y: sl(c.d), lo: sl(c.d, function (v, j) { return v - c.s[j] * 0.6325; }), hi: sl(c.d, function (v, j) { return v + c.s[j] * 0.6325; }), color: 'var(--sky)' }]
-      : [{ name: 'Recent form', x: xs, y: sl(y), lo: sl(y, function (v, j) { return v - c.s[j]; }), hi: sl(y, function (v, j) { return v + c.s[j]; }), color: 'var(--am)' }];
+      : [{ name: 'Recent form, 60 days', x: xs, y: sl(y), lo: sl(y, function (v, j) { return v - c.s[j]; }), hi: sl(y, function (v, j) { return v + c.s[j]; }), color: 'var(--am)' }];
     /* this season's site rating, day by day (stats/daily.js), on the same game-day axis: no flat ref line needed */
     var SD = X.sd, onAxis = function (arr) { return sl(arr, function (v, j) { var k = c.t[j] - SD.x[0]; return k >= 0 && k < SD.x.length ? SD[arr === 'o' ? 'o' : arr === 'd' ? 'd' : 'net'][k] : null; }); };
     var hasSD = SD && onAxis('net').some(num);
@@ -810,13 +893,13 @@
     var hiI = a, loI = a, s = 0; for (i = a; i <= b; i++) { if (y[i] > y[hiI]) hiI = i; if (y[i] < y[loI]) loI = i; s += y[i]; }
     var ch = y[b] - y[a], rl = ST.season ? 'in ' + sLabel(ST.season) : ST.range === 'MAX' ? 'over his whole record' : 'over the last ' + { '1M': 'month', '3M': '3 months', '6M': '6 months', '1Y': '12 months', '3Y': '3 years' }[ST.range];
     var cur = X.p || !X.h, mv = Math.abs(ch) < 0.05 ? ', flat ' + rl : ', ' + (ch > 0 ? 'up' : 'down') + ' <b>' + T.fx(Math.abs(ch), 1) + '</b> ' + rl;
-    var head = (cur ? 'Recent form <b>' + T.sg(y[b], 1) + '</b> per 100' : 'His last daily rating was <b>' + T.sg(y[b], 1) + '</b>') + mv + '.';
+    /* lead with the same rating as the header; recent form is the second number */
+    var head = X.p ? 'Rated <b>' + T.sg(T.net(X.p), 1) + '</b>; recent form ' + T.sg(y[b], 1) + mv + '.'
+      : (cur ? 'Recent form <b>' + T.sg(y[b], 1) + '</b> per 100' : 'His last daily rating was <b>' + T.sg(y[b], 1) + '</b>') + mv + '.';
     var ctl = '<div class="ctl">' + UI.seg('rng', ST.season ? '' : ST.range, RANGES.map(function (r) { return [r[0], r[0]]; })) + (ST.season ? '<span class="tag am">' + sLabel(ST.season) + ' <button type="button" data-unzoom aria-label="Clear season">×</button></span>' : '') +
       UI.seg('rmode', ST.mode, [['net', 'Net'], ['od', 'Off / Def']]) + '</div>';
-    var nums = UI.inums([
-      { v: T.sg(y[a], 1), l: 'start', sub: T.dayY(T.dayN(days[a])) }, { v: T.sg(y[b], 1), l: 'now', tone: 'am' }, { v: T.sg(ch, 1), l: 'change', tone: T.cls(ch, 0.05) },
-      { v: T.sg(y[hiI], 1), l: 'high', sub: T.dayY(T.dayN(days[hiI])) }, { v: T.sg(y[loI], 1), l: 'low', sub: T.dayY(T.dayN(days[loI])) }], { size: 'md' });
-    top.innerHTML = UI.section({ label: 'Daily rating <i>· points per 100</i>', meta: UI.asof(T.H.pd.last, 'thru '), head: head, body: ctl + '<div id="rch"></div><div class="rib" id="rib"></div><div class="rnums">' + nums + '</div><p class="note">Solid: recent form (about 60 days of games) with its likely range. Dashed: the rating used across the site, day by day this season. Summers are skipped; dotted rules mark new seasons; the ribbon shows his team.</p>' });
+    var nums = UI.inums([{ v: T.sg(y[hiI], 1), l: 'high', sub: T.dayY(T.dayN(days[hiI])) }, { v: T.sg(y[loI], 1), l: 'low', sub: T.dayY(T.dayN(days[loI])) }], { size: 'md' });
+    top.innerHTML = UI.section({ label: 'Daily rating <i>· points per 100</i>', meta: UI.asof(T.H.pd.last, 'thru '), head: head, body: ctl + '<div id="rch"></div><div class="rib" id="rib"></div><div class="rnums">' + nums + '</div><p class="note">Summers skipped; dotted rules mark new seasons.</p>' });
     dailyChart(X, top.querySelector('#rch'), c, a, b, ST.mode, top.clientWidth < 700 ? 240 : 360);
     var runs = [], s0 = a; for (i = a + 1; i <= b + 1; i++) if (i > b || c.tm[i] !== c.tm[s0]) { runs.push([s0, i - 1, c.tm[s0]]); s0 = i; }
     var tot = Math.max(1, b - a);
@@ -849,7 +932,10 @@
           '<td class="n b">' + T.sg(sm / (r[1] - r[0] + 1), 1) + '</td><td class="n">' + T.sg(pk, 1) + '</td><td class="n">' + T.sg(y[r[1]], 1) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var head = S.length > 1 ? 'Best season: <b>' + sLabel(best.s) + '</b> at ' + T.sg(best.sum / (best.b - best.a + 1), 1) + ' on average; click a season to zoom the chart.' : 'One season on record so far.';
-    box.innerHTML = UI.section({ label: 'Seasons and stints <i>· recent-form rating</i>', meta: UI.asof(T.H.pd.last, 'thru '), head: head, body: '<div class="g2 rh">' + UI.card({ title: 'Seasons', meta: S.length + ' on record', flush: true, body: hp }) + UI.card({ title: 'Team stints', meta: st.length + ' stint' + (st.length === 1 ? '' : 's'), flush: true, body: sth }) + '</div>' });
+    /* one team all along: the stints card would repeat the seasons card */
+    var sc = UI.card({ title: 'Seasons', meta: S.length + ' on record', flush: true, body: hp });
+    box.innerHTML = UI.section({ label: (st.length > 1 ? 'Seasons and stints' : 'Seasons') + ' <i>· recent-form rating</i>', meta: UI.asof(T.H.pd.last, 'thru '), head: head,
+      body: st.length > 1 ? '<div class="g2 rh">' + sc + UI.card({ title: 'Team stints', meta: st.length + ' stints', flush: true, body: sth }) + '</div>' : '<div class="rh">' + sc + '</div>' });
   }
   function buildSec(X) {
     var p = X.p, b = p.bl, n = T.net(p), comp = [];
@@ -866,27 +952,37 @@
       [p].concat(sim).map(function (q, k) {
         var qn = T.net(q), dv = qn - n;
         return '<tr' + (k ? ' data-href="#/player/' + q.id + '"' : ' class="hi"') + ' data-tip="' + esc((q.bk || '') + ' · age ' + T.fx(q.age, 1)) + '"><td><span class="simp">' + UI.face(q.id, 24) + (k ? T.plink(q.id, q.n) : '<b class="am">' + esc(q.n) + '</b>') + '</span></td><td>' + UI.team(q.t, { px: 18, name: false }) + '</td>' +
-          '<td class="n ht" style="' + UI.heat(q.o, [-7, 0, 7]) + '">' + T.sg(q.o, 1) + '</td><td class="n ht" style="' + UI.heat(q.d, [-7, 0, 7]) + '">' + T.sg(q.d, 1) + '</td><td class="n b">' + T.sg(qn, 1) + '</td><td class="n ' + (k ? T.cls(dv, 0.05) : 'dim') + '">' + (k ? T.sg(dv, 1) : D) + '</td><td>' + (q.sp ? T.spark(q.sp, { w: 70, h: 15, base: 0 }) : '') + '</td></tr>';
+          '<td class="n ht" style="' + UI.heat(q.o, [-7, 0, 7]) + '">' + T.sg(q.o, 1) + '</td><td class="n ht" style="' + UI.heat(q.d, [-7, 0, 7]) + '">' + T.sg(q.d, 1) + '</td><td class="n b">' + T.sg(qn, 1) + '</td><td class="n ' + (k ? T.cls(dv, 0.05) : 'mu') + '">' + (k ? T.sg(dv, 1) : D) + '</td><td>' + (q.sp ? T.spark(q.sp, { w: 70, h: 15, base: 0 }) : '') + '</td></tr>';
       }).join('') + '</tbody></table></div><p class="note" style="padding:0 14px 6px">Nearest by offense, defense, position and role. Descriptive, not a projection. <a class="am" href="#/compare/' + [p.id].concat(sim.slice(0, 2).map(function (q) { return q.id; })).join('/') + '">Compare with the top two →</a></p>' : UI.empty('', 'No similar players listed.');
     var pj = p.po == null ? null : n - p.po - p.pd;
     var head = 'Rated <b>' + T.sg(n, 1) + '</b>' + (p.rank ? ' (' + T.ordinal(p.rank) + ')' : '') + (pj != null ? ', ' + T.sg(pj, 1) + ' against his preseason projection' : '') + (sim[0] ? '; most like <b>' + esc(sim[0].n) + '</b>.' : '.');
-    return UI.section({ label: 'Rating by window <i>· and similar players</i>', meta: UI.asof(T.meta.asof), head: head, body: '<div class="g2">' + UI.card({ title: 'Windows', meta: 'per 100 possessions', flush: true, body: build }) + UI.card({ title: 'Similar players', meta: UI.asof(T.meta.asof), flush: true, body: simH }) + '</div>' });
+    return UI.section({ label: 'Rating by window <i>· and similar players</i>', meta: UI.asof(T.meta.asof), head: head, body: '<div class="g2 rbg">' + UI.card({ title: 'Windows', meta: 'per 100 possessions', flush: true, body: build }) + UI.card({ title: 'Similar players', meta: 'nearest ' + sim.length, flush: true, body: simH }) + '</div>' });
   }
   function preSec(box, X, c) {
     var LGN = { C: 'College', G: 'G League' };
-    var y = c.o.map(function (v, i) { return v + c.d[i]; }), e = c.so.map(function (v, i) { return Math.sqrt(v * v + c.sd[i] * c.sd[i]); });
+    var y = c.o.map(function (v, i) { return v + c.d[i]; });
     var runs = [], a = 0, b, keep = [], i;
     while (a < c.t.length) { b = a; while (b + 1 < c.t.length && c.lg[b + 1] === c.lg[a] && c.t[b + 1] - c.t[b] <= 45) b++; runs.push([a, b]); a = b + 1; }
     runs.forEach(function (r) { if (r[1] - r[0] + 1 >= 5) for (i = r[0]; i <= r[1]; i++) keep.push(i); });
     if (!keep.length) return;
-    var lgs = {}, xs = keep.map(function (k) { return c.t[k]; });
+    /* no carry-forward: keep days within 3 of a change in the estimate (off-season days repeat the last value) */
+    var chg = keep.filter(function (k, j) { return !j || c.lg[k] !== c.lg[keep[j - 1]] || Math.abs(y[k] - y[keep[j - 1]]) > 1e-9; }), ci = 0;
+    keep = keep.filter(function (k) { while (ci + 1 < chg.length && c.t[chg[ci + 1]] <= c.t[k]) ci++; var near = Math.abs(c.t[k] - c.t[chg[ci]]) <= 3 || (ci + 1 < chg.length && c.t[chg[ci + 1]] - c.t[k] <= 3); return near; });
+    var last = keep[keep.length - 1];   /* the last day the estimate moved */
+    /* break the line across gaps over 30 days (a null point between) */
+    var pts = []; keep.forEach(function (k, j) { if (j && c.t[k] - c.t[keep[j - 1]] > 30) pts.push(null); pts.push(k); });
+    var lgs = {}, xs = pts.map(function (k, j) { return k == null ? (c.t[pts[j - 1]] + c.t[pts[j + 1]]) / 2 : c.t[k]; });
     keep.forEach(function (k) { lgs[c.lg[k]] = 1; });
+    var pick = function (Lg, f) { return pts.map(function (k) { return k != null && c.lg[k] === Lg ? f(k) : null; }); };
     var series = Object.keys(lgs).sort().reverse().map(function (Lg) {
-      return { name: (LGN[Lg] || Lg) + (Lg === 'C' ? ' (exploratory)' : ''), x: xs, y: keep.map(function (k) { return c.lg[k] === Lg ? y[k] : null; }), lo: keep.map(function (k) { return c.lg[k] === Lg ? y[k] - e[k] : null; }), hi: keep.map(function (k) { return c.lg[k] === Lg ? y[k] + e[k] : null; }), color: Lg === 'C' ? 'var(--vio)' : 'var(--sky)' };
+      return { name: (LGN[Lg] || Lg) + (Lg === 'C' ? ' (exploratory)' : ''), x: xs, y: pick(Lg, function (k) { return y[k]; }), color: Lg === 'C' ? 'var(--vio)' : 'var(--sky)' };
     });
-    var last = keep[keep.length - 1];
-    box.innerHTML = UI.section({ label: 'Before the NBA <i>· separate scale</i>', meta: UI.asof(T.H.pre.asof, 'thru '), head: 'Last estimate before the NBA: <b>' + T.sg(y[last], 1) + '</b> per 100 in ' + (c.lg[last] === 'C' ? 'college' : 'the G League') + ' (' + T.dayY(T.dayN(c.t[last])) + ').', body: '<div id="prec"></div>' + (lgs.C ? '<p class="note">The college translation is exploratory and runs low.</p>' : '') });
-    UI.line(box.querySelector('#prec'), { series: series, h: 200, yfmt: function (v) { return T.sg(v, 1); }, xfmt: function (x) { return T.dayY(T.dayN(x)); }, xticks: T.dayTicks, zero: 'auto' });
+    var head = 'Last estimate before the NBA: <b>' + T.sg(y[last], 1) + '</b> per 100 in ' + (c.lg[last] === 'C' ? 'college' : 'the G League') + ' (' + T.dayY(T.dayN(c.t[last])) + ').';
+    box.innerHTML = UI.section({ label: 'Before the NBA <i>· separate scale</i>', meta: UI.asof(T.H.pre.asof, 'thru '), head: head,
+      body: fold({ label: 'Show chart', meta: Object.keys(lgs).map(function (k) { return LGN[k] || k; }).join(' and ') + ' estimate, day by day', id: 'p-pre', body: '<div id="prec"></div>' + (lgs.C ? '<p class="note">The college translation is exploratory and runs low.</p>' : '') }) });
+    /* the chart needs a width: draw it the first time the fold opens */
+    var dt = box.querySelector('details'), drawn = false, go = function () { if (drawn) return; drawn = true; UI.line(box.querySelector('#prec'), { series: series, h: 200, area: false, yfmt: function (v) { return T.sg(v, 1); }, xfmt: function (x) { return T.dayY(T.dayN(x)); }, xticks: T.dayTicks, zero: 'auto' }); };
+    if (!dt || dt.open) go(); else dt.addEventListener('toggle', function () { if (dt.open) go(); });
   }
 
   /* ================= Tracking ================= */
@@ -929,13 +1025,17 @@
     var lp = X.lp, L = X.L;
     if (!lp || !lp.trk) { el.innerHTML = UI.section({ label: 'Tracking <i>· 2026-27</i>', meta: X.thru ? UI.asof(X.thru, 'thru ') : '', body: UI.empty('No tracking data', lp ? 'No player-tracking boxes for ' + esc(nm(X)) + ' this season.' : X.L ? esc(nm(X)) + ' has not played an NBA game in 2026-27.' : 'Stats are not in this build.') }); return; }
     var ks = []; TRK_GROUPS.forEach(function (g) { ks = ks.concat(g[1]); });
-    var ent = ks.filter(function (k) { return num(lp.pct[k]); }).map(function (k) { return { k: k, p: lp.pct[k] }; }).sort(function (a, b) { return b.p - a.p; });
-    var tr = lp.trk, head = (ent.length ? (ent[0].p >= 80 ? 'Top-' + Math.max(1, Math.ceil((100 - ent[0].p) / 5) * 5) + '% in ' + sayList(ent.filter(function (e) { return e.p >= 80; }).slice(0, 2).map(function (e) { return MET[e.k][4]; })) : 'Highest percentile in <b>' + MET[ent[0].k][4] + '</b> (' + Math.round(ent[0].p) + ')') + '; ' : '') +
+    var ent = ks.filter(function (k) { return num(lp.pct[k]) && !neu(k); }).map(function (k) { return { k: k, p: lp.pct[k] }; }).sort(function (a, b) { return b.p - a.p; });
+    /* the band comes from the best entry; only entries inside that same band may share the "Top-N%" label */
+    var band = ent.length ? Math.max(1, Math.ceil((100 - ent[0].p) / 5) * 5) : 0;
+    var tr = lp.trk, head = (ent.length ? (ent[0].p >= 80 ? 'Top-' + band + '% in ' + sayList(ent.filter(function (e) { return e.p >= 100 - band; }).slice(0, 2).map(function (e) { return MET[e.k][4]; })) : 'Highest percentile in <b>' + MET[ent[0].k][4] + '</b> (' + Math.round(ent[0].p) + ')') + '; ' : '') +
       (ent.length ? 'runs' : 'Runs') + ' <b>' + f2(tr.dist) + ' miles</b> a game.';
-    var cards = TRK_GROUPS.map(function (g) { return UI.card({ title: g[0], meta: 'per game · pct per 36', body: UI.pctRows([{ rows: g[1].map(function (k) { return mrow(X, k); }) }]) }); }).join('');
     var opts = ks.filter(function (k) { return k !== 'rim_dfga'; });
     if (opts.indexOf(ST.tstat) < 0) ST.tstat = 'deflections';
-    el.innerHTML = UI.section({ label: 'Tracking <i>· 2026-27</i>', meta: UI.asof(X.thru, 'thru '), head: head, body: '<div class="g2">' + cards + '</div>' }) + '<div id="tex"></div>';
+    /* one card, four groups in two columns; every row (but rim FGA defended) is the Explorer's stat picker */
+    var list = function () { return pctRows(TRK_GROUPS.map(function (g) { return { name: g[0], rows: g[1].map(function (k) { var r = mrow(X, k); if (k === 'rim_dfga') delete r.k; return r; }) }; }), ST.tstat); };
+    el.innerHTML = UI.section({ label: 'Tracking <i>· 2026-27</i>', meta: UI.asof(X.thru, 'thru ') + ' · per game, percentile per 36', head: head,
+      right: '<span class="mono mu sm tpick">Pick a stat to chart it ↓</span>', body: UI.card({ cls: 'tlist', body: '<div class="tcols">' + list() + '</div>' }) }) + '<div id="tex"></div>';
     function draw() {
       var k = ST.tstat, m = MET[k], Q = X.E.Q.map(function (id) { return { id: id, q: L.players[id] }; }).filter(function (o) { return num(per36(o.q, k)) && num(o.q.pct[k]); });
       var inv = k === 'rim_dfg_pct', unit = k === 'speed' ? 'mph' : inv ? 'opp FG%' : 'per 36';
@@ -953,11 +1053,17 @@
       var box = el.querySelector('#tex');
       var vv = vals.map(function (o) { return o.v; }), z0 = vv.filter(function (v) { return v <= 0.005; }).length / Math.max(1, vv.length);
       box.innerHTML = UI.section({ label: 'Explorer <i>· ' + esc(m[0]) + ', ' + unit + '</i>', meta: UI.asof(X.thru, 'thru '), head: h2,
-        body: '<div class="ctl tsx">' + UI.seg('tstat', k, opts.map(function (x) { return [x, MET[x][0].replace('Secondary assists', '2nd ast').replace('Rebound chances', 'Reb chances').replace('Rim FG% allowed', 'Rim D FG%').replace('Contested FGA', 'Cont. FGA')]; })) + '</div>' +
-          '<div class="tex">' + UI.card({ title: 'Every qualified player', meta: unit + (inv ? ' · lower is better' : ''), body: '<div id="tbee"></div>' + (z0 >= 0.2 ? '<p class="note">' + Math.round(z0 * 100) + '% of qualified players are at zero; bar heights use a square-root scale so the rest stays visible.</p>' : '') }) + UI.card({ title: (inv ? 'Lowest' : 'Top') + ' 10', meta: unit, body: hb }) + '</div>' });
+        body: '<div class="tex">' + UI.card({ title: 'Every qualified player', meta: unit + (inv ? ' · lower is better' : ''), body: '<div id="tbee"></div>' + (z0 >= 0.2 ? '<p class="note">' + Math.round(z0 * 100) + '% of qualified players are at zero; bar heights use a square-root scale so the rest stays visible.</p>' : '') }) + UI.card({ title: (inv ? 'Lowest' : 'Top') + ' 10', meta: unit, body: hb }) + '</div>' });
       mount(X, box.querySelector('#tbee'), function (w) { return distSvg({ vals: vv, mine: mine, name: HX && HX.last ? HX.last(lp.n) : lp.n, fmt: fmtv, w: w, inv: inv }); });
     }
-    UI.onSeg(el, 'tstat', function (v) { ST.tstat = v; draw(); });
+    el.querySelector('.tlist').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-k]'); if (!b || b.dataset.k === ST.tstat) return;
+      ST.tstat = b.dataset.k;
+      el.querySelectorAll('.tlist button[data-k]').forEach(function (x) { var on = x.dataset.k === ST.tstat; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      draw();
+      var tx = el.querySelector('#tex'), tp = document.getElementById('top'), ty = tx ? tx.getBoundingClientRect().top : 0;
+      if (tx && ty > innerHeight - 160) window.scrollTo({ top: ty + window.scrollY - (tp ? tp.offsetHeight : 0) - 12, behavior: 'smooth' });
+    });
     draw();
   }
 
@@ -969,27 +1075,19 @@
       '.v-player .phx .tag{line-height:24px;padding:0 10px}',
       '.v-player .ph .sub .ptm{display:inline-flex;gap:6px;align-items:center;color:var(--tx);font-weight:500}',
       '.v-player .pcard .cdb{padding:12px 14px 10px}',
-      '.v-player .pid{display:flex;gap:12px;align-items:center;margin-bottom:10px}',
-      '.v-player .pid .pnm{font:650 17px/1.15 var(--sans);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.v-player .pid a{color:inherit} .v-player .pid a:hover{color:var(--am)}',
       '.v-player .pst{color:var(--mu);margin:-4px 0 10px} .v-player .pst b{color:var(--tx2)}',
-      '.v-player .qs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--ln);border-radius:3px;margin:0 0 14px}',
-      '.v-player .qs>div{padding:6px 0 5px;text-align:center;border-left:1px solid var(--ln)} .v-player .qs>div:first-child{border-left:0}',
-      '.v-player .qs span{display:block;font:600 9px/1 var(--mono);letter-spacing:.12em;color:var(--mu)} .v-player .qs b{display:block;font:600 15px/1.3 var(--mono);margin-top:3px;font-variant-numeric:tabular-nums}',
       '.v-player .side .pr{height:23px}',
-      '.v-player .pst .tag{margin-right:6px}',
       '.v-player .pkey .pr{height:27px}',
       '.v-player .pdet:not([open])>summary{display:flex !important}',
-      '.v-player .prad{display:block;margin:2px auto 0;max-width:340px;overflow:visible}',
+      '.v-player .prad{display:block;margin:2px auto 0;max-width:360px;overflow:visible}',
       '.v-player .prad .rg{fill:none;stroke:var(--ln)} .v-player .prad .rg.md{stroke:var(--mu);stroke-dasharray:3 3} .v-player .prad .rx{stroke:var(--ln)}',
       '.v-player .prad .pp{fill:color-mix(in srgb,var(--am) 18%,transparent);stroke:var(--am);stroke-width:1.5;stroke-linejoin:round}',
       '.v-player .prad .pd{fill:var(--tx2);stroke:var(--pn);stroke-width:1.2} .v-player .prad .pd.up{fill:var(--up)} .v-player .prad .pd.dn{fill:var(--dn)}',
-      '.v-player .prad .rl{font:600 8.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;fill:var(--mu)} .v-player .prad .rv{font:600 10.5px var(--mono);fill:var(--tx2)}',
-      '.v-player .prad .rv.up{fill:var(--up)} .v-player .prad .rv.dn{fill:var(--dn)} .v-player .prad a:hover .rl{fill:var(--am)}',
+      '.v-player .prad .rl{font:600 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;fill:var(--mu)} .v-player .prad .rv{font:500 11px var(--mono);fill:var(--tx2)}',
+      '.v-player .prad a:hover .rl{fill:var(--am)}',
       '.v-player .pcard .note{font-size:11.5px;line-height:1.45;margin:12px 0 0}',
       '@media (min-width:1101px){.v-player .lay>.side{max-height:calc(100vh - var(--topH) - 28px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}}',
       '@media (min-width:761px) and (max-width:1100px){.v-player .pgrp{columns:2;column-gap:28px} .v-player .pgrp .prg{break-inside:avoid;margin:0 0 14px}}',
-      '.v-player .ptiles{margin-bottom:30px}',
       '.v-player .pdet>summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;margin:12px 0 0;padding:8px 0;border-top:1px solid var(--ln);font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tx2)}',
       '.v-player .pdet>summary::-webkit-details-marker{display:none}',
       '.v-player .pdet>summary span:first-child::before{content:"+ ";color:var(--am)} .v-player .pdet[open]>summary span:first-child::before{content:"− "}',
@@ -999,18 +1097,13 @@
       '.v-player .ctl .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}',
       '.v-player .ctl .tag button{color:var(--am);margin-left:4px;font:inherit}',
       '.v-player .imp{display:grid;grid-template-columns:280px minmax(0,1fr);gap:28px;align-items:start}',
-      '.v-player .bign{font:650 54px/1 var(--mono);letter-spacing:-.04em;font-variant-numeric:tabular-nums}',
-      '.v-player .bign.up{color:var(--up)} .v-player .bign.dn{color:var(--dn)}',
-      '.v-player .rk{font:12px var(--mono);color:var(--mu);margin:10px 0 14px} .v-player .rk b{color:var(--tx);font-size:14px}',
-      '.v-player .impl .hb{margin-bottom:14px} .v-player .impl .hb .dim{font-size:10.5px}',
-      '.v-player .impl .kv{font-size:12.5px}',
+      '.v-player .impl .hb{margin-bottom:14px} .v-player .impl .hb .mu{font-size:10.5px}',
+      '.v-player .impl .kv{font-size:12.5px} .v-player .impl .kv .nw{white-space:nowrap}',
       '.v-player .lab2{font:600 9.5px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);margin-bottom:6px}',
       '.v-player .pdc{margin-top:20px;border-top:1px solid var(--ln);padding-top:12px} .v-player .pdc .row{margin-bottom:4px}',
       '.v-player .cdhl{font:500 14px/1.4 var(--sans);margin:0 0 12px;color:var(--tx)} .v-player .cdhl b{font-weight:650}',
       '.v-player .cd .diet + a, .v-player .cdb > a.am{display:inline-block;margin-top:10px}',
       '.v-player .devc .cdb{padding:10px 12px 4px}',
-      '.v-player .sbar{display:block;width:90px;height:6px;background:var(--track);border-radius:1px} .v-player .sbar i{display:block;height:100%;background:var(--bar);border-radius:1px}',
-      '.v-player .sbar.sub{height:3px;opacity:.7}',
       '.v-player .stot{display:inline-flex;align-items:center;gap:3px} .v-player .stot span{font:500 12px var(--sans);color:var(--tx2);margin-left:6px}',
       '.v-player .ssub{display:inline-flex;align-items:center;padding-left:16px;position:relative;opacity:.85} .v-player .ssub::before{content:"";position:absolute;left:4px;top:-4px;width:7px;height:11px;border-left:1px solid var(--ln2);border-bottom:1px solid var(--ln2)}',
       '.v-player .pseas td{vertical-align:middle}',
@@ -1025,7 +1118,6 @@
       '.v-player .ch text.tk.stk{fill:var(--tx2);font-weight:600}',
       '.v-player tr.zrow{cursor:zoom-in}',
       '.v-player .rh .tw, .v-player .cd .tw{overflow-x:auto}',
-      '.v-player .shn{margin:2px 0 16px}',
       '.v-player .frs{display:block} .v-player .frs .gl{stroke:var(--ln)} .v-player .frs .tk{font:10px var(--mono);fill:var(--mu)}',
       '.v-player .frs .lgl{stroke:var(--mu);stroke-dasharray:3 3;opacity:.6} .v-player .frs .lgt{font:600 9px var(--mono);letter-spacing:.08em;fill:var(--mu)}',
       '.v-player .frs .bnd{fill:var(--am);opacity:.16} .v-player .frs .mul{fill:none;stroke:var(--am);stroke-width:2;stroke-linejoin:round}',
@@ -1035,9 +1127,9 @@
       '.v-player .frm .cdb{padding:6px 10px 8px}',
       '.v-player .spg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}',
       '.v-player .spc{border:1px solid var(--ln);background:var(--pn);padding:12px 14px 8px;min-width:0}',
-      '.v-player .spm{margin-top:16px}',
+      '.v-player .spm{min-width:0}',
       '.v-player .spt{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px} .v-player .spt b{font:600 10.5px var(--mono);letter-spacing:.14em;text-transform:uppercase}',
-      '.v-player .spleg{display:flex;gap:12px;flex-wrap:wrap;margin-left:auto;font:11px var(--sans);color:var(--tx2)} .v-player .spleg i{display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:5px;vertical-align:0} .v-player .spleg em{font:10px var(--mono);font-style:normal;color:var(--dim)}',
+      '.v-player .spleg{display:flex;gap:12px;flex-wrap:wrap;margin-left:auto;font:11px var(--sans);color:var(--tx2)} .v-player .spleg i{display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:5px;vertical-align:0} .v-player .spleg em{font:10px var(--mono);font-style:normal;color:var(--mu)}',
       '.v-player .spr{display:grid;grid-template-columns:44px minmax(0,1fr) 62px;gap:10px;align-items:center;padding:5px 0;border-top:1px solid var(--ln)} .v-player .spr.n3{grid-template-columns:44px minmax(0,1fr)}',
       '.v-player .spdb{display:block;position:relative;height:4px;margin-bottom:3px;background:var(--track)} .v-player .spdb::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--ln2)} .v-player .spdb i{position:absolute;top:0;bottom:0;background:var(--mu)} .v-player .spdb i.up{background:var(--up)} .v-player .spdb i.dn{background:var(--dn)}',
       '.v-player .spd b{font-weight:600}',
@@ -1050,23 +1142,38 @@
       '.v-player .spd{font:600 11px var(--mono);text-align:right;font-variant-numeric:tabular-nums;color:var(--mu)} .v-player .spd.up{color:var(--up)} .v-player .spd.dn{color:var(--dn)}',
       '.v-player .msg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 22px}',
       '.v-player .mst{display:grid;grid-template-columns:40px minmax(0,1fr);gap:8px;align-items:end;padding:6px 0;border-top:1px solid var(--ln)}',
-      '.v-player .mcs{display:flex;gap:6px;height:72px;align-items:stretch}',
+      '.v-player .mcs{display:flex;gap:6px;height:92px;align-items:stretch}',
       '.v-player .mc{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}',
       '.v-player .mc .mv{font:600 10.5px var(--mono);color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap} .v-player .mc.now .mv{color:var(--am)}',
       '.v-player .mc .mb{position:relative;flex:1;width:100%;max-width:26px;margin:2px 0} .v-player .mc .mb i{position:absolute;left:0;right:0;background:var(--bar);border-radius:1px} .v-player .mc.now .mb i{background:var(--am)}',
       '.v-player .mc .mb.sg i.up{background:var(--up)} .v-player .mc .mb.sg i.dn{background:var(--dn)} .v-player .mc .mb.sg::after{content:"";position:absolute;left:-3px;right:-3px;top:50%;height:1px;background:var(--ln2)}',
       '.v-player .mc .ml{font:10px var(--mono);color:var(--mu);border-top:1px solid var(--ln2);width:100%;text-align:center;padding-top:2px}',
       '@media (max-width:1100px){.v-player .msg{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-      '@media (max-width:760px){.v-player .spg{grid-template-columns:minmax(0,1fr)} .v-player .msg{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px} .v-player .mst{grid-template-columns:minmax(0,1fr)} .v-player .mcs{height:64px} .v-player .ph .phl>.fc{width:72px!important;height:72px!important}}',
-      '.v-player .tsx .seg{flex-wrap:wrap;overflow:visible}',
+      '@media (max-width:760px){.v-player .spg{grid-template-columns:minmax(0,1fr)} .v-player .msg{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px} .v-player .mst{grid-template-columns:minmax(0,1fr)} .v-player .mcs{height:84px} .v-player .ph .phl>.fc{width:72px!important;height:72px!important}}',
       '.v-player .rnums{margin:16px 0 4px}',
       '.v-player .dst{display:block} .v-player .dst rect{fill:var(--bar)} .v-player .dst rect.lo{opacity:.45} .v-player .dst rect.me{fill:var(--am)}',
       '.v-player .dst .ax{stroke:var(--ln2)} .v-player .dst .tk{font:10px var(--mono);fill:var(--mu)} .v-player .dst .md{stroke:var(--mu);stroke-dasharray:3 3;opacity:.7}',
       '.v-player .dst .mk{stroke:var(--am);stroke-width:1.5} .v-player .dst .ml{font:600 11px var(--mono);fill:var(--am)} .v-player .dst .mdl{font:10px var(--mono);fill:var(--mu)}',
       '.v-player .simp{display:inline-flex;align-items:center;gap:8px}',
       '@media (max-width:1280px){.v-player .imp{grid-template-columns:240px minmax(0,1fr)}}',
-      '@media (max-width:900px){.v-player .imp,.v-player .shg,.v-player .tex{grid-template-columns:minmax(0,1fr)} .v-player .bign{font-size:44px}}',
-      '@media (max-width:760px){.v-player .phx{width:100%} .v-player .qs b{font-size:13.5px} .v-player .rib{margin-right:48px}}'
+      '@media (max-width:900px){.v-player .imp,.v-player .shg,.v-player .tex{grid-template-columns:minmax(0,1fr)}}',
+      '@media (max-width:760px){.v-player .phx{width:100%} .v-player .rib{margin-right:48px}}',
+      /* round 3 */
+      '.v-player .pr.neu .trk>b{background:var(--pn);border-color:var(--mu)} .v-player .pr.neu .prp{color:var(--mu)}',
+      '.v-player button.pr{width:100%;background:none;border:0;padding:0;margin:0;font:inherit;font-size:13px;color:inherit;text-align:left;cursor:pointer}',
+      '.v-player button.pr:hover .prl{color:var(--am)} .v-player button.pr.on .prl{color:var(--am);font-weight:600} .v-player button.pr.on .prv{color:var(--am)}',
+      '.v-player button.pr:focus-visible{outline:1px solid var(--am);outline-offset:2px}',
+      '.v-player .tcols{columns:2;column-gap:36px} .v-player .tcols .prg{break-inside:avoid;margin:0 0 16px} .v-player .tcols .prg + .prg{margin-top:0}',
+      '@media (max-width:760px){.v-player .tcols{columns:1} .v-player .tpick{display:none}}',
+      '.v-player .opp{display:inline-flex;align-items:center;gap:5px} .v-player .opp>.mu{width:1.4em;text-align:right}',
+      '.v-player .spm.wide{grid-column:1/-1} .v-player .spm:not(.wide) .msg{grid-template-columns:repeat(2,minmax(0,1fr))}',
+      '.v-player .spdh{width:62px;text-align:right;font:600 11px var(--mono);color:var(--mu);cursor:help}',
+      '.v-player .mc.few .mb i{opacity:.5} .v-player .mc.now.few .mv{color:var(--tx2)}',
+      '.v-player .mc .ml em{display:block;font:9.5px var(--mono);font-style:normal;color:var(--mu);letter-spacing:0}',
+      '.v-player .rbg{align-items:start}',
+      '.v-player .ptabs a.off{color:var(--dim);pointer-events:none}',
+      '.v-player .prad .rp{font-weight:600} .v-player .prad .rp.up{fill:var(--up)} .v-player .prad .rp.dn{fill:var(--dn)}',
+      '@media (min-width:761px) and (max-width:1100px){.v-player .pcard .cdb{display:grid;grid-template-columns:340px minmax(0,1fr);column-gap:32px;align-items:start} .v-player .pcard .pdet>summary{margin-top:0}}'
     ].join('\n');
     document.head.appendChild(s);
   }

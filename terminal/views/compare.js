@@ -1,8 +1,10 @@
 /* #/compare/<id>/<id>[/<id>] — 2–3 NBA players side by side: tale of the tape (faces, rating with rank, key numbers set in
-   type), rating over time (P11: stats/daily.js at game days, broken across absences and off-seasons; no flat bridges),
-   percentile tracks (one dot per player), side-by-side stat bars (best side solid), shot diets and hex shot maps.
-   Uses window.HX from today.js. Adds HX.ptracks({rows: [{label, cells: [{txt, p}]}], colors}) — multi-player
-   percentile rows (a btb track with one coloured dot per player). */
+   type), rating over time (P11: stats/daily.js at game days, broken across absences and off-seasons; no flat bridges;
+   top-10 / top-50 reference lines), percentile tracks (the main comparison, btb-style; style measures such as usage or
+   speed are shown but never counted as wins), shot diets and hex shot maps (one merged zone table, folded), and the raw
+   per-game box as butterfly bars scaled to the league (folded, round 3).
+   Uses window.HX from today.js. Adds HX.ptracks(groups, colors, {names}) — multi-player percentile rows (a btb track with
+   one coloured dot per player) under a sticky name header; rows with `neutral` are never bolded as a win. */
 (function () {
   'use strict';
   var esc = T.esc, DASH = '—', CC = HX.CC;
@@ -17,42 +19,73 @@
     '.v-compare .sugg { display: flex; flex-wrap: wrap; gap: 8px; }',
     '.v-compare .sugg a { font: 600 10.5px/24px var(--mono); padding: 0 10px; border: 1px solid var(--ln2); color: var(--tx2); }',
     '.v-compare .sugg a:hover { color: var(--am); border-color: var(--amln); }',
+    /* tale of the tape: a flat team-colour wash, full hairline border; the player colour lives on the face ring and the name dot */
     '.v-compare .tape { display: grid; gap: 14px; }',
-    '.v-compare .tp { --cc: var(--am); --tc: var(--ln2); border: 1px solid var(--ln); border-top: 3px solid var(--cc); background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 14%, var(--pn)) 0%, var(--pn) 55%); padding: 16px 18px 16px; position: relative; min-width: 0; border-radius: 2px; }',
-    '.v-compare .tp .x { position: absolute; top: 8px; right: 10px; font: 15px var(--mono); color: var(--dim); }',
-    '.v-compare .tp .x:hover { color: var(--dn); }',
-    '.v-compare .tp .id { display: flex; gap: 16px; align-items: center; min-width: 0; }',
+    '.v-compare .tp { --cc: var(--am); --tc: var(--ln2); border: 1px solid var(--ln); background: color-mix(in srgb, var(--tc) 7%, var(--pn)); padding: 16px 18px; position: relative; min-width: 0; border-radius: 2px; }',
+    '.v-compare .tp .x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; font: 16px/1 var(--mono); color: var(--mu); border-radius: 2px; }',
+    '.v-compare .tp .x:hover, .v-compare .tp .x:focus-visible { color: var(--dn); background: var(--pn2); }',
+    '.v-compare .tp .x:focus-visible { outline: 1px solid var(--am); outline-offset: 1px; }',
+    '.v-compare .tp .id { display: flex; gap: 16px; align-items: center; min-width: 0; padding-right: 24px; }',
     '.v-compare .tp .id .fc { box-shadow: 0 0 0 2px var(--cc); border-color: transparent; }',
-    '.v-compare .tp .kk { font: 600 10px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mu); display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; }',
-    '.v-compare .tp .nm { font: 650 24px/1.12 var(--sans); letter-spacing: -.02em; color: var(--tx); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }',
+    '.v-compare .tp .nm { font: 650 24px/1.12 var(--sans); letter-spacing: -.02em; color: var(--tx); display: flex; align-items: center; gap: 9px; white-space: nowrap; overflow: hidden; min-width: 0; }',
+    '.v-compare .tp .nm i { width: 9px; height: 9px; border-radius: 50%; background: var(--cc); flex: none; }',
+    '.v-compare .tp .nm span { overflow: hidden; text-overflow: ellipsis; }',
     '.v-compare .tp .nm:hover { color: var(--cc); }',
+    '.v-compare .tp .mt { font: 12px var(--sans); color: var(--mu); display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; margin-top: 5px; }',
+    '.v-compare .tp .mt a { color: inherit; } .v-compare .tp .mt a:hover { color: var(--am); }',
     '.v-compare .tp .inums.in-lg { margin-top: 14px; }',
     '.v-compare .tp .inums.in-sm { margin-top: 10px; }',
-    /* stat bars (replaces the stat table) */
-    '.v-compare .cmb { display: grid; grid-template-columns: minmax(120px, 180px) repeat(var(--n), minmax(0, 1fr)); column-gap: 22px; align-items: center; }',
-    '.v-compare .cmb .gh { grid-column: 1 / -1; font: 700 9.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mu); border-bottom: 1px solid var(--ln2); padding: 16px 0 5px; }',
-    '.v-compare .cmb .gh:first-child { padding-top: 0; }',
-    '.v-compare .cmb .hd { font: 600 11px var(--mono); color: var(--tx2); display: flex; align-items: center; gap: 7px; padding-bottom: 8px; white-space: nowrap; overflow: hidden; }',
-    '.v-compare .cmb .hd i { width: 9px; height: 9px; border-radius: 50%; flex: none; }',
-    '.v-compare .cmb .l { font: 13px var(--sans); color: var(--tx2); height: 30px; display: flex; align-items: center; border-bottom: 1px solid var(--ln); white-space: nowrap; overflow: hidden; }',
-    '.v-compare .cmb .c { height: 30px; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: center; border-bottom: 1px solid var(--ln); min-width: 0; }',
-    '.v-compare .cmb .c b { font: 500 12.5px var(--mono); text-align: right; color: var(--tx2); white-space: nowrap; font-variant-numeric: tabular-nums; }',
-    '.v-compare .cmb .c.w b { color: var(--tx); font-weight: 700; }',
-    '.v-compare .cmb .c .br { height: 8px; position: relative; background: color-mix(in srgb, var(--track) 60%, transparent); border-radius: 1px; }',
-    '.v-compare .cmb .c .br i { position: absolute; top: 0; bottom: 0; background: var(--c); opacity: .32; border-radius: 1px; }',
-    '.v-compare .cmb .c.w .br i { opacity: 1; }',
-    '.v-compare .cmb .c .br s { position: absolute; top: -3px; bottom: -3px; left: 50%; width: 1px; background: var(--ln2); }',
-    '.v-compare .cmb .c .rk { font-size: 10px; }',
-    '.v-compare .legend2 { display: flex; gap: 16px; flex-wrap: wrap; font: 11px var(--mono); color: var(--tx2); margin-bottom: 8px; }',
-    '.v-compare .legend2 i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }',
+    /* rating chart: the series readout shows only while hovering (the end tags already carry the values) */
+    '.v-compare #cg .lg2:not(:has(.am)) { visibility: hidden; }',
+    /* folded sections */
+    '.v-compare details.more { border-top: 1px solid var(--ln); }',
+    '.v-compare details.more > summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; list-style: none; padding: 9px 0; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--tx2); }',
+    '.v-compare details.more > summary::-webkit-details-marker { display: none; }',
+    '.v-compare details.more > summary::before { content: "+"; color: var(--am); } .v-compare details.more[open] > summary::before { content: "−"; }',
+    '.v-compare details.more > summary span { color: var(--mu); font-weight: 400; letter-spacing: .04em; text-transform: none; }',
+    '.v-compare details.more > summary:hover { color: var(--am); }',
+    '.v-compare details.more > summary:focus-visible { outline: 1px solid var(--am); outline-offset: 2px; }',
+    '.v-compare details.more[open] { padding-bottom: 6px; }',
+    /* per-game box: butterfly (2 players) or stacked bars (3), scaled 0 → league 95th percentile */
+    '.v-compare .bfy { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); column-gap: 14px; align-items: center; }',
+    '.v-compare .bfy .gh, .v-compare .stk .gh { grid-column: 1 / -1; font: 700 9.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mu); border-bottom: 1px solid var(--ln2); padding: 14px 0 5px; }',
+    '.v-compare .bfy .gh:first-child, .v-compare .stk .gh:first-child { padding-top: 4px; }',
+    '.v-compare .bfy .hd { font: 600 11px var(--mono); color: var(--tx2); display: flex; align-items: center; gap: 7px; padding: 4px 0 8px; white-space: nowrap; overflow: hidden; }',
+    '.v-compare .bfy .hd.a { justify-content: flex-end; }',
+    '.v-compare .bfy .hd i, .v-compare .stk .hd i { width: 9px; height: 9px; border-radius: 50%; flex: none; }',
+    '.v-compare .bfy .l { font: 12.5px var(--sans); color: var(--tx2); text-align: center; height: 28px; line-height: 28px; border-bottom: 1px solid var(--ln); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+    '.v-compare .bfy .c { height: 28px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--ln); min-width: 0; }',
+    '.v-compare .bfy .c.a { flex-direction: row-reverse; }',
+    '.v-compare .bfy .c b, .v-compare .stk .c b { font: 400 12px var(--mono); color: var(--tx2); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; min-width: 44px; }',
+    '.v-compare .bfy .c.a b { text-align: right; }',
+    '.v-compare .bfy .c.w b, .v-compare .stk .c.w b { color: var(--tx); font-weight: 700; }',
+    '.v-compare .bfy .br, .v-compare .stk .br { flex: 1 1 auto; height: 8px; position: relative; min-width: 0; }',
+    '.v-compare .bfy .br i, .v-compare .stk .br i { position: absolute; top: 0; bottom: 0; background: var(--c); border-radius: 1px; }',
+    '.v-compare .bfy .br i.ng, .v-compare .stk .br i.ng { background: transparent; box-shadow: inset 0 0 0 1px var(--c); }',
+    '.v-compare .bfy .c.a .br i { right: 0; } .v-compare .bfy .c.b .br i, .v-compare .stk .br i { left: 0; }',
+    '.v-compare .stk { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: 14px; align-items: center; max-width: 900px; }',
+    '.v-compare .stk .hd { grid-column: 1 / -1; display: flex; gap: 16px; font: 600 11px var(--mono); color: var(--tx2); padding: 4px 0 6px; }',
+    '.v-compare .stk .hd span { display: inline-flex; align-items: center; gap: 7px; }',
+    '.v-compare .stk .l { font: 12.5px var(--sans); color: var(--tx2); align-self: stretch; display: flex; align-items: center; border-bottom: 1px solid var(--ln); }',
+    '.v-compare .stk .cs { border-bottom: 1px solid var(--ln); padding: 4px 0; }',
+    '.v-compare .stk .c { height: 13px; display: flex; align-items: center; gap: 10px; }',
+    '.v-compare .stk .c .br { height: 6px; }',
+    /* percentile tracks */
     '.hxpt .prg + .prg { margin-top: 14px; }',
     '.hxpt h4 { font: 600 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mu); margin: 0 0 4px; padding-bottom: 5px; border-bottom: 1px solid var(--ln); }',
     '.hxpt .r { display: grid; grid-template-columns: minmax(110px, 1fr) var(--vc) minmax(140px, 2fr); gap: 12px; align-items: center; height: 26px; border-bottom: 1px solid var(--ln); }',
     '.hxpt .r .l { font: 13px var(--sans); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+    '.hxpt .r.nt .l { color: var(--mu); }',
     '.hxpt .r .vs { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 6px; }',
     '.hxpt .r .vs span { font: 500 12px var(--mono); text-align: right; color: var(--tx2); white-space: nowrap; }',
     '.hxpt .r .vs span.w { color: var(--tx); font-weight: 700; }',
     '.hxpt .r .trk > b { width: 12px; height: 12px; border: 2px solid var(--pn); }',
+    '.hxpt .r.hdr { position: sticky; top: var(--topH); z-index: 2; background: var(--bg); height: 28px; border-bottom: 1px solid var(--ln2); }',
+    '.hxpt .r.hdr .vs span { font: 600 10px var(--mono); letter-spacing: 0; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; }',
+    '.hxpt .r.hdr .ax { display: flex; justify-content: space-between; font: 9.5px var(--mono); color: var(--mu); }',
+    '.hxpt .r.hdr .l { font: 600 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mu); }',
+    '.hxpt .nkey { font: 10.5px var(--mono); color: var(--mu); margin-top: 10px; }',
+    /* shot diets */
     '.v-compare .shots { display: grid; gap: 18px; }',
     '.v-compare .shots h4 { font: 600 13px var(--sans); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }',
     '.v-compare .shots h4 a.pl { color: inherit; } .v-compare .shots h4 a.pl:hover { color: var(--am); }',
@@ -60,23 +93,35 @@
     '.v-compare .shots h4 span { margin-left: auto; font: 10.5px var(--mono); color: var(--mu); font-weight: 400; }',
     '.v-compare .shots .court { width: 100%; max-height: 360px; }',
     '.v-compare .shots .diet { margin-top: 10px; }',
+    '.v-compare .ztab { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }',
+    '.v-compare .ztab th, .v-compare .ztab td { padding: 5px 8px; border-bottom: 1px solid var(--ln); text-align: right; font: 12px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }',
+    '.v-compare .ztab th { font: 600 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mu); }',
+    '.v-compare .ztab th.zp { text-align: center; color: var(--tx2); border-bottom: 1px solid var(--ln2); }',
+    '.v-compare .ztab th.zp i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }',
+    '.v-compare .ztab td:first-child, .v-compare .ztab th:first-child { text-align: left; padding-left: 0; }', '.v-compare .ztab td:first-child { font-family: var(--sans); font-size: 13px; color: var(--tx2); }',
+    '.v-compare .ztab .gp { border-left: 1px solid var(--ln); }',
+    '.v-compare .ztab .mu { color: var(--mu); }',
     '@media (max-width: 1100px) { .v-compare .tape, .v-compare .shots { grid-template-columns: 1fr !important; } }',
-    '@media (max-width: 760px) { .v-compare .cmb { grid-template-columns: minmax(84px, 110px) repeat(var(--n), minmax(0, 1fr)); column-gap: 10px; } .v-compare .cmb .c { grid-template-columns: minmax(0, 1fr); gap: 3px; height: 38px; align-content: center; } .v-compare .cmb .c b { text-align: left; font-size: 12px; } .v-compare .cmb .l { height: 38px; font-size: 12px; } .v-compare .cmb .c .rk { display: none; } .v-compare .tp .nm { font-size: 20px; } }',
-    '@media (max-width: 760px) { .hxpt .r { grid-template-columns: minmax(80px, 1fr) var(--vc); } .hxpt .r .trk { grid-column: 1 / -1; margin-bottom: 4px; } .hxpt .r { height: auto; padding: 4px 0; } .v-compare .srch .in { width: 100%; } .v-compare .srch { flex: 1 1 100%; } }'
+    '@media (max-width: 760px) { .v-compare .bfy { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr); column-gap: 8px; } .v-compare .bfy .c { gap: 6px; } .v-compare .bfy .c b { min-width: 34px; font-size: 11.5px; } .v-compare .bfy .l { font-size: 11.5px; } .v-compare .stk { grid-template-columns: 84px minmax(0, 1fr); } .v-compare .tp .nm { font-size: 20px; } .v-compare .zw { overflow-x: auto; } }',
+    '@media (max-width: 760px) { .hxpt .r { grid-template-columns: minmax(80px, 1fr) var(--vc); } .hxpt .r .trk, .hxpt .r .ax { grid-column: 1 / -1; margin-bottom: 4px; } .hxpt .r { height: auto; padding: 4px 0; } .hxpt .r.hdr .ax { display: none; } .v-compare .srch .in { width: 100%; } .v-compare .srch { flex: 1 1 100%; } }'
   ].join('\n');
   function css() { if (document.getElementById('css-compare')) return; var s = document.createElement('style'); s.id = 'css-compare'; s.textContent = CSS; document.head.appendChild(s); }
 
-  /* ---------- HX.ptracks: multi-player percentile rows ---------- */
-  HX.ptracks = function (groups, colors) {
-    var n = colors.length;
-    return '<div class="hxpt" style="--n:' + n + ';--vc:' + (n * 66) + 'px">' + groups.filter(function (g) { return g.rows.length; }).map(function (g) {
+  /* ---------- HX.ptracks: multi-player percentile rows under a sticky header naming each value column ---------- */
+  HX.ptracks = function (groups, colors, o) {
+    var n = colors.length; o = o || {};
+    var hdr = o.names ? '<div class="r hdr"><span class="l">Percentile</span><span class="vs">' + o.names.map(function (nm, k) { return '<span style="color:' + colors[k] + '" title="' + esc(nm) + '">' + esc(HX.last(nm)) + '</span>'; }).join('') + '</span><span class="ax"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></span></div>' : '';
+    return '<div class="hxpt" style="--n:' + n + ';--vc:' + (n * 76) + 'px">' + hdr + groups.filter(function (g) { return g.rows.length; }).map(function (g) {
       return '<div class="prg"><h4>' + esc(g.name) + '</h4>' + g.rows.map(function (r) {
-        var ps = r.cells.map(function (c) { return c.p; }), mx = Math.max.apply(null, ps.filter(HX.num).concat([-1])), win = ps.filter(function (p) { return p === mx; }).length === 1 ? mx : null;
-        var dots = r.cells.map(function (c, k) { return HX.num(c.p) ? '<b style="left:' + Math.max(1.5, Math.min(98.5, c.p)).toFixed(1) + '%;background:' + colors[k] + '" data-tip="' + esc(r.label + ' · ' + c.txt + ' · ' + Math.round(c.p) + 'th percentile') + '"></b>' : ''; }).join('');
-        return '<div class="r"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="l">' + esc(r.label) + '</span><span class="vs">' + r.cells.map(function (c, k) { return '<span' + (win != null && c.p === win ? ' class="w" style="color:' + colors[k] + '"' : '') + '>' + c.txt + '</span>'; }).join('') + '</span><span class="trk"><s></s><s></s><s></s><s></s>' + dots + '</span></div>';
+        var ps = r.cells.map(function (c) { return c.p; }), mx = Math.max.apply(null, ps.filter(HX.num).concat([-1])), win = !r.neutral && ps.filter(function (p) { return p === mx; }).length === 1 ? mx : null;
+        var dots = r.cells.map(function (c, k) { return HX.num(c.p) ? '<b style="left:' + Math.max(1.5, Math.min(98.5, c.p)).toFixed(1) + '%;background:' + colors[k] + '" data-tip="' + esc(r.label + ' · ' + c.txt + ' · ' + T.ordinal(Math.round(c.p)) + ' percentile') + '"></b>' : ''; }).join('');
+        var tip = r.tip || (r.neutral ? 'A style measure: more is neither better nor worse, so it is not counted as an edge' : '');
+        return '<div class="r' + (r.neutral ? ' nt' : '') + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '><span class="l">' + esc(r.label) + '</span><span class="vs">' + r.cells.map(function (c, k) { return '<span' + (win != null && c.p === win ? ' class="w" style="color:' + colors[k] + '"' : '') + '>' + c.txt + '</span>'; }).join('') + '</span><span class="trk"><s></s><s></s><s></s><s></s>' + dots + '</span></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';
   };
+  /* style measures: shown, never counted as a win or bolded (usage, shot mix, volume of passes, running) */
+  var NEUTRAL = { usg: 1, tpar: 1, ftr: 1, passes: 1, sec_ast: 1, reb_chances: 1, dist: 1, speed: 1, touches: 1 };
 
   var RANGE = 'season';
   var PG = [
@@ -99,8 +144,8 @@
       ids = ids.filter(function (id) { return T.known(id); });   /* G11: NBA players only (no G League-only or college ids) */
       var R = ids.map(function (id) { return HX.row(id, L); }), n = R.length, thru = L && L.meta ? L.meta.through : T.meta.asof, asof = T.meta.asof, cols = CC.slice(0, n);
       var names = R.map(function (r) { return r.n; });
-      var html = T.page({ crumbs: [['Players', '#/players'], 'Compare'], title: n ? names.map(function (x) { return esc(HX.last(x)); }).join(' <span class="dim">vs</span> ') : 'Compare', sub: n ? '<span>' + esc(UI.list(names)) + '</span><span class="m">box thru ' + esc(T.day(thru)) + ' · ratings ' + esc(T.day(asof)) + '</span>' : '<span>Pick two or three players</span>' });
-      var add = n < 3 ? '<div class="addb"><span class="srch"><input class="in" id="cq" placeholder="+ Add a player to compare" autocomplete="off" spellcheck="false"><span class="qr" id="cqr" hidden></span></span>' + suggestions(R, L) + '</div>' : '';
+      var html = T.page({ crumbs: [['Players', '#/players'], 'Compare'], title: n ? names.map(function (x) { return esc(HX.last(x)); }).join(' <span class="dim">vs</span> ') : 'Compare', sub: n ? '<span class="m">box thru ' + esc(T.day(thru)) + ' · ratings ' + esc(T.day(asof)) + '</span>' : '<span>Pick two or three players</span>' });
+      var add = n < 3 ? '<div class="addb"><span class="srch"><input class="in" id="cq" placeholder="+ Add a player to compare" aria-label="Add a player to compare" role="combobox" aria-autocomplete="list" aria-controls="cqr" aria-expanded="false" autocomplete="off" spellcheck="false"><span class="qr" id="cqr" role="listbox" aria-label="Matching players" hidden></span></span>' + suggestions(R, L) + '</div>' : '';
 
       if (n < 2) {
         html += UI.section({ label: 'Compare <i>· pick players</i>', head: n ? 'Add one or two players to compare with <b>' + esc(R[0].n) + '</b>.' : 'Search for two or three players, or start from a suggestion.', body: add + (n ? tape(R, L) : '') });
@@ -123,8 +168,8 @@
       var wins = R.map(function () { return 0; }), edges = R.map(function () { return []; }), tot = 0;
       var poolPct = function (k, v) { if (!HX.num(v)) return null; var P = T.POOL, below = 0; P.forEach(function (p) { var x = k === 'net' ? T.net(p) : k === 'off' ? p.o : p.d; if (x < v) below++; }); return P.length > 1 ? below / (P.length - 1) * 100 : null; };
       var groups = [{ name: 'Impact', rows: ['net', 'off', 'def'].map(function (k) { return { label: { net: 'Net rating', off: 'Offense', def: 'Defense' }[k], k: k, cells: R.map(function (r) { return { txt: HX.fmt(k, r[k]), p: r.poss >= 250 ? poolPct(k, r[k]) : null }; }) }; }) }]
-        .concat(PG.map(function (g) { return { name: g[0], rows: g[1].map(function (x) { return { label: x[1], k: x[0], cells: R.map(function (r) { return { txt: HX.fmt(x[0], r[x[0]], true), p: r.pct ? r.pct[x[0]] : null }; }) }; }).filter(function (row) { return row.cells.some(function (c) { return HX.num(c.p); }); }) }; }));
-      groups.forEach(function (g) { g.rows.forEach(function (row) { var ps = row.cells.map(function (c) { return c.p; }); if (ps.filter(HX.num).length < 2) return; var mx = Math.max.apply(null, ps.filter(HX.num)); var w = ps.indexOf(mx); if (ps.filter(function (p) { return p === mx; }).length > 1) return; tot++; wins[w]++; edges[w].push(row); }); });
+        .concat(PG.map(function (g) { return { name: g[0], rows: g[1].map(function (x) { return { label: x[1], k: x[0], neutral: !!NEUTRAL[x[0]], cells: R.map(function (r) { return { txt: HX.fmt(x[0], r[x[0]], true), p: r.pct ? r.pct[x[0]] : null }; }) }; }).filter(function (row) { return row.cells.some(function (c) { return HX.num(c.p); }); }) }; }));
+      groups.forEach(function (g) { g.rows.forEach(function (row) { if (row.neutral) return; var ps = row.cells.map(function (c) { return c.p; }); if (ps.filter(HX.num).length < 2) return; var mx = Math.max.apply(null, ps.filter(HX.num)); var w = ps.indexOf(mx); if (ps.filter(function (p) { return p === mx; }).length > 1) return; tot++; wins[w]++; edges[w].push(row); }); });
       var lead = wins.indexOf(Math.max.apply(null, wins)), ph = tot ? '<b>' + esc(R[lead].n) + '</b> is ahead in ' + wins[lead] + ' of ' + tot + ' measures' : 'Percentiles need 10+ games and 15+ minutes a game.';
       if (tot) { var o = R.map(function (r, k) { return k; }).filter(function (k) { return k !== lead && edges[k].length; }).map(function (k) { var e = edges[k].slice().sort(function (x, y) { return (y.cells[k].p - Math.max.apply(null, y.cells.filter(function (c, j) { return j !== k && HX.num(c.p); }).map(function (c) { return c.p; }))) - (x.cells[k].p - Math.max.apply(null, x.cells.filter(function (c, j) { return j !== k && HX.num(c.p); }).map(function (c) { return c.p; }))); }); var lb = function (x) { return x.label.replace(/ \(.*\)/, '').toLowerCase(); }; return { n: esc(HX.last(R[k].n)), e: e.map(lb) }; });
         /* G3: one line ≤ 90 characters: drop edges, then other players, until it fits */
@@ -132,53 +177,63 @@
         [2, 1].forEach(function (ne) { for (var m = o.length; m >= 1; m--) cand.push(ph + '; ' + o.slice(0, m).map(function (x) { return x.n + ' leads in ' + UI.list(x.e.slice(0, ne)); }).join('; ') + '.'); });
         cand.push(ph + '.');
         ph = cand.filter(function (h) { return len(h) <= 90; })[0] || cand[cand.length - 1]; }
-      html += UI.section({ label: 'Percentiles <i>· vs qualified players</i>', meta: UI.asof(thru, 'thru '), head: ph, body: '<div class="legend2">' + R.map(function (r, k) { return '<span><i style="background:' + cols[k] + '"></i>' + esc(r.n) + '</span>'; }).join('') + '</div>' + HX.ptracks(groups, cols) });
+      html += UI.section({ label: 'Percentiles <i>· vs qualified players</i>', meta: UI.asof(thru, 'thru '), head: ph, body: HX.ptracks(groups, cols, { names: names }) + '<p class="nkey">Bold = the better percentile. Grey labels are style measures (usage, shot mix, passes, running): shown, not counted.</p>' });
 
-      /* ---------- stat bars (G1: one row per stat, a bar per player, the best side solid) ---------- */
-      var lastSeason = function (r) { var s = L && L.seasons && L.seasons[r.id]; if (!s) return null; for (var i = s.length - 1; i >= 0; i--) if (s[i][0] === ((L.meta && L.meta.prev) || '2025-26')) return s[i]; return null; };
-      var prevRow = function (r) { var x = lastSeason(r); return x ? { gp: x[2], pts: x[4], reb: x[5], ast: x[6], ts: x[9] } : {}; };
-      var PR = R.map(prevRow);
-      var cell = function (k, v, r) { return k === 'net' ? HX.fmt('net', v) + (r && r.rank ? T.rk(r.rank, T.POOL.length) : '') : HX.fmt(k, v, true); };
-      var bars = '<div class="cmb" style="--n:' + n + '"><div></div>' + R.map(function (r, k) { return '<div class="hd"><i style="background:' + cols[k] + '"></i>' + esc(HX.short(r.n)) + '</div>'; }).join('');
-      var brow = function (label, vs, k, dir, cellFn, tip) {
-        var ok = vs.filter(HX.num); if (!ok.length) return '';
-        var signed = ok.some(function (v) { return v < 0; }) || k === 'net' || k === 'off' || k === 'def' || k === 'pm';
-        var mx = Math.max.apply(null, ok.map(Math.abs)) || 1, best = dir && ok.length > 1 ? (dir > 0 ? Math.max : Math.min).apply(null, ok) : null;
-        var uniq = best != null && vs.filter(function (v) { return v === best; }).length === 1;
-        return '<div class="l"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '>' + esc(label) + '</div>' + vs.map(function (v, j) {
-          var w = HX.num(v) ? Math.abs(v) / mx * (signed ? 50 : 100) : 0, pos = signed ? (v >= 0 ? 'left:50%;width:' + w.toFixed(1) + '%' : 'left:' + (50 - w).toFixed(1) + '%;width:' + w.toFixed(1) + '%') : 'left:0;width:' + w.toFixed(1) + '%';
-          return '<div class="c' + (uniq && v === best ? ' w' : '') + '" style="--c:' + cols[j] + '"><b>' + (cellFn ? cellFn(v, j) : HX.fmt(k, v, true)) + '</b><span class="br">' + (signed ? '<s></s>' : '') + (HX.num(v) ? '<i style="' + pos + '"></i>' : '') + '</span></div>';
-        }).join('');
-      };
-      var SR = [
-        ['Rating · per 100', [['net', 'Net rating', 1], ['off', 'Offense', 1], ['def', 'Defense', 1]]],
-        ['Per game', [['gp', 'Games', 0], ['mpg', 'Minutes', 0], ['pts', 'Points', 1], ['reb', 'Rebounds', 1], ['ast', 'Assists', 1], ['stl', 'Steals', 1], ['blk', 'Blocks', 1], ['tov', 'Turnovers', -1], ['pm', 'Plus-minus', 1]]],
-        ['Shooting', [['ts', 'True shooting', 1], ['efg', 'Effective FG%', 1], ['fgp', 'FG%', 1], ['fg3', '3P%', 1], ['tpa', '3PA', 0], ['ft', 'FT%', 1], ['fta', 'FTA', 0]]],
-        ['Role', [['usg', 'Usage', 0], ['ast_pct', 'Assist %', 1], ['tov_pct', 'Turnover %', -1], ['orb_pct', 'Off. rebound %', 1], ['drb_pct', 'Def. rebound %', 1], ['touches', 'Touches', 0]]]
-      ];
-      SR.forEach(function (g) {
-        var rows = g[1].map(function (x) { return brow(x[1], R.map(function (r) { return r[x[0]]; }), x[0], x[2], x[0] === 'net' ? function (v, j) { return cell('net', v, R[j]); } : null); }).join('');
-        if (rows) bars += '<div class="gh">' + esc(g[0]) + '</div>' + rows;
-      });
-      var prevName = (L && L.meta && L.meta.prev) || '2025-26';
-      var prows = [['gp', 'Games', 0], ['pts', 'Points', 1], ['reb', 'Rebounds', 1], ['ast', 'Assists', 1], ['ts', 'True shooting', 1]].map(function (x) { return brow(x[1], PR.map(function (p) { return p[x[0]]; }), x[0], x[2], function (v) { return HX.num(v) ? T.fx(v, x[0] === 'gp' ? 0 : 1) + (x[0] === 'ts' ? '%' : '') : DASH; }); }).join('');
-      if (prows) bars += '<div class="gh">' + esc(prevName) + ' season</div>' + prows;
-      bars += '</div>';
-      var gaps = ['pts', 'reb', 'ast'].map(function (k) { var vs = R.map(function (r) { return r[k]; }); if (vs.filter(HX.num).length < 2) return null; var mx = Math.max.apply(null, vs.filter(HX.num)); return { k: k, who: R[vs.indexOf(mx)] }; }).filter(Boolean);
-      var byWho = []; gaps.forEach(function (g) { var e = byWho.filter(function (b) { return b.r === g.who; })[0]; if (!e) byWho.push(e = { r: g.who, ks: [] }); e.ks.push({ pts: 'points', reb: 'rebounds', ast: 'assists' }[g.k]); });
-      var sh = byWho.length ? byWho.map(function (b, i) { return (i ? '' : '') + '<b>' + esc(HX.last(b.r.n)) + '</b> ' + (i ? 'in ' : 'leads in ') + UI.list(b.ks); }).join('; ') + ' per game.' : 'No 2026-27 box scores for these players.';
-      html += UI.section({ label: 'Side by side <i>· ' + esc((L && L.meta && L.meta.season) || '') + '</i>', meta: UI.asof(thru, 'thru '), head: sh, body: bars + '<p class="note">Solid bar = the better of the ' + (n === 2 ? 'two' : 'three') + ' (lower is better for turnovers). Rating bars run left of centre when below average.</p>' });
-
-      /* ---------- shot diets ---------- */
+      /* ---------- shot diets: hex maps + diet bars side by side, one legend, one merged zone table (folded) ---------- */
       var share = function (r, ks) { if (!r.zone) return null; var t = 0, s = 0; UI.ZONES.forEach(function (z) { var v = (r.zone[z[0]] || [0, 0])[1]; t += v; if (ks.indexOf(z[0]) >= 0) s += v; }); return t ? s / t * 100 : null; };
       var rim = R.map(function (r) { return share(r, ['rim']); }), thr = R.map(function (r) { return share(r, ['c3', 'ab3']); }), dh;
       if (rim.filter(HX.num).length >= 2) {
         var ri = rim.indexOf(Math.max.apply(null, rim.filter(HX.num))), ti = thr.indexOf(Math.max.apply(null, thr.filter(HX.num)));
         dh = '<b>' + esc(HX.last(R[ri].n)) + '</b> takes the most shots at the rim (' + Math.round(rim[ri]) + '%)' + (ti !== ri ? '; <b>' + esc(HX.last(R[ti].n)) + '</b> the most threes (' + Math.round(thr[ti]) + '%).' : ' and the most threes (' + Math.round(thr[ti]) + '%).');
       } else dh = 'Shot diets need 2026-27 shots for at least two of these players.';
+      var ZR = R.map(function (r) { return r.zone ? UI.zones(r.zone, L.lg.zone) : null; });
+      var ztab = '';
+      if (ZR.filter(Boolean).length) {
+        var lgz = (ZR.filter(Boolean)[0] || []);
+        ztab = '<details class="more"><summary>Zone table <span>share of shots · FG% · vs league, by zone</span></summary><div class="zw"><table class="ztab"><thead><tr><th></th><th></th>' + R.map(function (r, k) { return '<th class="zp gp" colspan="3"><i style="background:' + cols[k] + '"></i>' + esc(HX.last(r.n)) + '</th>'; }).join('') + '</tr><tr><th>Zone</th><th>League</th>' + R.map(function () { return '<th class="gp">Share</th><th>FG%</th><th>±</th>'; }).join('') + '</tr></thead><tbody>' +
+          lgz.map(function (z0, zi) {
+            return '<tr><td>' + esc(z0.label) + '</td><td class="mu">' + (HX.num(z0.lg) ? T.pct(z0.lg, 1) : DASH) + '</td>' + ZR.map(function (zs) {
+              if (!zs) return '<td class="gp mu">' + DASH + '</td><td></td><td></td>';
+              var tot = zs.reduce(function (a, z) { return a + (z.fga || 0); }, 0), z = zs[zi], fg = z.fga ? z.fgm / z.fga : null, d = fg != null && HX.num(z.lg) ? fg - z.lg : null;
+              return '<td class="gp">' + (tot ? T.pct(z.fga / tot) : DASH) + '</td><td data-tip="' + esc(z.fgm + ' of ' + z.fga) + '">' + (fg == null ? DASH : T.pct(fg, 1)) + '</td><td class="' + T.cls(d, 0.0005) + '">' + (d == null ? DASH : T.sg(d * 100, 1)) + '</td>';
+            }).join('') + '</tr>';
+          }).join('') + '</tbody></table></div></details>';
+      }
       html += UI.section({ label: 'Shot diet <i>· 2026-27</i>', meta: UI.asof(thru, 'thru '), head: dh, body: '<div class="shots" style="grid-template-columns:repeat(' + n + ', minmax(0, 1fr))">' + R.map(function (r, k) {
-        return '<div><h4><i style="background:' + cols[k] + '"></i>' + T.plink(r.id, r.n, 'shooting') + '<span>' + (r.zone ? UI.ZONES.reduce(function (s, z) { return s + (r.zone[z[0]] || [0, 0])[1]; }, 0) + ' FGA' : 'no shots') + '</span></h4><div class="cmap" data-pid="' + r.id + '">' + (r.stats ? UI.skel(260) : UI.empty('No shots', 'No 2026-27 games')) + '</div>' + (r.zone ? UI.diet({ zone: r.zone, lg: L.lg.zone, table: true }) : '') + '</div>';
-      }).join('') + '</div>' + UI.courtLegend('hex') });
+        return '<div><h4><i style="background:' + cols[k] + '"></i>' + T.plink(r.id, r.n, 'shooting') + '<span>' + (r.zone ? UI.ZONES.reduce(function (s, z) { return s + (r.zone[z[0]] || [0, 0])[1]; }, 0) + ' FGA' : 'no shots') + '</span></h4><div class="cmap" data-pid="' + r.id + '">' + (r.stats ? UI.skel(260) : UI.empty('No shots', 'No 2026-27 games')) + '</div>' + (r.zone ? UI.diet({ zone: r.zone, lg: L.lg.zone, table: false }) : '') + '</div>';
+      }).join('') + '</div>' + UI.courtLegend('hex') + '<p class="note">Bars under each map: width = share of his shots, coloured like the map (FG% vs league in that zone, ±10 points).</p>' + ztab });
+
+      /* ---------- per-game box (folded): butterfly bars for two players, stacked bars for three; each stat runs from zero
+         to the qualified pool's 95th percentile, so length reads against the league; the better value is bold ---------- */
+      var lastSeason = function (r) { var s = L && L.seasons && L.seasons[r.id]; if (!s) return null; for (var i = s.length - 1; i >= 0; i--) if (s[i][0] === ((L.meta && L.meta.prev) || '2025-26')) return s[i]; return null; };
+      var prevRow = function (r) { var x = lastSeason(r); return x ? { gp: x[2], pts: x[4], reb: x[5], ast: x[6], ts: x[9] } : {}; };
+      var PR = R.map(prevRow), QP = HX.rows(L).filter(function (r) { return r.q; }), P95 = {};
+      var p95 = function (k) { if (P95[k] == null) { var vs = QP.map(function (r) { return Math.abs(r[k]); }).filter(HX.num).sort(function (x, y) { return x - y; }); P95[k] = vs.length ? vs[Math.floor(0.95 * (vs.length - 1))] : 0; } return P95[k]; };
+      var bline = function (label, vs, k, dir, fmtv, scaleK) {
+        var ok = vs.filter(HX.num); if (!ok.length) return '';
+        var best = dir && ok.length > 1 ? (dir > 0 ? Math.max : Math.min).apply(null, ok) : null, uniq = best != null && vs.filter(function (v) { return v === best; }).length === 1;
+        var sc = scaleK === false ? 0 : Math.max(typeof scaleK === 'number' ? scaleK : p95(scaleK || k), Math.max.apply(null, ok.map(Math.abs))) || 0;
+        var cellOf = function (v, j, side) {
+          var w = sc && HX.num(v) ? Math.abs(v) / sc * 100 : 0, bar = '<span class="br">' + (w ? '<i class="' + (v < 0 ? 'ng' : '') + '" style="width:' + w.toFixed(1) + '%"></i>' : '') + '</span>';
+          return '<div class="c ' + side + (uniq && v === best ? ' w' : '') + '" style="--c:' + cols[j] + '"><b>' + (HX.num(v) ? (fmtv ? fmtv(v) : HX.fmt(k, v, true)) : DASH) + '</b>' + bar + '</div>';
+        };
+        if (n === 2) return cellOf(vs[0], 0, 'a') + '<div class="l">' + esc(label) + '</div>' + cellOf(vs[1], 1, 'b');
+        return '<div class="l">' + esc(label) + '</div><div class="cs">' + vs.map(function (v, j) { return cellOf(v, j, 'b'); }).join('') + '</div>';
+      };
+      var BOX = [['gp', 'Games', 0], ['mpg', 'Minutes', 0], ['pts', 'Points', 1], ['reb', 'Rebounds', 1], ['ast', 'Assists', 1], ['stl', 'Steals', 1], ['blk', 'Blocks', 1], ['tov', 'Turnovers', -1], ['pm', 'Plus-minus', 1], ['fga', 'FGA', 0], ['tpa', '3PA', 0], ['fta', 'FTA', 0]];
+      var season = (L && L.meta && L.meta.season) || '2026-27', prevName = (L && L.meta && L.meta.prev) || '2025-26';
+      var body = BOX.map(function (x) { return bline(x[1], R.map(function (r) { return r[x[0]]; }), x[0], x[2]); }).join('');
+      var prows = [['gp', 'Games', 0], ['pts', 'Points', 1], ['reb', 'Rebounds', 1], ['ast', 'Assists', 1], ['ts', 'True shooting', 1]].map(function (x) { return bline(x[1], PR.map(function (p) { return p[x[0]]; }), x[0], x[2], function (v) { return T.fx(v, x[0] === 'gp' ? 0 : 1) + (x[0] === 'ts' ? '%' : ''); }, x[0] === 'ts' ? false : x[0] === 'gp' ? 82 : x[0]); }).join('');
+      var hd = n === 2 ? '<div class="hd a">' + esc(HX.short(R[0].n)) + '<i style="background:' + cols[0] + '"></i></div><div></div><div class="hd"><i style="background:' + cols[1] + '"></i>' + esc(HX.short(R[1].n)) + '</div>'
+        : '<div class="hd">' + R.map(function (r, k) { return '<span><i style="background:' + cols[k] + '"></i>' + esc(HX.short(r.n)) + '</span>'; }).join('') + '</div>';
+      var grid = function (gh, rows) { return '<div class="' + (n === 2 ? 'bfy' : 'stk') + '">' + hd + (gh ? '<div class="gh">' + gh + '</div>' : '') + rows + '</div>'; };
+      var bars = body ? grid(esc(season) + ' per game', body) : UI.empty('No box scores', 'No ' + esc(season) + ' games for these players');
+      var gaps = ['pts', 'reb', 'ast'].map(function (k) { var vs = R.map(function (r) { return r[k]; }); if (vs.filter(HX.num).length < 2) return null; var mx = Math.max.apply(null, vs.filter(HX.num)); return { k: k, who: R[vs.indexOf(mx)] }; }).filter(Boolean);
+      var byWho = []; gaps.forEach(function (g) { var e = byWho.filter(function (b) { return b.r === g.who; })[0]; if (!e) byWho.push(e = { r: g.who, ks: [] }); e.ks.push({ pts: 'points', reb: 'rebounds', ast: 'assists' }[g.k]); });
+      var sh = byWho.length ? byWho.map(function (b, i) { return '<b>' + esc(HX.last(b.r.n)) + '</b> ' + (i ? 'in ' : 'leads in ') + UI.list(b.ks); }).join('; ') + ' per game.' : 'No ' + esc(season) + ' box scores for these players.';
+      html += UI.section({ label: 'Box score <i>· per game</i>', meta: UI.asof(thru, 'thru '), head: sh, body: bars +
+        '<p class="note">Bars run from zero to the league\'s 95th percentile among qualified players (an outline bar is below zero). Bold = the better value; fewer turnovers is better.</p>' +
+        (prows ? UI.fold({ label: esc(prevName) + ' season', count: 'GP · pts · reb · ast · TS%', id: 'cmp.prevbox', body: grid('', prows) }) : '') });
 
       root.innerHTML = html;
       wireSearch();
@@ -237,11 +292,12 @@
         var paint = function () {
           build();
           if (!series.length) { el.innerHTML = UI.empty('No ratings to draw', 'These players have no 2026-27 games on file.'); root.querySelector('#cgh').textContent = 'No game-day ratings on file.'; return; }
-          UI.line(el, { series: series, h: 300, xticks: T.dayTicks, xfmt: function (d) { return T.dayY(T.dayN(Math.round(d))); }, yfmt: function (v) { return T.sg(v, 1); }, zero: 'auto', area: false });
+          var refs = [9, 49].filter(function (i) { return T.POOL[i]; }).map(function (i) { return { y: +T.net(T.POOL[i]).toFixed(2), label: i === 9 ? 'top 10' : 'top 50', color: 'var(--mu)' }; });
+          UI.line(el, { series: series, h: 300, refs: refs, xticks: T.dayTicks, xfmt: function (d) { return T.dayY(T.dayN(Math.round(d))); }, yfmt: function (v) { return T.sg(v, 1); }, zero: 'auto', area: false });
           var h = chg.length ? 'Since opening night: ' + UI.list(chg.map(function (c) { return esc(HX.last(c.r.n)) + ' <b class="' + T.cls(c.d, 0.05) + '">' + T.sg(c.d, 1) + '</b>'; })) + '.' : 'No 2026-27 games on file for these players.';
           root.querySelector('#cgh').innerHTML = h;
           var miss = chg.filter(function (c) { return c.gaps; });
-          root.querySelector('#cgn').innerHTML = 'One point per game played; the line breaks where a player missed more than ' + GAP + ' days' + (miss.length ? ' (' + UI.list(miss.map(function (c) { return esc(HX.last(c.r.n)); })) + ')' : '') + '.' + (RANGE !== 'season' ? ' Earlier seasons use the daily curve, broken at each off-season.' : '');
+          root.querySelector('#cgn').innerHTML = 'Dashed lines: the 10th and 50th best ratings in the league today. One point per game played; the line breaks where a player missed more than ' + GAP + ' days' + (miss.length ? ' (' + UI.list(miss.map(function (c) { return esc(HX.last(c.r.n)); })) + ')' : '') + '.' + (RANGE !== 'season' ? ' Earlier seasons use the daily curve, broken at each off-season.' : '');
         };
         if (RANGE === 'season') paint(); else needPD().then(function () { if (alive) paint(); });
       }
@@ -254,8 +310,9 @@
         var rest = ids.filter(function (x) { return x !== r.id; }), tm = T.TM[r.t], pos = (L && L.players && L.players[r.id] && L.players[r.id].pos5) || r.bk || r.pos || '';
         var big = UI.inums([{ v: HX.fmt('net', r.net), l: 'rating', rank: r.rank || null, of: T.POOL.length, tone: T.cls(r.net, 0.05), tip: 'Net rating: points per 100 possessions vs average' }], { size: 'lg' });
         var small = UI.inums([{ v: HX.fmt('pts', r.pts), l: 'pts' }, { v: HX.fmt('reb', r.reb), l: 'reb' }, { v: HX.fmt('ast', r.ast), l: 'ast' }, { v: HX.num(r.ts) ? T.fx(r.ts, 1) + '%' : DASH, l: 'TS' }], { size: 'sm' });
-        return '<div class="tp" style="--cc:' + CC[k] + ';--tc:' + (r.t && T.TM[r.t] ? T.color(r.t) : 'var(--ln2)') + '"><a class="x" href="' + T.href('compare', rest) + '" data-tip="Remove" aria-label="Remove">×</a>' +
-          '<div class="id">' + UI.face({ id: r.id, n: r.n, t: r.t }, 76, { round: true }) + '<div style="min-width:0"><div class="kk">' + (r.t ? UI.logo(r.t, 16) + esc(tm ? tm.city + ' ' + tm.name : r.t) : '') + (pos ? ' · ' + esc(pos) : '') + (HX.num(r.age) ? ' · ' + T.fx(r.age, 1) : '') + '</div><a class="nm" href="' + T.href('player', [r.id]) + '">' + esc(r.n) + '</a></div></div>' +
+        var meta = [r.t ? '<a href="' + T.href('team', [r.t]) + '">' + esc(tm ? tm.city + ' ' + tm.name : r.t) + '</a>' : '', pos ? esc(pos) : '', HX.num(r.age) ? 'age ' + Math.floor(r.age) : ''].filter(Boolean).join(' · ');
+        return '<div class="tp" style="--cc:' + CC[k] + ';--tc:' + (r.t && T.TM[r.t] ? T.color(r.t) : 'var(--ln2)') + '"><a class="x" href="' + T.href('compare', rest) + '" data-tip="Remove" aria-label="' + esc('Remove ' + r.n + ' from comparison') + '">×</a>' +
+          '<div class="id">' + UI.face({ id: r.id, n: r.n, t: r.t }, 76, { round: true }) + '<div style="min-width:0"><a class="nm" href="' + T.href('player', [r.id]) + '"><i></i><span>' + esc(r.n) + '</span></a><div class="mt">' + (r.t ? UI.logo(r.t, 16) : '') + meta + '</div></div></div>' +
           big + small + '</div>';
       }).join('') + '</div>';
     }
@@ -276,16 +333,16 @@
     function wireSearch() {
       var q = root.querySelector('#cq'), qr = root.querySelector('#cqr'), hits = [], hi = 0;
       if (!q) return;
-      function paint() { qr.innerHTML = hits.length ? hits.map(function (id, i) { var p = T.P[id]; return '<a data-id="' + id + '" class="' + (i === hi ? 'on' : '') + '">' + UI.face({ id: id, n: T.pname(id), t: p ? p.t : null }, 26, { round: true, logo: false }) + esc(T.pname(id)) + '<span>' + esc(p ? (p.t || '') + ' · ' + (p.bk || '') : 'past') + '</span></a>'; }).join('') : '<div class="empty" style="padding:10px">No match</div>'; qr.hidden = !q.value.trim(); }
+      function paint() { qr.innerHTML = hits.length ? hits.map(function (id, i) { var p = T.P[id]; return '<a data-id="' + id + '" id="cqo' + i + '" role="option" aria-selected="' + (i === hi) + '" class="' + (i === hi ? 'on' : '') + '">' + UI.face({ id: id, n: T.pname(id), t: p ? p.t : null }, 26, { round: true, logo: false }) + esc(T.pname(id)) + '<span>' + esc(p ? (p.t || '') + ' · ' + (p.bk || '') : 'past') + '</span></a>'; }).join('') : '<div class="empty" style="padding:10px">No match</div>'; qr.hidden = !q.value.trim(); q.setAttribute('aria-expanded', String(!qr.hidden)); if (hits.length && !qr.hidden) q.setAttribute('aria-activedescendant', 'cqo' + hi); else q.removeAttribute('aria-activedescendant'); }
       function add(id) { ctx.go(T.href('compare', ids.concat([+id]))); }
       q.addEventListener('input', function () { hits = q.value.trim().length >= 2 ? T.searchPlayers(q.value, 12).filter(function (id) { return ids.indexOf(+id) < 0 && T.known(id); }).slice(0, 8) : []; hi = 0; paint(); });
       q.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown') { e.preventDefault(); hi = Math.min(hits.length - 1, hi + 1); paint(); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, hi - 1); paint(); }
         else if (e.key === 'Enter' && hits[hi] != null) { e.preventDefault(); add(hits[hi]); }
-        else if (e.key === 'Escape') { q.value = ''; qr.hidden = true; q.blur(); }
+        else if (e.key === 'Escape') { q.value = ''; qr.hidden = true; q.setAttribute('aria-expanded', 'false'); q.blur(); }
       });
-      q.addEventListener('blur', function () { setTimeout(function () { qr.hidden = true; }, 150); });
+      q.addEventListener('blur', function () { setTimeout(function () { qr.hidden = true; q.setAttribute('aria-expanded', 'false'); }, 150); });
       qr.addEventListener('mousedown', function (e) { var a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); add(a.dataset.id); } });
     }
     return function () { alive = false; stops.forEach(function (f) { f(); }); };

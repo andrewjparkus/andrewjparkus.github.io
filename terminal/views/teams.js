@@ -10,7 +10,6 @@
     '.v-teams .tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 84px; gap: 3px 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--ln); position: relative; background: color-mix(in srgb, var(--tc) 5%, transparent); }',
     'html[data-theme="paper"] .v-teams .tr { background: color-mix(in srgb, var(--tc) 3.5%, transparent); }',
     '.v-teams .tr:first-child { border-top: 0; }',
-    '.v-teams .tr::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tc); opacity: .75; }',
     '.v-teams .tr:hover { background: color-mix(in srgb, var(--tc) 14%, var(--pn2)); }',
     '.v-teams .tr .lg { width: 28px; height: 28px; grid-row: span 2; }',
     '.v-teams .tr .n1 { font: 650 12.5px/1 var(--mono); color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: baseline; gap: 7px; }',
@@ -24,8 +23,8 @@
     '.v-teams .sxh { flex-wrap: wrap; row-gap: 8px; } .v-teams .sxr { max-width: 100%; overflow-x: auto; }',
     /* four factors: small multiples */
     '.v-teams .ffm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 36px; }',
-    '.v-teams .ffc h4 { font: 700 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--tx); margin: 0 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--ln2); display: flex; justify-content: space-between; }',
-    '.v-teams .ffc h4 i { font-style: normal; color: var(--mu); letter-spacing: .06em; font-weight: 500; }',
+    '.v-teams .ffc h3 { font: 700 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--tx); margin: 0 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--ln2); display: flex; justify-content: space-between; }',
+    '.v-teams .ffc h3 i { font-style: normal; color: var(--mu); letter-spacing: .06em; font-weight: 500; }',
     '.v-teams .ffp { padding: 10px 0 4px; border-bottom: 1px solid var(--ln); }',
     '.v-teams .ffp .fh { display: flex; align-items: baseline; gap: 10px; font: 500 13px var(--sans); color: var(--tx); }',
     '.v-teams .ffp .fh small { font: 10.5px var(--mono); color: var(--mu); white-space: nowrap; } .v-teams .ffp .fh { flex-wrap: wrap; row-gap: 2px; }',
@@ -99,14 +98,16 @@
       placed.push(p);
     });
     var my = Math.max.apply(null, pts.map(function (p) { return Math.abs(p.y); })) + r + 2, top = 6, cy = top + my, Hh = Math.round(top + 2 * my + 20), ax = Hh - 16;
-    var s = '<svg class="sw" width="' + w + '" height="' + Hh + '" viewBox="0 0 ' + w + ' ' + Hh + '">';
+    var s = '<svg class="sw" width="' + w + '" height="' + Hh + '" viewBox="0 0 ' + w + ' ' + Hh + '" role="group" aria-label="' + esc(f[1] + ' (' + f[2] + '), all 30 teams, better to the right') + '">';
     UI.ticks(Math.min(lo, hi), Math.max(lo, hi), Math.max(3, Math.floor(w / 120))).forEach(function (t) { var x = X(t); if (x < ml || x > w - mr) return; s += '<line class="gl" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + top + '" y2="' + ax + '"/><text class="tk" x="' + x.toFixed(1) + '" y="' + (Hh - 3) + '" text-anchor="middle">' + T.fx(t, 0) + '</text>'; });
     s += '<line class="ax" x1="' + ml + '" x2="' + (w - mr) + '" y1="' + ax + '" y2="' + ax + '"/>';
     var avg = mean(rows), xa = X(avg);
     s += '<line class="avg" x1="' + xa.toFixed(1) + '" x2="' + xa.toFixed(1) + '" y1="' + (top - 2) + '" y2="' + ax + '"/>';
     pts.forEach(function (p) {
       var t = p.d.tri, col = T.color(t), x = p.x.toFixed(1), y = (cy + p.y).toFixed(1), lr = r * 0.74;
-      s += '<a href="#/team/' + t + '" data-t="' + t + '" data-tip="' + esc(t + ' · ' + f[2] + ' ' + T.fx(p.d.v, 1) + ' ' + T.rank(p.d.rk) + ' · league ' + T.fx(avg, 1)) + '">' +
+      var tip = t + ' · ' + f[2] + ' ' + T.fx(p.d.v, 1) + ' ' + T.rank(p.d.rk) + ' · league ' + T.fx(avg, 1);
+      /* out of the tab order (the division grid holds the team links); named for screen readers */
+      s += '<a href="#/team/' + t + '" tabindex="-1" aria-label="' + esc(tip) + '" data-t="' + t + '" data-tip="' + esc(tip) + '">' +
         '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" style="stroke:' + col + '"/>' +
         (T.LOGO[t] ? '<image href="' + T.lsrc(t) + '" x="' + (p.x - lr).toFixed(1) + '" y="' + (cy + p.y - lr).toFixed(1) + '" width="' + (2 * lr).toFixed(1) + '" height="' + (2 * lr).toFixed(1) + '"/>' : '') +
         '<text class="lab" x="' + x + '" y="' + (cy + p.y - r - 4).toFixed(1) + '" text-anchor="' + (p.x < 60 ? 'start' : p.x > w - 60 ? 'end' : 'middle') + '">' + T.fx(p.d.v, 1) + ' ' + T.rank(p.d.rk) + '</text></a>';
@@ -133,7 +134,7 @@
         var grid = CONF.map(function (c) {
           return '<div class="cfl">' + c[1] + '</div><div class="dvg">' + c[2].map(function (d) {
             var ts = d[1].map(function (k) { return T.TM[k]; }).filter(Boolean).sort(function (a, b) { return (sd[a.tri] || 99) - (sd[b.tri] || 99); });
-            return UI.card({ title: d[0], meta: 'W-L · rating', flush: true, body: ts.map(function (t) {
+            return UI.card({ title: d[0], flush: true, body: ts.map(function (t) {
               var f = T.form(t.tri, 5), net = t.r ? t.r[0] : null;
               return '<a class="tr" href="#/team/' + t.tri + '" style="--tc:' + T.color(t.tri) + '">' + UI.logo(t.tri, 28) + '<span class="n1">' + t.tri + '<span>' + esc(t.name) + '</span></span>' +
                 '<span class="n2">' + T.ordinal(sd[t.tri]) + ' ' + c[0] + (f.games.length ? UI.form(f.games, { small: true }) : '') + '</span>' +
@@ -141,7 +142,7 @@
             }).join('') });
           }).join('') + '</div>';
         }).join('');
-        var s1 = UI.section({ label: 'Divisions <i>· 2026-27</i>', meta: UI.asof(m.asof), head: h1, body: grid });
+        var s1 = UI.section({ label: 'Divisions <i>· W-L · rating (rank)</i>', meta: UI.asof(m.asof), head: h1, body: grid });
         /* offense × defense */
         var both = rated.filter(function (t) { return t.r[1] > 0 && t.r[2] > 0; }), bo = rated.slice().sort(function (a, b) { return b.r[1] - a.r[1]; })[0], bd = rated.slice().sort(function (a, b) { return b.r[2] - a.r[2]; })[0];
         var h2 = fit(['<b>' + both.length + ' teams</b> are above average on both ends', '<b>' + (bo ? bo.tri : DASH) + '</b> has the best offense (' + T.sg(bo && bo.r[1], 1) + '), <b>' + (bd ? bd.tri : DASH) + '</b> the best defense (' + T.sg(bd && bd.r[2], 1) + ')']);
@@ -189,7 +190,7 @@
           stopFf = UI.mount(ffEl, function (w) {
             var cw = w >= 900 ? (w - 36) / 2 : w;
             function col(title, list) {
-              return '<div class="ffc"><h4>' + title + '<i>worse ← · → better</i></h4>' + list.map(function (f) {
+              return '<div class="ffc"><h3>' + title + '<i>worse ← · → better</i></h3>' + list.map(function (f) {
                 var rows = factor(L, f), b = rows.slice().sort(function (x, y) { return f[3] ? x.v - y.v : y.v - x.v; })[0];
                 return '<div class="ffp"><div class="fh">' + f[1] + ' <small>' + f[2] + (f[3] ? ' · lower is better' : '') + '</small><span class="fx">best <b><a href="#/team/' + b.tri + '">' + b.tri + '</a></b> ' + T.fx(b.v, 1) + ' · league ' + T.fx(mean(rows), 1) + '</span></div>' + swarm(rows, f, Math.floor(cw)) + '</div>';
               }).join('') + '</div>';

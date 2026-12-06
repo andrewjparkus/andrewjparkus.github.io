@@ -12,25 +12,26 @@
   css.textContent = [
     '.v-games .drail { margin: 2px 0 26px; }',
     /* card grid */
-    '.v-games .gg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 390px), 1fr)); gap: 14px; }',
+    '.v-games .gg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 14px; }',
+    '.v-games .gg.one { grid-template-columns: minmax(0, 640px); }',
     '.v-games .gcd { --tca: var(--ln2); --tch: var(--ln2); background: var(--pn); border: 1px solid var(--ln); border-radius: 3px; padding: 12px 15px 12px; cursor: pointer; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; container-type: inline-size; }',
     '.v-games .gcd::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--tca) 0 50%, var(--tch) 50% 100%); opacity: .85; }',
     '.v-games .gcd:hover { border-color: var(--ln2); background: var(--pn2); }',
     '.v-games .gch { display: flex; align-items: center; gap: 8px; font: 600 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mu); margin-bottom: 8px; min-height: 17px; }',
     '.v-games .gch .r { margin-left: auto; display: flex; gap: 6px; align-items: center; }',
-    '.v-games .gch .ft { color: var(--tx2); }',
+    '.v-games .gch .ft { color: var(--tx2); } .v-games .gch a.ft:hover { color: var(--am); }',
     '.v-games .tr { display: grid; align-items: center; gap: 0 8px; padding: 4px 0; }',
     '.v-games .tr .tn { display: flex; align-items: center; gap: 9px; min-width: 0; color: inherit; }',
     '.v-games .tr .tn img.lg { flex: none; }',
     '.v-games .tr .tn b { font: 650 13px/1 var(--mono); color: var(--tx); letter-spacing: .02em; }',
     '.v-games .tr .tn span { font: 500 13px/1 var(--sans); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-    '.v-games .tr .tn small { font: 10.5px/1 var(--mono); color: var(--dim); white-space: nowrap; flex: none; }',
+    '.v-games .tr .tn small { font: 10.5px/1 var(--mono); color: var(--mu); white-space: nowrap; flex: none; }',
     '.v-games .tr .q { font: 11px var(--mono); color: var(--mu); text-align: right; font-variant-numeric: tabular-nums; }',
     '.v-games .tr .q.hq { color: var(--tx2); }',
     '.v-games .tr .sc { font: 600 22px/1 var(--mono); text-align: right; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }',
     '.v-games .tr.lo .sc, .v-games .tr.lo .tn b { color: var(--mu); }',
     '.v-games .tr.hd { padding: 0 0 1px; }',
-    '.v-games .tr.hd .q { font-size: 9px; color: var(--dim); letter-spacing: .08em; }',
+    '.v-games .tr.hd .q { font-size: 9px; color: var(--mu); letter-spacing: .08em; }',
     '.v-games .tr .wp { font: 600 22px/1 var(--mono); text-align: right; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }',
     '.v-games .tr .wp small { font-size: 10px; margin-left: 1px; color: var(--mu); }',
     '.v-games .tr.lo .wp { color: var(--mu); }',
@@ -55,7 +56,7 @@
     '.v-games .more { margin-top: 12px; font: 11px var(--mono); color: var(--mu); }',
     '.v-games .lk .vg { white-space: normal; } .v-games .gcd .vgt { display: none; }',
     '@container (max-width: 380px) { .v-games .tr .tn span { display: none; } }',
-    '@media (max-width: 760px) { .v-games .gg { grid-template-columns: minmax(0, 1fr); } .v-games .gcd { padding: 11px 12px; } }'
+    '@media (max-width: 760px) { .v-games .gg, .v-games .gg.one { grid-template-columns: minmax(0, 1fr); } .v-games .gcd { padding: 11px 12px; } .v-games .tpt :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9)) { display: none; } }'
   ].join('\n');
 
   /* ---------- helpers ---------- */
@@ -127,8 +128,8 @@
     flow.forEach(function (f) { var x = X(f[0]); pos += 'L' + x + ' ' + Y(Math.max(prev, 0)) + 'L' + x + ' ' + Y(Math.max(f[1], 0)); neg += 'L' + x + ' ' + Y(Math.min(prev, 0)) + 'L' + x + ' ' + Y(Math.min(f[1], 0)); prev = f[1]; });
     pos += 'L' + W + ' ' + Y(Math.max(prev, 0)) + 'L' + W + ' ' + Y(0) + 'Z'; neg += 'L' + W + ' ' + Y(Math.min(prev, 0)) + 'L' + W + ' ' + Y(0) + 'Z';
     var q = '';
-    for (var t = 720; t < end; t += t < 2880 ? 720 : 300) q += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="0" y2="' + Hh + '" stroke="var(--ln)" stroke-width="1" vector-effect="non-scaling-stroke"/>';
-    return '<svg class="fl" viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none" aria-label="Game flow">' + q +
+    for (var t = 720; t < end; t += t < 2880 ? 720 : 300) q += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="0" y2="' + Hh + '" stroke="var(--ln2)" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+    return '<svg class="fl" viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none" role="img" aria-label="Game flow: home margin over time">' + q +
       '<line x1="0" x2="' + W + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--ln2)" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
       '<path d="' + pos + '" fill="var(--am)" fill-opacity=".55"/><path d="' + neg + '" fill="var(--sky)" fill-opacity=".55"/></svg>';
   }
@@ -156,7 +157,8 @@
     function qs(mine, theirs) { return mine ? mine.map(function (v, i) { return '<div class="q' + (v > theirs[i] ? ' hq' : '') + '">' + v + '</div>'; }).join('') : ''; }
     var ot = nq > 4 ? (nq === 5 ? ' · OT' : ' · ' + (nq - 4) + 'OT') : '';
     var lk = lockOf(f.date, f.home, f.away), s = '';
-    s += '<div class="gcd" style="--tca:' + col(f.away) + ';--tch:' + col(f.home) + '" data-href="#/game/' + f.gid + '"><div class="gch"><span class="ft">Final' + ot + '</span></div>';
+    var lab = f.away + ' ' + f.as + ' at ' + f.home + ' ' + f.hs + ', final' + (ot ? ' in overtime' : '') + ', box score';
+    s += '<div class="gcd" style="--tca:' + col(f.away) + ';--tch:' + col(f.home) + '" data-href="#/game/' + f.gid + '"><div class="gch"><a class="ft" href="#/game/' + f.gid + '" aria-label="' + T.esc(lab) + '">Final' + ot + '</a></div>';
     if (q) s += '<div class="tr hd" style="' + grid + '"><div></div>' + q[0].map(function (_, i) { return '<div class="q">' + qh(i) + '</div>'; }).join('') + '<div class="q">T</div></div>';
     s += teamRow(f.away, grid, hw ? 'lo' : '', qs(q && q[1], q && q[0]) + '<div class="sc">' + f.as + '</div>', recAfter(L, f.away, f.gid));
     s += teamRow(f.home, grid, hw ? '' : 'lo', qs(q && q[0], q && q[1]) + '<div class="sc">' + f.hs + '</div>', recAfter(L, f.home, f.gid));
@@ -171,18 +173,24 @@
     return s + '</div>';
   }
   /* upcoming card. x = {gid, date, home, away, p (home win), m (home margin), tot, utc, kind: 'lock'|'open'|'sim', g (Desk game, optional)} */
-  function upCard(x) {
+  /* common = the kind most cards on that date share: stated once in the section meta, tagged only on the odd ones out (round 3) */
+  function upCard(x, common) {
     var p = x.p, hf = p != null && p >= 0.5, grid = 'grid-template-columns: minmax(0,1fr) 64px';
     function wp(v) { return '<div class="wp">' + (v == null ? D : Math.round(v * 100) + '<small>%</small>') + '</div>'; }
     var when = T.tipET(x.utc) ? T.tipET(x.utc) + ' ET' : 'Time TBD';
-    var s = '<div class="gcd" style="--tca:' + col(x.away) + ';--tch:' + col(x.home) + '" data-href="#/game/' + x.gid + '"><div class="gch"><span class="ft">' + when + '</span><span>' + (x.date === T.H.meta.today ? 'today' : wk(x.date)) + '</span><span class="r">' + pickTag(x.kind) + '</span></div>';
+    var lab = x.away + ' at ' + x.home + ', ' + (x.date === T.H.meta.today ? 'today' : wk(x.date)) + ' ' + when + ', preview';
+    var s = '<div class="gcd" style="--tca:' + col(x.away) + ';--tch:' + col(x.home) + '" data-href="#/game/' + x.gid + '"><div class="gch"><a class="ft" href="#/game/' + x.gid + '" aria-label="' + T.esc(lab) + '">' + when + '</a><span>' + (x.date === T.H.meta.today ? 'today' : wk(x.date)) + '</span>' + (x.kind !== common ? '<span class="r">' + pickTag(x.kind) + '</span>' : '') + '</div>';
     s += teamRow(x.away, grid, p != null && hf ? 'lo' : '', wp(p == null ? null : 1 - p), recNow(x.away));
     s += teamRow(x.home, grid, p != null && !hf ? 'lo' : '', wp(p), recNow(x.home));
     if (p != null) s += '<div class="wpb" data-tip="Model win chance: ' + x.away + ' ' + T.pct(1 - p) + ' · ' + x.home + ' ' + T.pct(p) + '"><i style="flex:' + (1 - p).toFixed(3) + ';background:var(--sky)"></i><i style="flex:' + p.toFixed(3) + ';background:var(--am)"></i></div>';
     if (x.g) s += notesFor(x.g);
-    s += '<div class="lk"><div><span class="lab">Line</span>' + T.vegas.html({ home: x.home, away: x.away, m: x.m, p: p, tot: x.tot }) + '</div></div>';
+    s += '<div class="lk"><div><span class="lab">Line</span>' + T.vegas.html({ home: x.home, away: x.away, m: x.m, p: p, tot: x.tot }, { pct: false }) + (!T.vegas.on() && x.tot != null ? '<span class="mu">· total ' + x.tot.toFixed(1) + '</span>' : '') + '</div></div>';
     return s + '</div>';
   }
+
+  function commonKind(xs) { var n = {}, best = null; xs.forEach(function (x) { n[x.kind] = (n[x.kind] || 0) + 1; if (!best || n[x.kind] > n[best]) best = x.kind; }); return best; }
+  var KIND_NOTE = { lock: 'our picks, made before tip-off', open: 'early numbers · update until tip', sim: 'season simulation' };
+  function upGrid(xs) { var c = commonKind(xs); return { mixed: xs.some(function (x) { return x.kind !== c; }), html: '<div class="gg' + (xs.length === 1 ? ' one' : '') + '">' + xs.map(function (x) { return upCard(x, c); }).join('') + '</div>', note: KIND_NOTE[c] || '' }; }
 
   /* ---------- data assembly ---------- */
   function finalsByDate(L) {
@@ -299,26 +307,26 @@
           var body = '', boxes = [];
           if (fl.length) {
             fl.forEach(function (f, i) { var G = Gs[i]; [f.home, f.away].forEach(function (tri) { boxRows(G, tri, tri === f.home ? f.away : f.home, f.gid).forEach(function (r) { r.home = tri === f.home; boxes.push(r); }); }); });
-            var hw = fl.filter(function (f) { return f.hs > f.as; }).length, ots = Gs.filter(function (G) { return G && G.q && G.q[0].length > 4; }).length;
+            var ots = Gs.filter(function (G) { return G && G.q && G.q[0].length > 4; }).length;
             var pts = fl.reduce(function (s, f) { return s + f.hs + f.as; }, 0) / fl.length, lgp = L && L.lg && L.lg.ppg ? L.lg.ppg * 2 : null;
-            var nums = UI.inums([
-              { v: hw + '–' + (fl.length - hw), l: 'home teams' },
-              { v: pts.toFixed(1), l: 'points a game', sub: lgp ? 'season ' + lgp.toFixed(1) : '', tone: lgp && Math.abs(pts - lgp) >= 8 ? 'am' : '' },
+            var odd = lgp && Math.abs(pts - lgp) >= 8;   /* round 3: the numbers line shows only on a notable night (overtime, or scoring 8+ off the season) */
+            var nums = odd || ots ? UI.inums([
+              odd ? { v: pts.toFixed(1), l: 'points a game', sub: 'season ' + lgp.toFixed(1), tone: 'am' } : null,
               ots ? { v: ots, l: 'to overtime', tone: 'am' } : null
-            ], { size: 'md' });
-            body += UI.section({ label: 'Results <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(L ? L.meta.through : T.H.meta.wl_thru, 'finals thru '), head: resultsHead(fl), right: UI.legend([['Home lead', 'var(--am)'], ['Away lead', 'var(--sky)']]), body: '<div style="margin:-4px 0 14px">' + nums + '</div><div class="gg">' + fl.map(function (f, i) { return finalCard(f, Gs[i], L); }).join('') + '</div>' });
+            ], { size: 'md' }) : '';
+            body += UI.section({ label: 'Results <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(L ? L.meta.through : T.H.meta.wl_thru, 'finals thru '), head: resultsHead(fl), right: UI.legend([['Home lead', 'var(--am)'], ['Away lead', 'var(--sky)']]), body: (nums ? '<div style="margin:-4px 0 14px">' + nums + '</div>' : '') + '<div class="gg' + (fl.length === 1 ? ' one' : '') + '">' + fl.map(function (f, i) { return finalCard(f, Gs[i], L); }).join('') + '</div>' });
             if (boxes.length) {
               var best = boxes.slice().sort(function (x, y) { return y.gs - x.gs; })[0];
               body += UI.section({ label: 'Top performances <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(on, 'box scores '), head: topHead(best), body: topTable(boxes) });
             }
           }
           if (ul.length) {
-            var sim = ul.every(function (x) { return x.kind === 'sim'; });
-            body += UI.section({ label: (on === T.H.meta.today ? 'Tonight' : 'Schedule') + ' <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(T.H.meta.asof, 'ratings as of '), head: slateHead(ul), right: T.vegas.on() ? T.vegas.tag() : '', body: '<div class="gg">' + ul.map(upCard).join('') + '</div><p class="note">' + (sim ? 'Win chance and line come from the season simulation on today\'s ratings; the full pick is made closer to tip-off.' : 'Win chance and line are the model\'s own numbers, never market prices. "Our pick" is made before tip-off and kept as made; "Early" updates until then.') + '</p>' });
+            var sim = ul.every(function (x) { return x.kind === 'sim'; }), ug = upGrid(ul);
+            body += UI.section({ label: (on === T.H.meta.today ? 'Tonight' : 'Schedule') + ' <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(T.H.meta.asof, 'ratings as of ') + (ug.note ? ' · ' + ug.note : ''), head: slateHead(ul), right: T.vegas.on() ? T.vegas.tag() : '', body: ug.html + '<p class="note">' + (sim ? 'Win chance and line come from the season simulation on today\'s ratings; the full pick is made closer to tip-off.' : 'Win chance and line are the model\'s own numbers, never market prices.' + (ug.mixed ? ' "Our pick" is made before tip-off and kept as made; "Early" updates until then; "Projection" is from the season simulation.' : '')) + '</p>' });
           }
           if (nextUp && fl.length && !ul.length && on === lastFin) {
-            var nu = up[nextUp];
-            body += UI.section({ label: 'Next up <i>· ' + T.esc(T.day(nextUp)) + '</i>', meta: UI.asof(T.H.meta.asof, 'ratings as of '), right: '<a class="tag" href="#/games/' + nextUp + '">' + T.esc(T.day(nextUp)) + ' ›</a>', head: slateHead(nu), body: '<div class="gg">' + nu.map(upCard).join('') + '</div>' });
+            var nu = up[nextUp], ng = upGrid(nu);
+            body += UI.section({ label: 'Next up <i>· ' + T.esc(T.day(nextUp)) + '</i>', meta: UI.asof(T.H.meta.asof, 'ratings as of ') + (ng.note ? ' · ' + ng.note : ''), right: '<a class="tag" href="#/games/' + nextUp + '">' + T.esc(T.day(nextUp)) + ' ›</a>', head: slateHead(nu), body: ng.html });
           }
           if (!fl.length && !ul.length) body += UI.section({ label: 'Games <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(T.H.meta.asof), head: 'No NBA games on ' + T.esc(T.dayY(on)) + '.', body: UI.empty('Off night', nextD ? 'Next games: <a class="am" href="#/games/' + nextD + '">' + T.esc(T.day(nextD)) + '</a>.' : '') });
           var el = root.querySelector('#gm-body'); if (el) el.innerHTML = body;
