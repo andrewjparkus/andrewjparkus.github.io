@@ -1,18 +1,21 @@
-/* PLYR — the player card. Distributions drawn as distributions: fantasy-points histogram, per-stat ridgeline, minutes,
-   sim vs ESPN vs books, last-10 actual vs projected with calibration, 9-cat z profile, compare overlay, PNG share card.
-   Routes: #/PLYR (picker) · #/PLYR/<pid> · #/PLYR/<pid>/<pid>[/<pid>] (compare) · add CARD to open the card preview.
+/* PLYR — the player page, in Hoops Terminal 3's anatomy. Distributions drawn as distributions: fantasy-points density,
+   per-stat ridgelines, milestones (P(30+), double-double, triple-double), minutes, sim vs ESPN vs books, last 10 actual vs
+   projected (retrodictive), 9-cat z profile, compare overlay, PNG share card.
+   Routes: #/PLYR (pick list; add 9CAT to rank by 9-cat) · #/PLYR/<pid>[/<tab>] (tabs: dist · log · src) ·
+   #/PLYR/<pid>/<pid>[/<pid>] (compare) · add CARD to open the card preview. Keys: c share card, Esc close it, f filter.
    No player data in this file: everything comes from T.P / T.draws. */
 (function () {
   'use strict';
   var DASH = T.DASH, MINUS = T.MINUS, PM = '±';
-  var COL = ['var(--ac)', 'var(--vio)', 'var(--sky)'], HEX = ['#46cfe2', '#b9a2ff', '#6cb6ff'];
+  var COL = ['var(--ac)', 'var(--vio)', 'var(--sun)'], DSH = ['', '5 3', '1.5 2.5'], LET = ['A', 'B', 'C'];
   var RS = [['pts', 'PTS', 30], ['reb', 'REB', 10], ['ast', 'AST', 10], ['fg3', '3PM', 4], ['stl', 'STL', 3], ['blk', 'BLK', 3], ['tov', 'TO', 5]];
+  var TABS = [['overview', 'Overview'], ['dist', 'Distributions'], ['log', 'Game log'], ['src', 'vs ESPN / books']];
   var uid = 0;
 
   /* ---------------- small helpers ---------------- */
   function alive(el) { return !!el && document.body.contains(el); }
   function f1(v) { return T.fx(v, 1); }
-  function hexA(hex, a) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 'rgba(125,122,115,' + a + ')'; var n = parseInt(m[1], 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+  function esc(s) { return T.esc(s); }
   function sum(h) { var s = 0, i; for (i = 0; i < h.length; i++) s += h[i]; return s; }
   function smooth3(h) { var o = [], i, n = h.length; for (i = 0; i < n; i++) o.push(.25 * (h[i - 1] || 0) + .5 * h[i] + .25 * (h[i + 1] || 0)); return o; }
   function qInt(h, q) { var t = sum(h), c = 0, i; if (!t) return 0; for (i = 0; i < h.length; i++) { c += h[i] / t; if (c >= q) return i; } return h.length - 1; }
@@ -30,6 +33,9 @@
     return d;
   }
   function pwin(a, b) { var s = 0, ca = 0, i, ta = sum(a), tb = sum(b); for (i = 0; i < a.length; i++) { s += a[i] / ta * (ca + 0.5 * b[i] / tb); ca += b[i] / tb; } return s; }   // P(A > B), independent, ties half
+  function eFP(p) { return p.espn && p.espn.fp != null ? p.espn.fp : null; }   // ESPN can list a player with no projection (fp and s null)
+  function eMin(p) { return p.espn && p.espn.s && p.espn.s.min ? p.espn.s.min : null; }
+  function pc(v, n) { return v == null ? DASH : T.pct(v, n); }
 
   /* fantasy-points summary from p.q / p.fh */
   function fpSum(p) { return { lo: p.q[1], med: p.q[3], hi: p.q[5], p30: T.distP(p.fh, -20, 5, 30), p40: T.distP(p.fh, -20, 5, 40), p50: T.distP(p.fh, -20, 5, 50) }; }
@@ -38,31 +44,36 @@
     ps.forEach(function (p) { var t = sum(p.fh), c = 0, i, a = null, b = null; for (i = 0; i < p.fh.length; i++) { c += p.fh[i] / t; if (a == null && c > 0.002) a = -20 + 5 * i; if (c < 0.998) b = -20 + 5 * (i + 2); } lo = Math.min(lo, a == null ? 0 : a); hi = Math.max(hi, b == null ? 100 : b); });
     return [Math.min(0, Math.floor(lo / 10) * 10), Math.ceil(hi / 10) * 10];
   }
-  function fpDom2(ps) { var d = fpDomain(ps), hi = Math.max.apply(null, ps.map(function (p) { return Math.ceil((p.q[6] * 1.08 + 8) / 10) * 10; })); return [d[0], Math.max(60, Math.min(d[1], hi))];
-  }
-  function fpReach(p) { var q = p.q; return Math.ceil((q[6] + 14) / 10) * 10; }
+  function fpDom2(ps) { var d = fpDomain(ps), hi = Math.max.apply(null, ps.map(function (p) { return Math.ceil((p.q[6] * 1.08 + 8) / 10) * 10; })); return [d[0], Math.max(60, Math.min(d[1], hi))]; }
   function nextPlay(p) { var g = T.pgames(p, { from: T.today() })[0]; return g ? g.pp : p.pp; }
   var AVSRC = { feed: 'injury feed', desk: 'Desk injury', roster: 'roster model', 'default': 'default 90%' };
   function slug(s) { return String(s || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  /* the threshold the headline quotes: the highest of 20/30/40/50 he clears in at least half his games */
+  function clearT(p) { var t = 20; [30, 40, 50].forEach(function (x) { if (T.distP(p.fh, -20, 5, x) >= .5) t = x; }); return t; }
 
   /* ---------------- distribution drawing (SVG string) ----------------
-     S: [{h (weights), e0, st (bin i spans [e0 + i·st, e0 + (i+1)·st)), color, mean, band: [a, b], smooth (3-tap), bars, fillA, label}]
-     o: {lo, hi, mx (shared max weight), ticks, axis, after(X, base, H, w)} */
+     S: [{h (weights), e0, st (bin i spans [e0 + i·st, e0 + (i+1)·st)), color, dash, mean, band: [a, b], smooth (3-tap), bars, fillA}]
+     o: {lo, hi, mx (shared max weight), ticks, axis, padT, after(X, base, H, w), tip(i, a, b) -> tooltip text for bin i of series 0} */
   function ridge(w, h, S, o) {
-    var lo = o.lo, hi = o.hi, sp = (hi - lo) || 1, padT = o.padT == null ? 3 : o.padT, padB = o.axis ? 14 : 2, H = h - padT - padB, base = h - padB;
-    var X = function (v) { return (v - lo) / sp * w; }, id = 'rg' + (++uid), s = '', defs = '';
+    var lo = o.lo, hi = o.hi, sp = (hi - lo) || 1, padT = o.padT == null ? 3 : o.padT, padB = o.axis ? 15 : 2, H = h - padT - padB, base = h - padB;
+    var X = function (v) { return (v - lo) / sp * w; }, id = 'rg' + (++uid), s = '', defs = '', hits = '';
     var mx = o.mx || Math.max.apply(null, S.map(function (r) { return Math.max.apply(null, (r.smooth ? smooth3(r.h) : r.h).concat([1e-9])); }));
-    (o.ticks || niceTicks(lo, hi, 6)).forEach(function (t) { var x = X(t); if (x < 0 || x > w) return; s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + padT + '" y2="' + base + '" stroke="var(--ln)" stroke-width="1" shape-rendering="crispEdges"/>' + (o.axis ? '<text x="' + x.toFixed(1) + '" y="' + (h - 3) + '" text-anchor="middle" class="pl-tk">' + t + '</text>' : ''); });
+    (o.ticks || niceTicks(lo, hi, 6)).forEach(function (t) {
+      var x = X(t); if (x < 0 || x > w) return;
+      s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + padT + '" y2="' + base + '" stroke="var(--ln)" stroke-width="1" shape-rendering="crispEdges"/>';
+      if (o.axis) s += '<text x="' + x.toFixed(1) + '" y="' + (h - 3) + '" text-anchor="' + (x < 12 ? 'start' : x > w - 12 ? 'end' : 'middle') + '" class="pl-tk">' + t + '</text>';
+    });
     s += '<line x1="0" x2="' + w + '" y1="' + (base + .5) + '" y2="' + (base + .5) + '" stroke="var(--ln2)" shape-rendering="crispEdges"/>';
+    defs += '<clipPath id="' + id + '_p"><rect x="0" y="0" width="' + w + '" height="' + (base + 1) + '"/></clipPath>'; s += '<g clip-path="url(#' + id + '_p)">';
     S.forEach(function (r, k) {
-      var hh = r.smooth ? smooth3(r.h) : r.h, c = r.color, i, n = hh.length, fa = r.fillA == null ? .2 : r.fillA, cid = id + '_' + k, tot = 1;
+      var hh = r.smooth ? smooth3(r.h) : r.h, c = r.color, i, n = hh.length, fa = r.fillA == null ? .2 : r.fillA, cid = id + '_' + k;
       var Y = function (v) { return base - v / mx * H * .97; };
-      if (r.band) { defs += '<clipPath id="' + cid + '"><rect x="' + X(r.band[0]).toFixed(1) + '" y="0" width="' + Math.max(0, X(r.band[1]) - X(r.band[0])).toFixed(1) + '" height="' + h + '"/></clipPath>'; }
+      if (r.band) defs += '<clipPath id="' + cid + '"><rect x="' + X(r.band[0]).toFixed(1) + '" y="0" width="' + Math.max(0, X(r.band[1]) - X(r.band[0])).toFixed(1) + '" height="' + h + '"/></clipPath>';
       if (r.bars) {
         for (i = 0; i < n; i++) {
           var a = X(r.e0 + i * r.st), b = X(r.e0 + (i + 1) * r.st), ct = r.e0 + (i + .5) * r.st, inb = r.band && ct >= r.band[0] && ct <= r.band[1];
           if (b < 0 || a > w || hh[i] <= 0) continue;
-          s += '<rect x="' + (a + .6).toFixed(1) + '" y="' + Y(hh[i]).toFixed(1) + '" width="' + Math.max(1, b - a - 1.2).toFixed(1) + '" height="' + (base - Y(hh[i])).toFixed(1) + '" fill="' + c + '" fill-opacity="' + (inb ? .55 : .2) + '"/>';
+          s += '<rect x="' + (a + 1).toFixed(1) + '" y="' + Y(hh[i]).toFixed(1) + '" width="' + Math.max(1, b - a - 2).toFixed(1) + '" height="' + (base - Y(hh[i])).toFixed(1) + '" fill="' + c + '" fill-opacity="' + (inb ? .55 : .2) + '"/>';
         }
       } else {
         var pts = [], f0 = -1, f1i = -1;
@@ -73,20 +84,30 @@
         var d = smoothPath(pts), area = d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + base + 'L' + pts[0][0].toFixed(1) + ' ' + base + 'Z';
         s += '<path d="' + area + '" fill="' + c + '" fill-opacity="' + (fa * .55).toFixed(3) + '"/>';
         if (r.band) s += '<path d="' + area + '" fill="' + c + '" fill-opacity="' + (fa * 1.9).toFixed(3) + '" clip-path="url(#' + cid + ')"/>';
-        s += '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.3" stroke-linejoin="round"/>';
+        s += '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.5" stroke-linejoin="round"' + (r.dash ? ' stroke-dasharray="' + r.dash + '"' : '') + '/>';
       }
-      if (r.mean != null) { var mxp = X(r.mean).toFixed(1); s += '<line x1="' + mxp + '" x2="' + mxp + '" y1="' + padT + '" y2="' + base + '" stroke="' + (S.length > 1 ? c : 'var(--tx)') + '" stroke-width="1.4"/><path d="M' + (+mxp - 3.5) + ' ' + (base - 6) + 'L' + (+mxp + 3.5) + ' ' + (base - 6) + 'L' + mxp + ' ' + (base - .5) + 'Z" fill="' + (S.length > 1 ? c : 'var(--tx)') + '"/>'; }
+      if (r.mean != null) { var mxp = X(r.mean).toFixed(1), mc = S.length > 1 ? c : 'var(--tx)'; s += '<line x1="' + mxp + '" x2="' + mxp + '" y1="' + padT + '" y2="' + base + '" stroke="' + mc + '" stroke-width="1.4"' + (r.dash ? ' stroke-dasharray="' + r.dash + '"' : '') + '/>'; }
     });
+    s += '</g>';
+    if (o.tip && S[0]) {   // hover layer: one invisible column per bin, taller than the mark
+      var r0 = S[0], j;
+      for (j = 0; j < r0.h.length; j++) {
+        var xa = X(r0.e0 + j * r0.st), xb = X(r0.e0 + (j + 1) * r0.st); if (xb < 0 || xa > w) continue;
+        var tt = o.tip(j, r0.e0 + j * r0.st, r0.e0 + (j + 1) * r0.st); if (!tt) continue;
+        hits += '<rect class="pl-hit" x="' + Math.max(0, xa).toFixed(1) + '" y="0" width="' + Math.max(1, Math.min(w, xb) - Math.max(0, xa)).toFixed(1) + '" height="' + base + '" data-tip="' + esc(tt) + '"/>';
+      }
+    }
     if (o.after) s += o.after(X, base, H, w);
-    return '<svg class="pl-svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><defs>' + defs + '</defs>' + s + '</svg>';
+    return '<svg class="pl-svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img"' + (o.label ? ' aria-label="' + esc(o.label) + '"' : '') + '><defs>' + defs + '</defs>' + s + hits + '</svg>';
   }
   function histSeries(hs, k, color, p) {   // integer stat histogram -> ridge series
-    var h = hs[k], bars = k === 'stl' || k === 'blk' || k === 'tov' || k === 'fg3' || k === 'ast' || k === 'reb' ? (h.length > 0) : false;
-    var big = k === 'pts';
+    var h = hs[k], big = k === 'pts', bars = k !== 'pts' && h.length > 0;
     return { h: h, e0: -.5, st: 1, color: color, mean: p.s[k], band: [qInt(h, .1) - .5, qInt(h, .9) + .5], bars: !big && bars && domainHi(h) <= 24, smooth: big || domainHi(h) > 24 };
   }
   function domainHi(h) { return Math.max(6, qInt(h, .995) + 2); }
   function fpSeries(p, color) { return { h: p.fh, e0: -20, st: 5, color: color, mean: p.fp, band: [p.q[1], p.q[5]], fillA: .22 }; }
+  function fpTip(p) { var t = sum(p.fh); return function (i, a, b) { var v = p.fh[i] / t; if (v < .0005) return ''; return a + '–' + b + ' FP: ' + T.pct(v, 1) + ' of games · P(' + a + '+) ' + pc(T.distP(p.fh, -20, 5, a)); }; }
+  function intTip(h, lab) { var t = sum(h); return function (i) { var v = h[i] / t; if (!t || v < .0005) return ''; return (i === h.length - 1 ? i + '+' : i) + ' ' + lab + ': ' + T.pct(v, 1) + ' of games · P(' + i + '+) ' + pc(pGE(h, i)); }; }
 
   /* ---------------- chart slots: svg strings painted at the measured width, repainted on resize ---------------- */
   function Slots(root) {
@@ -104,101 +125,96 @@
     st.textContent = [
       '.v-PLYR .pl-svg { display: block; overflow: visible; }',
       '.v-PLYR .pl-tk { font: 10px var(--mono); fill: var(--mu); }',
-      '.v-PLYR .pl-lb { font: 600 10px var(--mono); letter-spacing: .04em; }',
-      '.v-PLYR .pl-hero { display: grid; grid-template-columns: minmax(280px, 1.15fr) minmax(0, 2fr) auto; gap: 18px; align-items: center; padding: 14px 16px; border: 1px solid var(--ln); margin-bottom: 10px; position: relative; overflow: hidden; }',
-      '.v-PLYR .pl-id { display: flex; gap: 14px; align-items: center; min-width: 0; }',
-      '.v-PLYR .pl-id h1 { font: 600 28px/1.05 var(--sans); letter-spacing: -.02em; margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-      '.v-PLYR .pl-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font: 11px var(--mono); color: var(--mu); }',
-      '.v-PLYR .pl-meta b { color: var(--tx2); font-weight: 600; }',
-      '.v-PLYR .pl-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }',
-      '.v-PLYR .pl-kpi { padding: 0 14px; border-left: 1px solid var(--ln2); min-width: 0; }',
-      '.v-PLYR .pl-kpi .v { font: 600 24px/1.1 var(--mono); letter-spacing: -.02em; white-space: nowrap; }',
-      '.v-PLYR .pl-kpi .v small { font: 500 11px var(--mono); color: var(--mu); letter-spacing: 0; margin-left: 4px; }',
-      '.v-PLYR .pl-kpi .s { font: 10.5px var(--mono); color: var(--mu); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-      '.v-PLYR .pl-act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }',
-      '.v-PLYR .pl-btn { font: 600 10.5px/24px var(--mono); letter-spacing: .08em; border: 1px solid var(--acln); color: var(--ac); padding: 0 10px; text-align: center; white-space: nowrap; cursor: pointer; display: block; background: transparent; }',
-      '.v-PLYR .pl-btn:hover { background: var(--ac); color: var(--bg); }',
-      '.v-PLYR .pl-btn kbd { margin-left: 6px; }',
-      '.v-PLYR .pl-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 10px; align-items: start; }',
-      '.v-PLYR .pl-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }',
-      '.v-PLYR .pl-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; margin-top: 10px; align-items: start; }',
-      '.v-PLYR .pl-call { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 0; margin-top: 10px; border-top: 1px solid var(--ln); }',
-      '.v-PLYR .pl-call > div { padding: 8px 10px 2px 0; }',
-      '.v-PLYR .pl-call > div + div { padding-left: 10px; border-left: 1px solid var(--ln); }',
-      '.v-PLYR .pl-call .v { font: 600 19px/1.1 var(--mono); letter-spacing: -.01em; }',
-      '.v-PLYR .pl-call .l { font: 600 9px var(--mono); letter-spacing: .1em; color: var(--mu); margin-top: 3px; text-transform: uppercase; }',
-      '.v-PLYR .pl-rr { display: grid; grid-template-columns: 62px minmax(0, 1fr) 150px; gap: 10px; align-items: center; border-bottom: 1px solid var(--ln); padding: 2px 0; }',
+      '.v-PLYR .pl-lb { font: 600 10px var(--mono); letter-spacing: .02em; }',
+      '.v-PLYR .pl-hit { fill: transparent; }',
+      '.v-PLYR .pl-hit:hover { fill: var(--tx); fill-opacity: .05; }',
+      '.v-PLYR div.leg { margin-top: 10px; }',
+      '.v-PLYR .pl-srct { max-width: 1120px; }',
+      '.v-PLYR .pl-ax { font: 10px var(--mono); color: var(--mu); margin-top: 4px; text-align: right; }',
+      '.v-PLYR .pl-ov { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 40px; align-items: start; }',
+      '.v-PLYR .pl-ov > div { min-width: 0; }',
+      '.v-PLYR .pl-act { display: flex; gap: 10px; align-items: center; }',
+      '.v-PLYR .pl-pk { max-width: 900px; }',
+      '.v-PLYR .pl-rkl { margin-left: 14px; color: var(--tx2); }',
+      '.v-PLYR .pl-btn { font: 600 10.5px/28px var(--mono); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--ctl); border-radius: 2px; color: var(--tx2); padding: 0 12px; white-space: nowrap; cursor: pointer; display: inline-block; background: transparent; }',
+      '.v-PLYR .pl-btn:hover, .v-PLYR .pl-btn:focus-visible { color: var(--amt); border-color: var(--am); }',
+      '.v-PLYR .pl-find { position: relative; display: inline-block; }',
+      '.v-PLYR .pl-find .in { width: 230px; height: 30px; }',
+      '.v-PLYR .pl-find .dd { position: absolute; z-index: 30; top: 33px; right: 0; min-width: 280px; background: var(--pn); border: 1px solid var(--ln2); border-radius: 3px; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 4px 0; }',
+      '.v-PLYR .pl-find .dd a { display: flex; gap: 8px; align-items: center; padding: 6px 10px; font: 13px var(--sans); color: var(--tx2); }',
+      '.v-PLYR .pl-find .dd a:hover, .v-PLYR .pl-find .dd a.on { background: var(--pn2); color: var(--amt); }',
+      '.v-PLYR .pl-find .dd a span { margin-left: auto; font: 11px var(--mono); color: var(--mu); }',
+      '.v-PLYR .pl-cap { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: baseline; margin-top: 14px; }',
+      '.v-PLYR .pl-cap .inums.in-sh { margin-top: 0; }',
+      '.v-PLYR .pl-rr { display: grid; grid-template-columns: 70px minmax(0, 1fr) 168px; gap: 14px; align-items: center; border-bottom: 1px solid var(--ln); padding: 6px 0; }',
       '.v-PLYR .pl-rr:last-child { border-bottom: 0; }',
       '.v-PLYR .pl-rr .nm { font: 600 10px var(--mono); letter-spacing: .1em; color: var(--mu); }',
-      '.v-PLYR .pl-rr .mn { font: 600 17px/1.1 var(--mono); }',
-      '.v-PLYR .pl-rr .rg { font: 10.5px var(--mono); color: var(--mu); line-height: 1.5; text-align: right; white-space: nowrap; }',
-      '.v-PLYR .pl-rr .rg b { color: var(--tx2); font-weight: 500; }',
-      '.v-PLYR .pl-z { display: grid; grid-template-columns: 38px minmax(0, 1fr) 50px 58px; gap: 8px; align-items: center; height: 24px; }',
+      '.v-PLYR .pl-rr .mn { font: 600 18px/1.15 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }',
+      '.v-PLYR .pl-rr .rg { font: 11px/1.6 var(--mono); color: var(--mu); text-align: right; white-space: nowrap; }',
+      '.v-PLYR .pl-rr .rg b { color: var(--tx); font-weight: 600; }',
+      '.v-PLYR .pl-z { display: grid; grid-template-columns: 40px minmax(0, 1fr) 50px 52px; gap: 10px; align-items: center; height: 26px; border-bottom: 1px solid var(--ln); }',
       '.v-PLYR .pl-z .nm { font: 600 10px var(--mono); letter-spacing: .08em; color: var(--mu); }',
-      '.v-PLYR .pl-zb { position: relative; height: 10px; background: linear-gradient(var(--ln2), var(--ln2)) 50% 0 / 1px 100% no-repeat; }',
-      '.v-PLYR .pl-zb i { position: absolute; top: 1px; bottom: 1px; }',
+      '.v-PLYR .pl-zb { position: relative; height: 12px; }',
+      '.v-PLYR .pl-zb::before { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; width: 1px; background: var(--ln2); }',
+      '.v-PLYR .pl-zb i { position: absolute; top: 0; bottom: 0; border-radius: 1px; }',
       '.v-PLYR .pl-z .raw { font: 11px var(--mono); color: var(--mu); text-align: right; }',
-      '.v-PLYR .pl-tbl td, .v-PLYR .pl-tbl th { padding-left: 6px; padding-right: 6px; }',
+      '.v-PLYR .pl-z .zv { font: 600 12px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }',
+      '.v-PLYR .pl-zs { display: grid; grid-template-columns: 40px minmax(0, 1fr) 50px 52px; gap: 10px; font: 10px var(--mono); color: var(--mu); padding-top: 5px; }',
+      '.v-PLYR .pl-zs span { display: flex; justify-content: space-between; }',
+      '.v-PLYR .pl-key { display: flex; gap: 6px 16px; flex-wrap: wrap; font: 10.5px var(--mono); color: var(--mu); margin-top: 10px; align-items: center; }',
+      '.v-PLYR .pl-key svg { vertical-align: -2px; margin-right: 5px; }',
+      '.v-PLYR .pl-up td.n, .v-PLYR .pl-tbl td.n { font-variant-numeric: tabular-nums; }',
       '.v-PLYR .pl-tbl td.n.mu { color: var(--mu); }',
-      '.v-PLYR .pl-key { display: flex; gap: 14px; flex-wrap: wrap; font: 10.5px var(--mono); color: var(--mu); margin-top: 8px; }',
-      '.v-PLYR .pl-key i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; vertical-align: -1px; }',
-      '.v-PLYR .pl-find { position: relative; }',
-      '.v-PLYR .pl-find .in { width: 100%; height: 26px; }',
-      '.v-PLYR .pl-find .dd { position: absolute; z-index: 30; top: 28px; left: 0; min-width: 260px; background: var(--pn); border: 1px solid var(--ln2); box-shadow: 0 14px 30px #000a; }',
-      '.v-PLYR .pl-find .dd a { display: flex; gap: 8px; align-items: center; padding: 5px 9px; font: 12px var(--sans); border-left: 2px solid transparent; }',
-      '.v-PLYR .pl-find .dd a:hover, .v-PLYR .pl-find .dd a.on { background: var(--pn2); border-left-color: var(--ac); color: var(--tx); }',
-      '.v-PLYR .pl-find .dd a span { margin-left: auto; font: 11px var(--mono); color: var(--mu); }',
-      '.v-PLYR .pl-chip { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--mono); }',
-      '.v-PLYR .pl-chip i { width: 9px; height: 9px; display: inline-block; }',
-      '.v-PLYR .pl-cmp { display: grid; gap: 10px; margin-bottom: 10px; }',
-      '.v-PLYR .pl-cc { border: 1px solid var(--ln); padding: 12px 14px; position: relative; min-width: 0; background: var(--pn); }',
-      '.v-PLYR .pl-cc h2 { font: 600 20px/1.1 var(--sans); letter-spacing: -.01em; margin: 6px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-      '.v-PLYR .pl-cc .x { position: absolute; top: 8px; right: 10px; font: 14px var(--mono); color: var(--dim); }',
-      '.v-PLYR .pl-cc .x:hover { color: var(--dn); }',
-      '.v-PLYR .pl-best { color: var(--up); font-weight: 600; }',
-      '.v-PLYR .pl-modal { position: fixed; inset: 0; z-index: 70; background: #000c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }',
-      '.v-PLYR .pl-modal canvas { max-width: min(92vw, 1080px); max-height: 70vh; box-shadow: 0 24px 60px #000; border: 1px solid var(--ln2); }',
+      '.v-PLYR .pl-ms div.hb { font-size: 12.5px; }',
+      '.v-PLYR .pl-ms div.hb > .l { font: 11px var(--mono); }',
+      '.v-PLYR .pl-ms div.hb > .v { font: 600 12px var(--mono); text-align: right; min-width: 44px; }',
+      '.v-PLYR .pl-heads { display: grid; gap: 28px; margin: 0 0 30px; }',
+      '.v-PLYR .pl-hd { display: flex; gap: 14px; align-items: center; min-width: 0; padding-top: 12px; border-top: 1px solid var(--ln2); }',
+      '.v-PLYR .pl-hd h3 { margin: 0 0 3px; font: 600 19px/1.15 var(--sans); letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 8px; align-items: center; }',
+      '.v-PLYR .pl-hd .pm { font: 11.5px var(--mono); color: var(--mu); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }',
+      '.v-PLYR .pl-hd .inums { margin-top: 8px; }',
+      '.v-PLYR .pl-hd .x { margin-left: auto; align-self: flex-start; font: 10.5px var(--mono); color: var(--mu); }',
+      '.v-PLYR .pl-hd .x:hover { color: var(--dn); }',
+      '.v-PLYR .pl-sw { display: inline-flex; align-items: center; gap: 5px; font: 700 10.5px var(--mono); color: var(--mu); }',
+      '.v-PLYR .pl-best { color: var(--up); font-weight: 650; }',
+      '.v-PLYR .pl-cmpt tr.gh td { font: 600 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mu); padding-top: 14px; border-bottom: 1px solid var(--ln2); }',
+      '.v-PLYR .pl-cmpt th.n { white-space: nowrap; }',
+      '.v-PLYR .pl-modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.78); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }',
+      '.v-PLYR .pl-modal canvas { max-width: min(92vw, 1080px); max-height: 70vh; box-shadow: 0 18px 48px rgba(0,0,0,.6); }',
       '.v-PLYR .pl-modal .bar { display: flex; gap: 8px; align-items: center; }',
-      '.v-PLYR .pl-up td { font: 12px var(--mono); }',
-      '.v-PLYR .pl-pk .nm { font: 600 13px var(--sans); }',
+      '.v-PLYR .pl-modal .pl-btn { background: var(--pn); }',
+      '.v-PLYR .pl-pkf { display: flex; gap: 10px; align-items: center; }',
+      '.v-PLYR .pl-pkf .in { width: 240px; height: 30px; }',
+      '@media (max-width: 1180px) { .v-PLYR .pl-ov { grid-template-columns: minmax(0, 1fr); gap: 0; } }',
       '@container pane (max-width: 900px) {',
-      '  .v-PLYR .pl-hero { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 10px 12px; }',
-      '  .v-PLYR .pl-kpis { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(5, minmax(0, 1fr)); }',
-      '  .v-PLYR .pl-kpi { padding: 0 8px; }',
-      '  .v-PLYR .pl-kpi:first-child { padding-left: 0; border-left: 0; }',
-      '  .v-PLYR .pl-kpi .v { font-size: 16px; }',
-      '  .v-PLYR .pl-kpi .v small, .v-PLYR .pl-kpi .s { display: none; }',
-      '  .v-PLYR .lg.xl { width: 36px; height: 36px; }',
-      '  .v-PLYR .pl-id { gap: 10px; }',
-      '  .v-PLYR .pl-id h1 { font-size: 20px; }',
-      '  .v-PLYR .pl-act { flex-direction: row; }',
-      '  .v-PLYR .pl-cols, .v-PLYR .pl-lower { grid-template-columns: minmax(0, 1fr); }',
-      '  .v-PLYR .pl-rr { grid-template-columns: 50px minmax(0, 1fr) 118px; gap: 7px; }',
-      '  .v-PLYR .pl-cc { padding: 8px 10px; } .v-PLYR .pl-cc h2 { font-size: 15px; } .v-PLYR .pl-cc .big { font-size: 20px; } .v-PLYR .pl-cc .sm { display: none; }',
+      '  .v-PLYR .pl-ov { grid-template-columns: minmax(0, 1fr); gap: 0; }',
+      '  .v-PLYR .ph .inums.in-lg { font-size: 19px; }',
+      '  .v-PLYR .ph .inums.in-sh { font-size: 13px; }',
+      '  .v-PLYR .ph .fc { width: 44px !important; height: 44px !important; }',
+      '  .v-PLYR .pl-find .in, .v-PLYR .pl-pkf .in { width: 170px; }',
+      '  .v-PLYR .pl-rr { grid-template-columns: 52px minmax(0, 1fr) 120px; gap: 8px; }',
+      '  .v-PLYR .pl-rr .mn { font-size: 15px; }',
+      '  .v-PLYR .pl-heads { grid-template-columns: minmax(0, 1fr) !important; gap: 4px; }',
+      '  .v-PLYR .pl-hd .fc { display: none; }',
       '  .v-PLYR .pl-hide { display: none; }',
-      '}',
-      '@media (max-width: 1100px) { .v-PLYR .pl-hero { grid-template-columns: minmax(0, 1fr) auto; } .v-PLYR .pl-kpis { grid-column: 1 / -1; grid-row: 2; } .v-PLYR .pl-cols, .v-PLYR .pl-lower { grid-template-columns: minmax(0, 1fr); } }'
+      '  .v-PLYR .tgrp { display: none; }',
+      '  .v-PLYR .pl-log [data-k=fg3], .v-PLYR .pl-log [data-k=stl], .v-PLYR .pl-log [data-k=blk], .v-PLYR .pl-log [data-k=tov], .v-PLYR .pl-log [data-k=min] { display: none; }',
+      '}'
     ].join('\n');
     document.head.appendChild(st);
   }
 
   /* ---------------- shared bits ---------------- */
-  function tint(p) { var c = T.color(p.t); return 'background:linear-gradient(90deg,' + hexA(c, .22) + ',' + hexA(c, .04) + ' 55%,transparent);box-shadow:inset 3px 0 0 ' + c + ';'; }
-  function nameBlock(p, big) {
-    var s = T.status(p);
-    return '<div class="pl-meta">' + T.tlink(p.t) + '<span>' + T.esc(p.pos) + '</span>' + T.stag(p) +
-      (s && p.inj && p.inj.ret ? '<span data-tip="Est. return: first game with P(plays) of 50% or more (' + (p.inj.src === 'feed' ? 'injury feed' : 'Desk') + ')">ret ' + T.day(p.inj.ret).slice(4) + '</span>' : '') + '</div>';
+  function finder(ids) {
+    return '<span class="pl-find"><input class="in" data-find placeholder="' + (ids.length > 1 ? 'Swap in a player…' : 'Compare with…') + '" aria-label="' + (ids.length > 1 ? 'Add a player to compare' : 'Compare with another player') + '" autocomplete="off" spellcheck="false"><span class="dd" role="listbox" hidden></span></span>';
   }
-  function finder(ids, ctx) {
-    return '<div class="pl-find"><input class="in" data-find placeholder="' + (ids.length > 1 ? 'swap in a player…' : 'compare with…') + '" autocomplete="off" spellcheck="false"><div class="dd" hidden></div></div>';
-  }
-  function bindFinder(root, ids, cleanups) {
+  function bindFinder(root, ids) {
     var inp = root.querySelector('[data-find]'), dd = root.querySelector('.pl-find .dd'), hits = [], on = 0;
     if (!inp) return;
     function show() {
       var q = inp.value.trim().toLowerCase(); if (!q) { dd.hidden = true; return; }
       hits = T.findPlayers(q, { n: 7, skip: ids }); on = 0;
-      dd.innerHTML = hits.map(function (p, i) { return '<a href="#/PLYR/' + ids.concat([p.id]).slice(-3).join('/') + '" class="' + (i === on ? 'on' : '') + '">' + T.logo(p.t) + T.esc(p.n) + '<span>' + p.t + ' · ' + f1(p.fp) + '</span></a>'; }).join('');
+      dd.innerHTML = hits.map(function (p, i) { return '<a href="#/PLYR/' + ids.concat([p.id]).slice(-3).join('/') + '" role="option" class="' + (i === on ? 'on' : '') + '">' + T.logo(p.t) + esc(p.n) + '<span>' + p.t + ' · ' + f1(p.fp) + '</span></a>'; }).join('');
       dd.hidden = !hits.length;
     }
     inp.addEventListener('input', show);
@@ -210,152 +226,266 @@
     });
     inp.addEventListener('blur', function () { setTimeout(function () { dd.hidden = true; }, 160); });
   }
+  function swatch(i) { return '<svg width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" stroke="' + COL[i] + '" stroke-width="2.5"' + (DSH[i] ? ' stroke-dasharray="' + DSH[i] + '"' : '') + '/></svg>'; }
+  function zRow(lab, z, mx, raw, tip) {
+    var w = Math.min(1, Math.abs(z) / mx) * 50;
+    return '<div class="pl-z" data-tip="' + esc(tip) + '"><span class="nm">' + lab + '</span><span class="pl-zb"><i style="background:var(--' + (z >= 0 ? 'up' : 'dn') + ');' + (z >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w.toFixed(1) + '%"></i></span><span class="zv ' + T.cls(z, .25) + '">' + T.sg(z, 2) + '</span><span class="raw">' + raw + '</span></div>';
+  }
+  function zScale(mx, raw) { return '<div class="pl-zs"><span></span><span><i>' + MINUS + mx + '</i><i>0</i><i>+' + mx + '</i></span><span style="text-align:right">z</span><span style="text-align:right">' + (raw || '') + '</span></div>'; }
+  function catRaw(p, c) { return c.pct ? (p.s[c.den] ? (p.s[c.num] / p.s[c.den] * 100).toFixed(1) + '%' : DASH) : f1(p.s[c.k]); }
 
   /* ---------------- the view ---------------- */
   T.view('PLYR', {
     name: 'Player', desc: 'Stat-line distributions, minutes, sim vs ESPN vs books, last 10, 9-cat profile, compare, shareable card',
     render: function (root, args, ctx) {
       css();
-      var ids = [], card = false;
+      var ids = [], card = false, tab = null, keys = TABS.map(function (t) { return t[0]; });
       args.forEach(function (a) {
-        var n = +a, u = String(a).toUpperCase();
+        var n = +a, u = String(a).toUpperCase(), l = String(a).toLowerCase();
         if (n && T.P[n] && ids.indexOf(n) < 0 && ids.length < 3) ids.push(n);
         else if (u === 'CARD') card = true;
+        else if (keys.indexOf(l) >= 0) tab = l;
       });
       root.innerHTML = '<div class="v-PLYR"></div>'; var box = root.firstChild;
-      var stop = ids.length === 0 ? picker(box, root, args, ctx) : ids.length === 1 ? single(box, root, ids, ctx, card) : compare(box, root, ids, ctx);
-      return stop;
+      return ids.length === 0 ? picker(box, root, args, ctx) : ids.length === 1 ? single(box, root, ids, ctx, card, T.tab(tab, TABS)) : compare(box, root, ids, ctx);
     }
   });
 
-  /* ================= picker ================= */
+  /* ================= pick list ================= */
   function picker(box, root, args, ctx) {
-    var ST = { q: '', basis: args.some(function (a) { return String(a).toUpperCase() === '9CAT'; }) ? '9cat' : 'espn' }, rows;
-    box.innerHTML = T.head('Player', 'PLYR', T.asof('proj') + ' ' + T.asof('sim'),
-      '<span class="pl-find" style="width:260px"><input class="in" data-q placeholder="filter players…" autocomplete="off" spellcheck="false" style="width:100%"></span>' + T.seg('basis', ST.basis, [['espn', 'ESPN PTS'], ['9cat', '9-CAT']])) +
-      '<div class="pn"><div class="pb flush" data-tb></div></div>' +
-      '<div class="honest"><b>Pick a player</b> or type in ⌘K. Distribution = his last-10 sim-game mixture, per game played (floor / ceiling = 10th / 90th percentile). Projection from the latest sim run (through ' + T.esc(T.meta.sim_thru) + ').</div>';
-    var tb = box.querySelector('[data-tb]'), inp = box.querySelector('[data-q]');
-    function draw() {
-      var q = T.fold(ST.q.trim().toLowerCase()), list = T.rank(T.POOL.filter(function (p) { return !q || p.fn.indexOf(q) >= 0 || p.ini === q || p.t.toLowerCase() === q; }), { basis: ST.basis }).slice(0, 90), h =
-        '<table class="grid dense pl-tbl"><thead><tr><th class="n">#</th><th>Player</th><th>Pos</th><th>Status</th><th class="n">FP/G</th><th>Fantasy-points distribution</th><th class="n">Floor</th><th class="n">Ceil</th><th class="n">P(40+)</th><th class="n">Σz</th><th class="n">ESPN rk</th><th class="n">9-cat rk</th></tr></thead><tbody>';
-      h += list.map(function (r) {
-        var p = r.p, s = fpSum(p), dom = [0, 100];
-        return '<tr data-href="#/PLYR/' + p.id + '"><td class="n mu">' + r.r + '</td><td>' + T.logo(p.t) + ' <b class="pk">' + T.esc(p.n) + '</b> <span class="mu mono sm">' + p.t + '</span></td><td class="mono sm mu">' + p.pos + '</td><td>' + T.stag(p) + '</td>' +
-          '<td class="n b">' + f1(p.fp) + '</td><td>' + T.dist(p.fh, { w: 180, h: 26, x0: -20, step: 5, lo: dom[0], hi: dom[1], mark: p.fp, band: [s.lo, s.hi] }) + '</td>' +
-          '<td class="n">' + s.lo + '</td><td class="n">' + s.hi + '</td><td class="n">' + T.pct(s.p40) + '</td><td class="n">' + T.sg(p.z9, 1) + '</td><td class="n">' + p.rk.espn + '</td><td class="n">' + p.rk.z9 + '</td></tr>';
-      }).join('') + '</tbody></table>';
-      tb.innerHTML = list.length ? h : '<div class="empty">No player matches.</div>';
+    var ST = { q: '', basis: args.some(function (a) { return String(a).toUpperCase() === '9CAT'; }) ? '9cat' : 'espn' }, tid = 'pl-pick', N = T.POOL.length;
+    function rowsFor() {
+      var q = T.fold(ST.q.trim().toLowerCase());
+      return T.rank(T.POOL.filter(function (p) { return !q || p.fn.indexOf(q) >= 0 || p.ini === q || p.t.toLowerCase() === q; }), { basis: ST.basis }).map(function (r) {
+        var p = r.p;
+        return { r: r.r, id: p.id, n: p.n, t: p.t, pos: p.pos, fp: p.fp, z9: p.z9, rk9: p.rk.z9 };
+      });
     }
-    draw();
+    function head(rows) {
+      if (!rows.length) return 'No player matches “' + esc(ST.q.trim()) + '”.';
+      var a = rows[0], b = rows[1], q = ST.q.trim();
+      if (ST.basis === '9cat') return '<b>' + esc(a.n) + '</b> leads 9-cat at Σz <b>' + T.sg(a.z9, 1) + '</b>' + (b ? ', ' + T.sg(a.z9 - b.z9, 1) + ' clear of the next player' : '') + (q ? ' among ' + rows.length + ' matches.' : '.');
+      var n40 = rows.filter(function (r) { return r.fp >= 40; }).length;
+      return '<b>' + esc(a.n) + '</b> projects <b>' + f1(a.fp) + '</b> FP/G' + (b ? ', ' + f1(a.fp - b.fp) + ' above the next player' : '') + (q ? ' (' + rows.length + ' matches).' : '; ' + n40 + ' players project 40+.');
+    }
+    var rows = rowsFor();
+    /* a light chooser (QA 6 Dec): the full table with bands, z heat and ESPN columns is Rankings; the distribution is the
+       shared UI.ridge (same encoding as Today and Rankings) */
+    var RGW = 160, cols = [
+      { k: 'r', l: '#', num: true, d: 0, w: '40px', tip: 'Rank by the score chosen above, in the pool of ' + N },
+      { k: 'n', l: 'Player', fmt: function (v, r) { var p = T.P[r.id]; return T.logo(r.t, '', '') + ' ' + T.plink(r.id) + ' <span class="mu mono sm">' + r.t + '</span> ' + T.stag(p); } },
+      { k: 'pos', l: 'Pos', hide: 'pane', fmt: function (v) { return '<span class="mono sm mu">' + esc(v) + '</span>'; } },
+      { k: 'fp', l: 'FP/G', num: true, d: 1, tip: 'ESPN default scoring, per game played (sim, last 10 sim games)' },
+      { k: 'dist', l: 'FP in a game' + UI.ridgeAxis(0, 80, RGW), nosort: true, hide: 'pane', w: RGW + 20 + 'px', fmt: function (v, r) { return UI.ridge(T.P[r.id], { lo: 0, hi: 80, w: RGW, h: 22 }); } },
+      { k: 'rk9', l: '9-cat rank', num: true, d: 0, tip: 'Rank by 9-cat Σz per game' }
+    ];
+    box.innerHTML = T.page({
+      crumbs: ['Players'], title: 'Players',
+      sub: '<span>' + N + ' players with 5+ of their last 10 sim games</span>' + T.asof('proj') + T.asof('espn'),
+      right: '<span class="pl-pkf"><input class="in" data-q type="search" placeholder="Filter: name, initials, team" aria-label="Filter players" autocomplete="off" spellcheck="false">' + UI.seg('basis', ST.basis, [['espn', 'ESPN points'], ['9cat', '9-cat']], 'Rank by') + '</span>'
+    }) + UI.section({
+      label: 'Projection <i>· per game played</i>', meta: T.asof('sim') + ' <a class="pl-rkl" href="#/RANK' + (ST.basis === '9cat' ? '/9cat' : '') + '">Full table in Rankings ›</a>',
+      head: '<span data-hl>' + head(rows) + '</span>',
+      body: '<div class="pl-pk">' + UI.ridgeKey() + UI.table({ id: tid, cols: cols, rows: rows, sort: 'r', asc: true, href: function (r) { return '#/PLYR/' + r.id; }, dense: true, limit: 60, empty: 'No player matches.' }) + '</div>'
+    }) + UI.fold({
+      label: 'How to read this', id: 'plyr-pick-method',
+      body: '<p class="honest">FP in a game = his last-10 sim-game mixture of ESPN points in a game he plays, drawn as on Today and Rankings (shaded 10–90%, tick = median, dashed violet = ESPN season projection; axis 0–80). Rank bands, 9-cat z and ESPN columns live in Rankings. Projection from the latest sim run (through ' + esc(T.day(T.meta.sim_thru)) + '), not a forecast. Pick a player, or type a name in search (/ or ⌘K).</p>'
+    });
+    var inp = box.querySelector('[data-q]'), hl = box.querySelector('[data-hl]');
+    function draw() { var r = rowsFor(); UI.tableRows(tid, r); hl.innerHTML = head(r); }
     inp.addEventListener('input', function () { ST.q = inp.value; draw(); });
-    box.querySelector('[data-seg=basis]').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; ST.basis = b.dataset.v; box.querySelectorAll('[data-seg=basis] button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); });
+    UI.onSeg(box, 'basis', function (v) { ST.basis = v; draw(); });
     return T.keys(root, { f: function () { inp.focus(); } });
   }
 
   /* ================= single player ================= */
-  function single(box, root, ids, ctx, openCard) {
-    var p = T.P[ids[0]], pid = p.id, tm = T.TM[p.t], S = Slots(root), D = null, alive0 = true, cards = null;
-    var sm = fpSum(p), np = nextPlay(p), npSrc = AVSRC[p.avsrc] || p.avsrc, pk = T.pgames(p, { from: T.today() });
-    var cleanups = [];
+  function single(box, root, ids, ctx, openCard, tab) {
+    var p = T.P[ids[0]], pid = p.id, S = Slots(root), D = null, live = true;
+    var sm = fpSum(p), np = nextPlay(p), npSrc = AVSRC[p.avsrc] || p.avsrc, pk = T.pgames(p, { from: T.today() }), N = T.POOL.length, st = T.status(p);
+    var fpDom = fpDom2([p]);
 
-    /* ---- hero ---- */
-    var espnRk = p.rk.espn, hero =
-      '<div class="pl-hero" style="' + tint(p) + '">' +
-      '<div class="pl-id">' + T.logo(p.t, 'xl') + '<div style="min-width:0"><h1>' + T.esc(p.n) + '</h1>' + nameBlock(p) + '</div></div>' +
-      '<div class="pl-kpis">' +
-      kpi('FANTASY PTS / G', f1(p.fp) + T.dmark('player', pid, 'fp', { n: 1 }) + '<small>' + PM + f1(p.fpsd) + '</small>', 'ESPN default scoring') +
-      kpi('ESPN PTS RANK', '#' + espnRk + T.dmark('player', pid, 'rank'), 'band ' + p.band.espn[0] + '–' + p.band.espn[1] + ' · of ' + T.POOL.length) +
-      kpi('9-CAT RANK', '#' + p.rk.z9 + T.dmark('player', pid, 'rk9'), 'Σz ' + T.sg(p.z9, 1) + ' · band ' + p.band.z9[0] + '–' + p.band.z9[1]) +
-      kpi('MINUTES', f1(p.min[0]) + '<small>' + PM + f1(p.min[1]) + '</small>', p.dk ? 'Desk next game ' + f1(p.dk[0]) : 'played-conditional') +
-      kpi('P(PLAYS NEXT)', T.pct(np), npSrc + (pk[0] ? ' · ' + T.day(pk[0].d).slice(4) : '')) +
-      '</div><div class="pl-act"><button class="pl-btn" data-card type="button">SHARE CARD<kbd>c</kbd></button>' + finder(ids, ctx) + '</div></div>';
-    function kpi(l, v, s) { return '<div class="pl-kpi"><div class="lab">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
-
-    /* ---- panels ---- */
-    var fpPanel = T.panel({
-      title: 'Fantasy points · distribution', code: 'FP', right: 'per game played · ' + T.asof('sim') + (p.espn ? ' ' + T.asof('espn') : ''),
-      body: '<div data-s="fp"></div><div class="pl-call">' +
-        call(sm.lo, 'Floor · p10') + call(sm.med, 'Median') + call(sm.hi, 'Ceiling · p90') + call(T.pct(sm.p30), 'P(30+)') + call(T.pct(sm.p40), 'P(40+)') + call(T.pct(sm.p50), 'P(50+)') + call(T.pct(p.dd, 1), 'Double-double') + call(T.pct(p.td, 1), 'Triple-double') + '</div>' +
-        '<div class="note" style="margin-bottom:0">Distribution is his last ' + p.g10 + ' sim games pooled (400 joint lines per player), played-conditional: it does not include nights he sits. Mean ' + f1(p.fp) + ' · SD ' + f1(p.fpsd) + '.' + (p.espn ? ' <span class="vio">ESPN</span> marks its season projection.' : '') + '</div>'
+    /* ---- header: face, team, the decision numbers, then the 9-cat line ---- */
+    var catsLine = T.CATS9.map(function (c) {
+      var z = p.z[c.k] || 0, tone = z >= 1 ? 'up' : z <= -1 ? 'dn' : '';
+      if (c.pct) return { pre: c.l, v: catRaw(p, c), sub: f1(p.s[c.num]) + '-' + f1(p.s[c.den]), tone: tone, tip: c.l + ': ' + f1(p.s[c.num]) + ' of ' + f1(p.s[c.den]) + ' a game · z ' + T.sg(z, 2) + ' vs the top-156 pool · impact ' + T.sg(p.imp[c.k], 2) + ' makes/g' };
+      return { pre: c.l, v: f1(p.s[c.k]), tone: tone, tip: c.l + ' per game played · z ' + T.sg(z, 2) + ' vs the top-156 pool' };
     });
-    function call(v, l) { return '<div><div class="v">' + v + '</div><div class="l">' + l + '</div></div>'; }
-
-    var ridgePanel = T.panel({
-      title: 'Stat line · distributions', code: 'DIST', right: 'bright band = 10–90% · white = mean · ' + T.asof('sim'),
-      body: '<div data-rr>' + RS.map(function (r) { return rrow(r[0], r[1]); }).join('') + rrow('fp', 'FPTS') + '</div><div class="ld" data-ld><i></i><i></i><i></i><span>Loading draw bank…</span></div>'
-    });
-    function rrow(k, l) { return '<div class="pl-rr" data-rk="' + k + '"><div><div class="nm">' + l + '</div><div class="mn">' + f1(k === 'fp' ? p.fp : p.s[k]) + '</div></div><div data-s="rr-' + k + '" style="min-height:44px"></div><div class="rg" data-rg="' + k + '"></div></div>'; }
-
-    var minPanel = T.panel({
-      title: 'Minutes', code: 'MIN', right: 'played-conditional · ' + T.asof('draws') + (p.dk ? ' ' + T.asof('desk') : ''),
-      body: '<div data-s="min"></div><div class="pl-key"><span><i style="background:var(--ac)"></i>sim draws</span><span><i style="background:transparent;border:1px dashed var(--mu)"></i>normal ' + f1(p.min[0]) + ' ' + PM + ' ' + f1(p.min[1]) + '</span>' + (p.dk ? '<span class="sun"><i style="background:var(--sun)"></i>Desk next-game ' + f1(p.dk[0]) + '</span>' : '') + (p.espn && p.espn.s.min ? '<span class="vio"><i style="background:var(--vio)"></i>ESPN ' + f1(p.espn.s.min) + '</span>' : '') + '</div>' +
-        '<div class="pl-key" data-mq></div>'
+    var hdr = T.page({
+      crumbs: [['Players', '#/PLYR'], p.n], title: esc(p.n), wash: p.t,
+      lead: UI.face(pid, 72),
+      sub: UI.team(p.t, { name: 'full' }) + '<span class="m">' + esc(p.pos) + '</span>' + T.stag(p) +
+        (st && p.inj && p.inj.ret ? '<span class="m" data-tip="Est. return: first game with P(plays) of 50% or more (' + (p.inj.src === 'feed' ? 'injury feed' : 'Desk') + ')">back ' + esc(T.day(p.inj.ret).slice(4)) + '</span>' : '') +
+        T.asof('proj') + T.asof('espn'),
+      nums: [
+        { v: f1(p.fp), l: 'FP/G', rank: p.rk.espn, of: N, sub: PM + f1(p.fpsd) + T.dmark('player', pid, 'fp', { n: 1 }) + T.dmark('player', pid, 'rank'), tip: 'ESPN points per game played, projection from latest sim run (through ' + T.day(T.meta.sim_thru) + '). Rank among ' + N + ' (band ' + p.band.espn[0] + '–' + p.band.espn[1] + ')' },
+        { v: f1(p.min[0]), l: 'min', sub: PM + f1(p.min[1]), tip: 'Minutes when he plays (played-conditional)' + (p.dk ? '; Desk next game ' + f1(p.dk[0]) : '') },
+        { v: pc(np), l: 'plays next', tip: 'P(plays) for ' + (pk[0] ? T.day(pk[0].d) + ' ' + (pk[0].home ? 'vs ' : '@ ') + pk[0].opp : 'the next game') + ' · source: ' + npSrc },
+        { pre: '9-cat', v: T.sg(p.z9, 1), l: 'Σz', rank: p.rk.z9, of: N, sub: T.dmark('player', pid, 'rk9'), tip: 'Sum of 9-cat z vs the top-156 pool; rank band ' + p.band.z9[0] + '–' + p.band.z9[1] }
+      ],
+      nums2: catsLine,
+      right: '<span class="pl-act"><button class="pl-btn" data-card type="button" title="Share card (c)">Share card</button>' + finder(ids) + '</span>',
+      tabs: TABS, tab: tab, base: '#/PLYR/' + pid
     });
 
-    var mx = Math.max(3, Math.ceil(Math.max.apply(null, T.CATS9.map(function (c) { return Math.abs(p.z[c.k] || 0); }))));
-    var zPanel = T.panel({
-      title: '9-cat z profile', code: 'Z9', right: 'pool = top 156 · ' + T.asof('proj'),
-      body: T.CATS9.map(function (c) {
-        var z = p.z[c.k] || 0, w = Math.min(1, Math.abs(z) / mx) * 50, raw = c.pct ? (p.s[c.den] ? (p.s[c.num] / p.s[c.den] * 100).toFixed(1) + '%' : DASH) : f1(p.s[c.k]);
-        return '<div class="pl-z"><span class="nm">' + c.l + '</span><span class="pl-zb"><i class="' + (z >= 0 ? 'up' : 'dn') + '" style="background:var(--' + (z >= 0 ? 'up' : 'dn') + ');' + (z >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w.toFixed(1) + '%"></i></span>' + T.zcell(z, { max: mx, n: 2 }) + '<span class="raw">' + raw + '</span></div>';
-      }).join('') + '<div class="pl-z" style="border-top:1px solid var(--ln2);margin-top:4px;height:30px"><span class="nm" style="color:var(--tx2)">Σ z</span><span class="mono" style="color:var(--mu);font-size:11px">#' + p.rk.z9 + ' of pool' + T.dmark('player', pid, 'rk9') + ' · FG% ' + T.sg(p.imp.fgp, 2) + ' · FT% ' + T.sg(p.imp.ftp, 2) + ' makes/g vs pool</span><span class="zc b" style="' + T.heat(p.z9, 8) + ';font-size:13px">' + T.sg(p.z9, 1) + '</span><span class="raw">per game</span></div>'
-    });
+    var body = tab === 'dist' ? distTab() : tab === 'log' ? logTab() : tab === 'src' ? srcTab() : overTab();
+    box.innerHTML = hdr + body;
 
-    var up = pk.slice(0, 7), upPanel = T.panel({
-      title: 'Next games', code: 'NEXT', right: T.asof('sched') + ' ' + T.asof('inj'),
-      body: up.length ? '<table class="grid dense pl-up"><thead><tr><th>Date</th><th>Opp</th><th class="n">P(plays)</th><th class="n">Team win</th><th class="n" data-tip="Opponent fantasy points allowed vs league average (team level, last 10; green = soft)">Opp FP</th></tr></thead><tbody>' + up.map(function (g) {
-        var o = T.TM[g.opp], fpar = o && o.fpar;
-        return '<tr><td>' + T.day(g.d).slice(4) + (g.b2b ? ' <span class="tag am" data-tip="second night of a back-to-back">B2B</span>' : '') + '</td><td>' + (g.home ? 'vs ' : '@ ') + T.logo(g.opp) + g.opp + '</td><td class="n">' + T.pct(g.pp) + '</td><td class="n">' + (g.p == null ? DASH : T.pct(g.p)) + '</td><td class="n ' + T.cls(fpar, .01) + '">' + (fpar == null ? DASH : T.sg(fpar * 100, 0) + '%') + '</td></tr>';
-      }).join('') + '</tbody></table><div class="note" style="margin-bottom:0">P(plays) source: ' + npSrc + '. Opp FP is team-level (all positions).</div>' : '<div class="empty">No upcoming games in the schedule window.</div>'
-    });
+    /* ---------- Overview ---------- */
+    function overTab() {
+      var t = clearT(p), pt = T.distP(p.fh, -20, 5, t);
+      var fp = UI.section({
+        label: 'Fantasy points <i>· per game played</i>', meta: T.asof('sim'),
+        head: 'Projects <b>' + f1(p.fp) + '</b> FP/G; 80% of his games land <b>' + sm.lo + '–' + sm.hi + '</b>, and he clears ' + t + ' in <b>' + pc(pt) + '</b>.',
+        body: '<div data-s="fp"></div><div class="pl-ax">Fantasy points in a game (ESPN scoring) · height = share of his sim games</div>' +
+          '<div class="pl-cap">' + UI.inums([{ v: sm.lo, l: 'floor', tip: '10th percentile' }, { v: sm.med, l: 'median' }, { v: sm.hi, l: 'ceiling', tip: '90th percentile' }], { size: 'md' }) +
+          UI.inums([{ pre: '30+', v: pc(sm.p30) }, { pre: '40+', v: pc(sm.p40) }, { pre: '50+', v: pc(sm.p50) }, { pre: 'Double-double', v: pc(p.dd, 1) }, { pre: 'Triple-double', v: pc(p.td, 1) }], { size: 'sh' }) + '</div>'
+      });
+      var mq = np != null && np < .5 ? 'he plays next only <b>' + pc(np) + '</b> likely' : p.dk ? 'Desk expects <b>' + f1(p.dk[0]) + '</b> next game' : 'sd ' + f1(p.min[1]);
+      var mins = UI.section({
+        label: 'Minutes <i>· when he plays</i>', meta: T.asof('draws') + (p.dk ? ' ' + T.asof('desk') : ''),
+        head: '<b>' + f1(p.min[0]) + '</b> minutes ' + PM + ' ' + f1(p.min[1]) + ' when he plays; ' + mq + '.',
+        body: '<div data-s="min"></div><div class="pl-ax">Minutes in a game he plays</div>' +
+          UI.legend([['Sim draws', 'var(--ac)'], ['Normal ' + f1(p.min[0]) + ' ' + PM + ' ' + f1(p.min[1]), 'var(--mu)', 'dash']].concat(p.dk ? [['Desk next game ' + f1(p.dk[0]), 'var(--sun)', 'dash']] : []).concat(eMin(p) ? [['ESPN ' + f1(eMin(p)), 'var(--vio)', 'dash']] : [])) +
+          '<div class="pl-key" data-mq></div>'
+      });
+      var up = pk.slice(0, 7), b2b = up.filter(function (g) { return g.b2b; }).length;
+      /* Cup knockout games with teams not set are not in the schedule rows: list a possible one for a candidate team */
+      var cupG = T.cupIn(T.today(), up.length ? up[up.length - 1].d : T.today()).filter(function (c) { var v = T.cupP(p.t, c); return v != null && v > 0; }).map(function (c) { return { d: c.d, l: c.l, cand: c.cand }; });   // copies: _on marks a row as drawn
+      var cupTr = function (c) { var v = T.cupP(p.t, c); return '<tr class="pl-cup"><td>' + esc(T.day(c.d).slice(4)) + '</td><td colspan="4" class="mu" style="white-space:normal" data-tip="Teams not set yet: not in the schedule file or any game count here">' + esc(c.l) + '? ' + (v < 1 ? 'P ' + pc(v) + ' that ' + p.t + ' advance' : p.t + ' advanced') + ' · opponent TBD</td></tr>'; };
+      var next = UI.section({
+        label: 'Next games', meta: T.asof('sched') + ' ' + T.asof('inj'),
+        head: up.length ? 'Next <b>' + esc(T.day(up[0].d).slice(4)) + ' ' + (up[0].home ? 'vs ' : '@ ') + up[0].opp + '</b>, plays <b>' + pc(up[0].pp) + '</b>; ' + pk.length + ' games left in the window' + (cupG.length ? ' (+ a possible ' + esc(cupG[0].l) + ' ' + esc(T.day(cupG[0].d).slice(4)) + ')' : '') + '.' : 'No upcoming games in the schedule window.',
+        body: up.length ? '<table class="grid dense pl-up"><thead><tr><th>Date</th><th>Opp</th><th class="n">P(plays)</th><th class="n">Team win</th><th class="n" data-tip="Opponent fantasy points allowed vs league average (team level, last 10; green = soft)">Opp FP</th></tr></thead><tbody>' + up.map(function (g) {
+          var o = T.TM[g.opp], fpar = o && o.fpar, pre = cupG.filter(function (c) { return c.d <= g.d && !c._on; }).map(function (c) { c._on = 1; return cupTr(c); }).join('');
+          return pre + '<tr><td>' + esc(T.day(g.d).slice(4)) + (g.b2b ? ' <span class="tag" data-tip="Second night of a back-to-back">B2B</span>' : '') + '</td><td>' + (g.home ? 'vs ' : '@ ') + T.logo(g.opp, '', '') + ' ' + g.opp + '</td><td class="n">' + pc(g.pp) + '</td><td class="n">' + (g.p == null ? DASH : pc(g.p)) + '</td><td class="n ' + T.cls(fpar, .01) + '">' + (fpar == null ? DASH : T.sg(fpar * 100, 0) + '%') + '</td></tr>';
+        }).join('') + '</tbody></table><p class="honest">P(plays) source: ' + esc(npSrc) + '. Opp FP is team level (all positions). Team win from the Desk.</p>' : UI.empty('', 'Nothing scheduled in the window.')
+      });
+      var mx = Math.max(3, Math.ceil(Math.max.apply(null, T.CATS9.map(function (c) { return Math.abs(p.z[c.k] || 0); }))));
+      var srt = T.CATS9.slice().sort(function (a, b) { return (p.z[b.k] || 0) - (p.z[a.k] || 0); }), best = srt[0], worst = srt[srt.length - 1];
+      var zs = UI.section({
+        label: '9-cat profile <i>· z vs top 156</i>', meta: T.asof('proj'),
+        head: 'Ranks <b>#' + p.rk.z9 + '</b> in 9-cat (Σz ' + T.sg(p.z9, 1) + '); best in <b>' + best.l + '</b>, weakest in <b>' + worst.l + '</b>.',
+        body: T.CATS9.map(function (c) { var z = p.z[c.k] || 0; return zRow(c.l, z, mx, catRaw(p, c), c.l + ': ' + catRaw(p, c) + ' per game · z ' + T.sg(z, 2) + (c.inv ? ' (sign flipped: fewer is better)' : '')); }).join('') + zScale(mx, 'per game') +
+          '<p class="honest">Σz ' + T.sg(p.z9, 1) + ' (rank band ' + p.band.z9[0] + '–' + p.band.z9[1] + '). FG% and FT% are weighted by volume: impact ' + T.sg(p.imp.fgp, 2) + ' and ' + T.sg(p.imp.ftp, 2) + ' makes a game above the pool rate.</p>'
+      });
+      var meth = UI.fold({
+        label: 'How these distributions are built', id: 'plyr-method',
+        body: '<p class="honest">Projection from the latest sim run (through ' + esc(T.day(T.meta.sim_thru)) + '; run ' + esc(T.meta.run) + '), not a forecast. The distribution is his last ' + p.g10 + ' sim games pooled (400 joint lines per player; ' + Math.round((p.jf || 0) * 100) + '% true joint draws), played-conditional: it does not include nights he sits. Mean ' + f1(p.fp) + ', SD ' + f1(p.fpsd) + '. P(plays) comes from the ' + esc(npSrc) + '. The ESPN mark is ESPN’s public season projection (' + esc(T.meta.espn_asof) + ').</p>'
+      });
+      return '<div class="pl-ov"><div>' + fp + mins + '</div><div>' + next + zs + '</div></div>' + meth;
+    }
 
-    var srcPanel = T.panel({ title: 'Sim vs ESPN vs books', code: 'SRC', right: T.asof('proj') + ' ' + T.asof('espn') + ' ' + T.asof('books'), body: sourcesBody(p) });
-    var gl = p.gl || [], recPanel = T.panel({ title: 'Last ' + gl.length + ' · actual vs projected', code: 'LOG', right: '<span class="retro">RETRO</span> ' + T.asof('sim'), body: recentBody(p) });
+    /* ---------- Distributions ---------- */
+    function distTab() {
+      var t = clearT(p);
+      var ridgeSec = UI.section({
+        label: 'Stat line <i>· per game played</i>', meta: T.asof('draws'),
+        head: '<span data-dh>Fantasy points land <b>' + sm.lo + '–' + sm.hi + '</b> in 80% of his games; the stat ranges load from the draw bank.</span>',
+        body: UI.legend([['10–90% band (brighter)', 'var(--ac)'], ['Mean', 'var(--tx)']]) + '<div data-rr style="margin-top:8px">' + RS.map(function (r) { return rrow(r[0], r[1]); }).join('') + rrow('fp', 'FPTS') + '</div><div class="ld" data-ld><i></i><i></i><i></i><span>Loading draw bank…</span></div>'
+      });
+      var msSec = UI.section({
+        label: 'Milestones <i>· share of games he plays</i>', meta: T.asof('draws'),
+        head: '<span data-mh>Double-double in <b>' + pc(p.dd) + '</b>, triple-double in <b>' + pc(p.td, 1) + '</b>; ' + t + '+ FP in <b>' + pc(T.distP(p.fh, -20, 5, t)) + '</b> of games.</span>',
+        body: '<div class="pl-ms" data-ms>' + milestones(null) + '</div>'
+      });
+      return '<div class="pl-ov"><div>' + ridgeSec + '</div><div>' + msSec + '</div></div>';
+    }
+    function rrow(k, l) { return '<div class="pl-rr" data-rk="' + k + '"><div><div class="nm">' + l + '</div><div class="mn">' + f1(k === 'fp' ? p.fp : p.s[k]) + '</div></div><div data-s="rr-' + k + '" style="min-height:48px"></div><div class="rg" data-rg="' + k + '">' + (k === 'fp' ? rg(sm.lo, sm.hi, 40, sm.p40) : '') + '</div></div>'; }
+    function rg(a, b, t, pv) { return 'p10–p90 <b>' + a + '–' + b + '</b><br>P(' + t + '+) <b>' + pc(pv) + '</b>'; }
+    function milestones(d) {
+      var rows = [['FP', 30], ['FP', 40], ['FP', 50]].map(function (m) { return { label: m[1] + '+ FP', v: T.distP(p.fh, -20, 5, m[1]) }; });
+      rows.push({ label: 'Double-double', v: p.dd }, { label: 'Triple-double', v: p.td });
+      if (d) [['pts', 'PTS', [20, 30, 40]], ['reb', 'REB', [10, 15]], ['ast', 'AST', [5, 10]], ['fg3', '3PM', [3, 5]], ['stl', 'STL', [2, 3]], ['blk', 'BLK', [2, 3]]].forEach(function (s) {
+        var h = d.h[s[0]]; if (!h) return;
+        s[2].forEach(function (t) { var v = pGE(h, t); if (v != null && v >= .01) rows.push({ label: t + '+ ' + s[1], v: v }); });
+      });
+      rows = rows.filter(function (r) { return r.v != null && r.v >= .005; });
+      return UI.hbars({ rows: rows.map(function (r) { return { label: r.label, v: r.v, txt: T.pct(r.v, r.v < .1 ? 1 : 0), tip: r.label + ': ' + T.pct(r.v, 1) + ' of his sim games (played-conditional)' }; }), min: 0, max: 1 }) +
+        (d ? '' : '<p class="honest">Points, rebounds and the other stat milestones appear once the draw bank loads.</p>');
+    }
 
-    box.innerHTML = T.head('Player', 'PLYR', T.asof('proj') + ' ' + T.asof('sim'), '') + hero +
-      '<div class="pl-cols"><div class="pl-col">' + fpPanel + ridgePanel + '</div><div class="pl-col">' + minPanel + zPanel + upPanel + '</div></div>' +
-      '<div class="pl-lower">' + srcPanel + recPanel + '</div>';
+    /* ---------- Game log (retrodictive) ---------- */
+    function logTab() {
+      var gl = p.gl || [];
+      if (!gl.length) return UI.section({ label: 'Game log', meta: '<span class="retro">RETRO</span>', head: 'No sim games for him in this run.', body: '' });
+      var inside = 0, err = 0, ps = [], act = 0, prj = 0;
+      gl.forEach(function (g) { var c = cdfAt(p.fh, -20, 5, g[4]); ps.push(c); if (g[4] >= p.q[1] && g[4] <= p.q[5]) inside++; err += g[4] - g[5]; act += g[4]; prj += g[5]; });
+      var n = gl.length, mp = ps.reduce(function (a, b) { return a + b; }, 0) / n;
+      var rows = gl.map(function (g) {
+        var c = cdfAt(p.fh, -20, 5, g[4]);
+        return { d: g[0], opp: g[1], home: g[2], min: g[3], act: g[4], prj: g[5], dl: g[4] - g[5], pc: c, pts: g[7], ppts: g[18], reb: g[8], preb: g[19], ast: g[9], past: g[20], fg3: g[10], pfg3: g[21], stl: g[11], pstl: g[22], blk: g[12], pblk: g[23], tov: g[13], ptov: g[24] };
+      });
+      function ap(k) { return { k: k, l: T.SLAB && T.SLAB[k] ? T.SLAB[k] : k.toUpperCase(), num: true, g: 'Actual / projected', fmt: function (v, r) { return v + '<span class="mu">/' + f1(r['p' + k]) + '</span>'; } }; }
+      var cols = [
+        { k: 'd', l: 'Date', fmt: function (v) { return esc(T.day(v).slice(4)); } },
+        { k: 'opp', l: 'Opp', fmt: function (v, r) { return (r.home ? 'vs ' : '@ ') + T.logo(v, '', '') + ' ' + v; } },
+        { k: 'min', l: 'Min', num: true, d: 1, cls: function () { return 'mu'; } },
+        { k: 'act', l: 'Actual', num: true, d: 0, g: 'Fantasy points' },
+        { k: 'prj', l: 'Proj', num: true, d: 1, g: 'Fantasy points', cls: function () { return 'mu'; } },
+        { k: 'dl', l: 'Δ', num: true, g: 'Fantasy points', fmt: function (v) { return T.sg(v, 0); }, cls: function (v) { return T.cls(v, 5); } },
+        { k: 'pc', l: 'Percentile in his distribution', num: true, g: 'Fantasy points', fmt: function (v) { return strip(v) + ' <span class="mono">' + Math.round(v * 100) + '</span>'; }, tip: 'Where the actual lands inside his current sim distribution (the band is 10–90)' },
+        ap('pts'), ap('reb'), ap('ast'), ap('fg3'), ap('stl'), ap('blk'), ap('tov')
+      ];
+      return UI.section({
+        label: 'Last ' + n + ' <i>· actual vs projected</i>', meta: '<span class="retro">RETRO</span> ' + T.asof('sim'),
+        head: 'Scored <b>' + f1(act / n) + '</b> FP a game vs <b>' + f1(prj / n) + '</b> projected; <b>' + inside + ' of ' + n + '</b> inside his 10–90 band.',
+        body: '<div data-s="rec"></div>' + UI.legend([['Actual (above p90 green, below p10 red)', 'var(--ac)'], ['Sim projection for that game', 'var(--tx2)'], ['10–90 band of his current distribution', 'var(--am2)']]) +
+          '<div class="pl-cap" style="margin:16px 0 18px">' + UI.inums([{ v: Math.round(mp * 100), l: 'mean percentile', sub: 'ideal 50' }, { v: inside + '/' + n, l: 'inside 10–90', sub: 'expect ' + (n * .8).toFixed(0) }, { v: T.sg(err / n, 1), l: 'actual − proj', tone: T.cls(err / n, 1) }], { size: 'md' }) + '</div>' +
+          '<div class="pl-log">' + UI.table({ cols: cols, rows: rows, sort: 'd', asc: false, dense: true }) + '</div>' +
+          '<p class="honest"><b>Retrodictive and in-sample.</b> Percentile = where the actual fantasy points land inside his current sim distribution (last ' + n + ' sim games pooled); that mix is built from these same games, so it shows calibration on this player, not forecast skill. A game cut short by injury reads as a tail event.</p>'
+      });
+    }
+    function strip(c) { var x = (c * 70).toFixed(1); return '<svg class="pl-svg" style="display:inline-block;vertical-align:-1px" width="70" height="10" viewBox="0 0 70 10" aria-hidden="true"><rect x="7" y="3" width="56" height="4" fill="var(--am2)"/><line x1="0" x2="70" y1="5" y2="5" stroke="var(--ln2)"/><line x1="' + x + '" x2="' + x + '" y1="0" y2="10" stroke="' + (c < .1 ? 'var(--dn)' : c > .9 ? 'var(--up)' : 'var(--tx)') + '" stroke-width="2"/></svg>'; }
+
+    /* ---------- vs ESPN / books ---------- */
+    function srcTab() {
+      var hd = T.meta.head, e = eFP(p);
+      return UI.section({
+        label: 'Sim vs ESPN vs books <i>· per game</i>', meta: T.asof('proj') + ' ' + T.asof('espn') + ' ' + T.asof('books'),
+        head: 'Sim <b>' + f1(p.fp) + '</b> FP/G' + (e != null ? ' vs ESPN <b>' + f1(e) + '</b> (' + T.sg(p.fp - e, 1) + ')' : ', no ESPN projection') + '; on points the books beat the sim.',
+        body: sourcesBody(p)
+      });
+    }
 
     /* ---- chart slots ---- */
-    var fpDom = fpDom2([p]);
     S.add(box.querySelector('[data-s=fp]'), function (w) {
-      var hh = w < 640 ? 150 : 204, E = p.espn && p.espn.fp;
+      var hh = w < 640 ? 170 : 220, E = eFP(p), ths = w < 560 ? [40] : [30, 40, 50];
       return ridge(w, hh, [fpSeries(p, 'var(--ac)')], {
-        lo: fpDom[0], hi: fpDom[1], axis: true, padT: 32,
+        lo: fpDom[0], hi: fpDom[1], axis: true, padT: 34, tip: fpTip(p), label: 'Fantasy-points distribution, mean ' + f1(p.fp),
         ticks: niceTicks(fpDom[0], fpDom[1], Math.max(4, Math.floor(w / 70))),
-        after: function (X, base, H) {
+        after: function (X, base) {
           var s = '';
-          [30, 40, 50].forEach(function (t) { if (t > fpDom[1]) return; var x = X(t); s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="12" y2="' + base + '" stroke="var(--tx2)" stroke-dasharray="2 3" opacity=".55"/><text x="' + (x + 4).toFixed(1) + '" y="10" class="pl-lb" fill="var(--tx2)">' + t + '+ ' + T.pct(T.distP(p.fh, -20, 5, t)) + '</text>'; });
-          if (E != null) { var xe = X(E); s += '<line x1="' + xe.toFixed(1) + '" x2="' + xe.toFixed(1) + '" y1="18" y2="' + base + '" stroke="var(--vio)" stroke-width="1.2" stroke-dasharray="3 2"/><text x="' + (xe + 4).toFixed(1) + '" y="26" class="pl-lb" fill="var(--vio)">ESPN ' + f1(E) + '</text>'; }
-          s += '<text x="' + (X(p.fp) - 5).toFixed(1) + '" y="' + (base - 6) + '" text-anchor="end" class="pl-lb" fill="var(--tx)">MEAN ' + f1(p.fp) + '</text>';
+          ths.forEach(function (t) { if (t > fpDom[1]) return; var x = X(t); s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="13" y2="' + base + '" stroke="var(--mu)" stroke-dasharray="2 3"/><text x="' + (x + 4).toFixed(1) + '" y="11" class="pl-lb" fill="var(--tx2)">' + t + '+ ' + pc(T.distP(p.fh, -20, 5, t)) + '</text>'; });
+          if (E != null) { var xe = X(E), rt = xe > w - 90; s += '<line x1="' + xe.toFixed(1) + '" x2="' + xe.toFixed(1) + '" y1="20" y2="' + base + '" stroke="var(--vio)" stroke-width="1.3" stroke-dasharray="4 2"/><text x="' + (rt ? xe - 4 : xe + 4).toFixed(1) + '" y="28" text-anchor="' + (rt ? 'end' : 'start') + '" class="pl-lb" fill="var(--vio)">ESPN ' + f1(E) + '</text>'; }
+          var ml = E != null && E < p.fp && X(p.fp) - X(E) < 80;   // keep the mean label clear of the ESPN line
+          s += '<text x="' + (X(p.fp) + (ml ? 5 : -5)).toFixed(1) + '" y="' + (base - 6) + '" text-anchor="' + (ml ? 'start' : 'end') + '" class="pl-lb" fill="var(--tx)">mean ' + f1(p.fp) + '</text>';
           return s;
         }
       });
     });
-    RS.concat([['fp', 'FPTS', 40]]).forEach(function (r) { S.add(box.querySelector('[data-s=rr-' + r[0] + ']'), function (w) { return D || r[0] === 'fp' ? rrChart(r[0], w) : ''; }); });
-    function rrChart(k, w) {
-      if (k === 'fp') return ridge(w, 44, [fpSeries(p, 'var(--ac)')], { lo: fpDom[0], hi: fpDom[1], axis: true, ticks: niceTicks(fpDom[0], fpDom[1], Math.max(3, Math.floor(w / 80))) });
+    RS.concat([['fp', 'FPTS', 40]]).forEach(function (r) { S.add(box.querySelector('[data-s=rr-' + r[0] + ']'), function (w) { return D || r[0] === 'fp' ? rrChart(r[0], r[1], w) : ''; }); });
+    function rrChart(k, l, w) {
+      if (k === 'fp') return ridge(w, 48, [fpSeries(p, 'var(--ac)')], { lo: fpDom[0], hi: fpDom[1], axis: true, tip: fpTip(p), ticks: niceTicks(fpDom[0], fpDom[1], Math.max(3, Math.floor(w / 80))) });
       var hs = D.h, h = hs[k]; if (!h) return '';
       var hi = domainHi(h);
-      return ridge(w, 44, [histSeries(hs, k, 'var(--ac)', p)], { lo: -.5, hi: hi - .5, axis: true, ticks: niceTicks(0, hi - 1, Math.max(3, Math.floor(w / 80))) });
+      return ridge(w, 48, [histSeries(hs, k, 'var(--ac)', p)], { lo: -.5, hi: hi - .5, axis: true, tip: intTip(h, l), ticks: niceTicks(0, hi - 1, Math.max(3, Math.floor(w / 80))) });
     }
     S.add(box.querySelector('[data-s=min]'), function (w) { return minChart(w); });
     function minChart(w) {
       var m = p.min[0], sd = p.min[1] || 1, n = 49, i, nd = [], dr = [];
       for (i = 0; i < n; i++) nd.push(Math.exp(-.5 * Math.pow((i - m) / sd, 2)));
       var ns = sum(nd); nd = nd.map(function (v) { return v / ns; });
-      var S2 = [];
       if (D && D.min) { dr = new Array(n); for (i = 0; i < n; i++) dr[i] = 0; for (i = 0; i < D.min.length; i++) dr[Math.min(48, D.min[i])]++; var dsum = sum(dr); dr = smooth3(dr.map(function (v) { return v / dsum; })); }
-      var mxv = Math.max.apply(null, nd.concat(dr).concat([1e-9]));
-      return ridge(w, 96, [{ h: dr.length ? dr : nd, e0: -.5, st: 1, color: 'var(--ac)', mean: m, band: [m - sd, m + sd], fillA: .24 }], {
-        lo: 0, hi: 48, mx: mxv, axis: true, ticks: [0, 12, 24, 36, 48], padT: 14,
+      var mxv = Math.max.apply(null, nd.concat(dr).concat([1e-9])), raw = D && D.min ? D.min : null;
+      return ridge(w, 110, [{ h: dr.length ? dr : nd, e0: -.5, st: 1, color: 'var(--ac)', mean: m, band: [m - sd, m + sd], fillA: .24 }], {
+        lo: 0, hi: 48, mx: mxv, axis: true, ticks: [0, 12, 24, 36, 48], padT: 16, label: 'Minutes distribution',
+        tip: function (j) { if (!raw) return j + ' min: normal fit ' + T.pct(nd[j], 1); var c = 0, k; for (k = 0; k < raw.length; k++) if (raw[k] === j) c++; return c ? j + ' min: ' + T.pct(c / raw.length, 1) + ' of sim draws' : ''; },
         after: function (X, base, H) {
           var dskR = p.dk && p.dk[0] > m, s = '', pts = nd.map(function (v, j) { return [X(j), base - v / mxv * H * .97]; });
           s += '<path d="' + smoothPath(pts) + '" fill="none" stroke="var(--mu)" stroke-dasharray="3 3" stroke-width="1"/>';
-          if (p.dk) { [[p.dk[0], 'NEXT'], [p.dk[1], 'HEALTHY']].forEach(function (d, j) { var x = X(d[0]); s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="12" y2="' + base + '" stroke="var(--sun)" stroke-dasharray="' + (j ? '1 3' : '3 2') + '"/>' + (j ? '' : '<text x="' + (dskR ? x + 3 : x - 3).toFixed(1) + '" y="9" text-anchor="' + (dskR ? 'start' : 'end') + '" class="pl-lb" fill="var(--sun)">DESK ' + f1(d[0]) + '</text>'); }); }
-          if (p.espn && p.espn.s.min) { var xe = X(p.espn.s.min); s += '<line x1="' + xe.toFixed(1) + '" x2="' + xe.toFixed(1) + '" y1="12" y2="' + base + '" stroke="var(--vio)" stroke-dasharray="3 2"/>'; }
-          s += '<text x="' + (X(m) + (dskR ? -4 : 4)).toFixed(1) + '" y="9" text-anchor="' + (dskR ? 'end' : 'start') + '" class="pl-lb" fill="var(--tx)">' + f1(m) + ' ' + PM + ' ' + f1(sd) + '</text>';
+          if (p.dk) { [[p.dk[0], 'next'], [p.dk[1], 'healthy']].forEach(function (d, j) { var x = X(d[0]); s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="14" y2="' + base + '" stroke="var(--sun)" stroke-dasharray="' + (j ? '1 3' : '3 2') + '"/>' + (j ? '' : '<text x="' + (dskR || x < 70 ? x + 3 : x - 3).toFixed(1) + '" y="10" text-anchor="' + (dskR || x < 70 ? 'start' : 'end') + '" class="pl-lb" fill="var(--sun)">Desk ' + f1(d[0]) + '</text>'); }); }
+          if (eMin(p)) { var xe = X(eMin(p)); s += '<line x1="' + xe.toFixed(1) + '" x2="' + xe.toFixed(1) + '" y1="14" y2="' + base + '" stroke="var(--vio)" stroke-dasharray="3 2"/>'; }
+          s += '<text x="' + (X(m) + (dskR ? -4 : 4)).toFixed(1) + '" y="10" text-anchor="' + (dskR ? 'end' : 'start') + '" class="pl-lb" fill="var(--tx)">' + f1(m) + ' ' + PM + ' ' + f1(sd) + '</text>';
           return s;
         }
       });
@@ -363,29 +493,29 @@
     S.add(box.querySelector('[data-s=rec]'), function (w) { return recChart(p, w); });
     S.paint();
 
-    /* ---- lazy draw bank: per-stat histograms, minutes ---- */
+    /* ---- lazy draw bank: per-stat histograms, minutes, milestones ---- */
     T.draws(pid).then(function (d) {
-      if (!alive(box) || !alive0) return;
+      if (!alive(box) || !live) return;
       var ld = box.querySelector('[data-ld]'); if (ld) ld.remove();
-      if (!d) { var rr = box.querySelector('[data-rr]'); if (rr) rr.insertAdjacentHTML('afterend', '<div class="honest">Draw bank unavailable for this player; showing the fantasy-points histogram only.</div>'); return; }
+      if (!d) { var rr = box.querySelector('[data-rr]'); if (rr) rr.insertAdjacentHTML('afterend', '<p class="honest">Draw bank unavailable for this player; showing the fantasy-points distribution only.</p>'); return; }
       D = d; S.paint();
-      RS.forEach(function (r) {
-        var k = r[0], h = d.h[k], el = box.querySelector('[data-rg="' + k + '"]'); if (!h || !el) return;
-        el.innerHTML = '<b>p10</b> ' + qInt(h, .1) + ' · <b>p90</b> ' + qInt(h, .9) + '<br>P(' + r[2] + '+) <b>' + T.pct(pGE(h, r[2])) + '</b>';
-      });
-      var f = box.querySelector('[data-rg=fp]'); if (f) f.innerHTML = '<b>p10</b> ' + sm.lo + ' · <b>p90</b> ' + sm.hi + '<br>P(40+) <b>' + T.pct(sm.p40) + '</b>';
+      RS.forEach(function (r) { var k = r[0], h = d.h[k], el = box.querySelector('[data-rg="' + k + '"]'); if (h && el) el.innerHTML = rg(qInt(h, .1), qInt(h, .9), r[2], pGE(h, r[2])); });
+      var dh = box.querySelector('[data-dh]');
+      if (dh && d.h.pts && d.h.reb && d.h.ast) dh.innerHTML = 'In 80% of his games: <b>' + qInt(d.h.pts, .1) + '–' + qInt(d.h.pts, .9) + '</b> pts, <b>' + qInt(d.h.reb, .1) + '–' + qInt(d.h.reb, .9) + '</b> reb, <b>' + qInt(d.h.ast, .1) + '–' + qInt(d.h.ast, .9) + '</b> ast.';
+      var ms = box.querySelector('[data-ms]'); if (ms) ms.innerHTML = milestones(d);
+      var mh = box.querySelector('[data-mh]'); if (mh && d.h.pts) { var pt = [20, 30, 40].filter(function (t) { return pGE(d.h.pts, t) >= .3; }).pop() || 10; mh.innerHTML = 'Double-double in <b>' + pc(p.dd) + '</b>, triple-double in <b>' + pc(p.td, 1) + '</b>; ' + pt + '+ points in <b>' + pc(pGE(d.h.pts, pt)) + '</b> of games.'; }
       var mq = box.querySelector('[data-mq]');
-      if (mq && d.min) { var n = d.min.length, lt = 0, ge = 0, i; for (i = 0; i < n; i++) { if (d.min[i] < 20) lt++; if (d.min[i] >= 36) ge++; } mq.innerHTML = '<span>P(&lt; 20 min) <b class="mono">' + T.pct(lt / n) + '</b></span><span>P(36+ min) <b class="mono">' + T.pct(ge / n) + '</b></span><span>from ' + n + ' sim draws</span>'; }
-    }).catch(function () { var ld = box.querySelector('[data-ld]'); if (ld) ld.innerHTML = '<span>Draw bank failed to load.</span>'; });
-    var f = box.querySelector('[data-rg=fp]'); if (f) f.innerHTML = '<b>p10</b> ' + sm.lo + ' · <b>p90</b> ' + sm.hi + '<br>P(40+) <b>' + T.pct(sm.p40) + '</b>';
+      if (mq && d.min) { var n = d.min.length, lt = 0, ge = 0, i; for (i = 0; i < n; i++) { if (d.min[i] < 20) lt++; if (d.min[i] >= 36) ge++; } mq.innerHTML = '<span>P(under 20 min) <b class="mono">' + T.pct(lt / n) + '</b></span><span>P(36+ min) <b class="mono">' + T.pct(ge / n) + '</b></span><span>from ' + n + ' sim draws</span>'; }
+    }).catch(function () { var ld = box.querySelector('[data-ld]'); if (ld) ld.innerHTML = '<span>Draw bank could not load; the fantasy-points distribution above still holds.</span>'; });
 
     /* ---- find + card + keys ---- */
-    bindFinder(root, ids, cleanups);
-    var modal = null, url = null;
-    function closeCard() { if (modal) { modal.remove(); modal = null; } if (url) { URL.revokeObjectURL(url); url = null; } }
+    bindFinder(root, ids);
+    var modal = null, wrap = null, url = null;   // the modal lives on <body>: panes are CSS containers, which would trap position: fixed
+    function closeCard() { if (wrap) { wrap.remove(); wrap = null; modal = null; } if (url) { URL.revokeObjectURL(url); url = null; } }
     function showCard() {
       if (modal) { closeCard(); return; }
-      modal = document.createElement('div'); modal.className = 'pl-modal'; modal.innerHTML = '<div class="ld"><i></i><i></i><i></i><span>Drawing card…</span></div>'; box.appendChild(modal);
+      wrap = document.createElement('div'); wrap.className = 'v-PLYR'; modal = document.createElement('div'); modal.className = 'pl-modal'; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-label', 'Share card');
+      modal.innerHTML = '<div class="ld"><i></i><i></i><i></i><span>Drawing card…</span></div>'; wrap.appendChild(modal); document.body.appendChild(wrap);
       modal.addEventListener('click', function (e) { if (e.target === modal || e.target.closest('[data-x]')) closeCard(); });
       drawCard(p).then(function (cv) {
         if (!modal) return;
@@ -395,140 +525,156 @@
           modal.innerHTML = '';
           modal.appendChild(cv);
           var bar = document.createElement('div'); bar.className = 'bar';
-          bar.innerHTML = '<a class="pl-btn" download="' + slug(p.n) + '-fantasy-terminal.png" href="' + url + '" data-dl>DOWNLOAD PNG</a><button class="pl-btn" data-x type="button" style="color:var(--mu);border-color:var(--ln2)">CLOSE<kbd>esc</kbd></button>';
+          bar.innerHTML = '<a class="pl-btn" download="' + slug(p.n) + '-fantasy-terminal.png" href="' + url + '" data-dl>Download PNG</a><button class="pl-btn" data-x type="button" title="Close (Esc)">Close</button>';
           modal.appendChild(bar);
+          var dl = bar.querySelector('[data-dl]'); if (dl) try { dl.focus({ preventScroll: true }); } catch (e) { }
         }, 'image/png');
       });
     }
     box.querySelector('[data-card]').addEventListener('click', showCard);
     var unkey = T.keys(root, { c: showCard, C: showCard, Escape: function () { if (!modal) return false; closeCard(); } });
     if (openCard) showCard();
-    return function () { alive0 = false; unkey(); closeCard(); S.stop(); };
+    return function () { live = false; unkey(); closeCard(); S.stop(); };
   }
 
   /* ---- sources table ---- */
   function sourcesBody(p) {
     var rows = [['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['fg3', '3PM'], ['stl', 'STL'], ['blk', 'BLK'], ['tov', 'TO'], ['min', 'MIN'], ['fp', 'FPTS']], hasB = !!p.book, hd = T.meta.head, h = '';
     function val(k) { return k === 'fp' ? p.fp : k === 'min' ? p.min[0] : p.s[k]; }
-    function esp(k) { var e = p.espn; if (!e) return null; return k === 'fp' ? e.fp : e.s[k]; }
+    function esp(k) { var e = p.espn; if (!e) return null; return k === 'fp' ? eFP(p) : e.s && e.s[k] != null ? e.s[k] : null; }
     function bk(k) { return p.book && p.book[k] ? p.book[k] : null; }
-    h += '<table class="grid dense pl-tbl"><thead><tr><th>Stat</th><th class="n">Sim</th><th class="n vio">ESPN</th><th class="n sun">Book <span class="retro">RETRO</span></th><th class="n">Sim−ESPN</th><th style="width:130px"></th><th class="n pl-hide" data-tip="Over the games with closing props: book line / sim mean over the same games / actual mean (retrodictive)">Book · sim · actual (n)</th></tr></thead><tbody>';
+    h += '<div class="pl-srct"><table class="grid dense pl-tbl"><thead><tr><th>Stat</th><th class="n">Sim</th><th class="n">ESPN</th><th class="n">Book <span class="retro">RETRO</span></th><th class="n">Sim − ESPN</th><th style="width:260px" data-tip="Each row on its own scale">On one line</th><th class="n pl-hide" data-tip="Over the games with closing props: book line / sim mean over the same games / actual mean (retrodictive)">Book · sim · actual (n)</th></tr></thead><tbody>';
     rows.forEach(function (r) {
       var k = r[0], s = val(k), e = esp(k), b = bk(k), vs = [s, e, b ? b[0] : null].filter(function (v) { return v != null; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), pad = Math.max((hi - lo) * .6, hi * .06, .2);
       lo -= pad; hi += pad;
-      var X = function (v) { return ((v - lo) / (hi - lo) * 118 + 6).toFixed(1); }, dm = '<svg class="pl-svg" width="130" height="14" viewBox="0 0 130 14"><line x1="6" x2="124" y1="7" y2="7" stroke="var(--ln2)"/>';
-      if (e != null) dm += '<line x1="' + X(s) + '" x2="' + X(e) + '" y1="7" y2="7" stroke="var(--vio)" stroke-opacity=".5" stroke-width="2"/>';
-      if (b) dm += '<rect x="' + (X(b[0]) - 3.5) + '" y="3.5" width="7" height="7" fill="var(--sun)"/>';
-      if (e != null) dm += '<path d="M' + X(e) + ' 2L' + (+X(e) + 4.5) + ' 7L' + X(e) + ' 12L' + (+X(e) - 4.5) + ' 7Z" fill="var(--vio)"/>';
-      dm += '<circle cx="' + X(s) + '" cy="7" r="4" fill="var(--ac)"/></svg>';
-      h += '<tr><td class="mono b">' + r[1] + '</td><td class="n b">' + f1(s) + '</td><td class="n vio">' + (e == null ? DASH : f1(e)) + '</td><td class="n sun">' + (b ? f1(b[0]) : DASH) + '</td><td class="n ' + T.cls(e == null ? null : s - e, .05) + '">' + (e == null ? DASH : T.sg(s - e, 1)) + '</td><td>' + dm + '</td><td class="n mu pl-hide">' + (b ? f1(b[0]) + ' · ' + f1(b[1]) + ' · ' + f1(b[2]) + ' (' + b[3] + ')' : DASH) + '</td></tr>';
+      var X = function (v) { return ((v - lo) / (hi - lo) * 238 + 6).toFixed(1); }, dm = '<svg class="pl-svg" width="250" height="16" viewBox="0 0 250 16" role="img" aria-label="' + r[1] + ': sim ' + f1(s) + (e != null ? ', ESPN ' + f1(e) : '') + (b ? ', book ' + f1(b[0]) : '') + '"><line x1="6" x2="244" y1="8" y2="8" stroke="var(--ln2)"/>';
+      if (e != null) dm += '<line x1="' + X(s) + '" x2="' + X(e) + '" y1="8" y2="8" stroke="var(--vio)" stroke-opacity=".55" stroke-width="2"/>';
+      if (b) dm += '<rect x="' + (X(b[0]) - 4) + '" y="4" width="8" height="8" fill="var(--sun)" stroke="var(--bg)" stroke-width="1.5"/>';
+      if (e != null) dm += '<path d="M' + X(e) + ' 2.5L' + (+X(e) + 5) + ' 8L' + X(e) + ' 13.5L' + (+X(e) - 5) + ' 8Z" fill="var(--vio)" stroke="var(--bg)" stroke-width="1.5"/>';
+      dm += '<circle cx="' + X(s) + '" cy="8" r="4.5" fill="var(--ac)" stroke="var(--bg)" stroke-width="1.5"/></svg>';
+      h += '<tr><td class="mono b">' + r[1] + '</td><td class="n b">' + f1(s) + '</td><td class="n">' + (e == null ? DASH : f1(e)) + '</td><td class="n">' + (b ? f1(b[0]) : DASH) + '</td><td class="n mu">' + (e == null ? DASH : T.sg(s - e, 1)) + '</td><td>' + dm + '</td><td class="n mu pl-hide">' + (b ? f1(b[0]) + ' · ' + f1(b[1]) + ' · ' + f1(b[2]) + ' (' + b[3] + ')' : DASH) + '</td></tr>';
     });
-    h += '</tbody></table><div class="pl-key"><span class="ac"><i style="background:var(--ac);border-radius:50%"></i>SIM projection (latest run)</span><span class="vio"><i style="background:var(--vio);transform:rotate(45deg)"></i>ESPN season projection ' + (p.espn ? '#' + p.espn.rk : '') + '</span><span class="sun"><i style="background:var(--sun)"></i>book closing line mean</span></div>';
-    h += '<div class="honest"><b>Books are retrodictive closing lines</b>' + (hasB ? ' (' + p.book.n + ' games through ' + T.esc(p.book.thru) + '), not forecasts.' : ': none for this player.') + ' <b>Sportsbooks beat the sim on points</b> (' + hd.season + ' MSE ' + hd.books_pts_mse[0] + ' book vs ' + hd.books_pts_mse[1] + ' sim): treat a points gap vs the book as the sim being wrong by default. ESPN is a public season-long per-game projection (' + T.esc(T.meta.espn_asof) + '); the sim is played-conditional, from its last ' + p.g10 + ' games.</div>';
+    h += '</tbody></table></div><div class="pl-key"><span><svg width="10" height="10"><circle cx="5" cy="5" r="4.5" fill="var(--ac)"/></svg>Sim projection (latest run)</span><span><svg width="10" height="10"><path d="M5 0L10 5L5 10L0 5Z" fill="var(--vio)"/></svg>ESPN season projection' + (p.espn && p.espn.rk != null ? ' (ESPN rank ' + p.espn.rk + ')' : '') + '</span><span><svg width="10" height="10"><rect width="9" height="9" fill="var(--sun)"/></svg>Book closing-line mean (retrodictive)</span></div>';
+    h += '<p class="honest"><b>Books are retrodictive closing lines</b>' + (hasB ? ' (' + p.book.n + ' games through ' + esc(T.day(p.book.thru)) + '), not forecasts.' : ': none for this player.') + ' <b>Sportsbooks beat the sim on points</b> (' + esc(hd.season) + ' MSE ' + hd.books_pts_mse[0] + ' book vs ' + hd.books_pts_mse[1] + ' sim): treat a points gap vs the book as the sim being wrong by default. ESPN is a public season-long per-game projection (' + esc(T.meta.espn_asof) + '); the sim is played-conditional, from its last ' + p.g10 + ' games.</p>';
     return h;
   }
 
-  /* ---- recent games: chart + rows ---- */
-  function recentBody(p) {
-    var gl = p.gl || [];
-    if (!gl.length) return '<div class="empty">No sim games.</div>';
-    var inside = 0, ps = [], err = 0, rows = '';
-    gl.slice().reverse().forEach(function (g) {
-      var pc = cdfAt(p.fh, -20, 5, g[4]), b = g[4] >= p.q[1] && g[4] <= p.q[5];
-      var strip = '<svg class="pl-svg" width="74" height="12" viewBox="0 0 74 12"><rect x="7.4" y="3" width="59.2" height="6" fill="var(--ac)" opacity=".13"/><line x1="0" x2="74" y1="6" y2="6" stroke="var(--ln2)"/><line x1="' + (pc * 74).toFixed(1) + '" x2="' + (pc * 74).toFixed(1) + '" y1="0" y2="12" stroke="' + (pc < .1 ? 'var(--dn)' : pc > .9 ? 'var(--up)' : 'var(--tx)') + '" stroke-width="2"/></svg>';
-      rows += '<tr><td>' + T.day(g[0]).slice(4) + '</td><td>' + (g[2] ? 'vs ' : '@ ') + g[1] + '</td><td class="n mu">' + f1(g[3]) + '</td><td class="n b">' + f1(g[4]) + '</td><td class="n mu">' + f1(g[5]) + '</td><td class="n ' + T.cls(g[4] - g[5], 5) + '">' + T.sg(g[4] - g[5], 0) + '</td><td>' + strip + '</td><td class="n">' + Math.round(pc * 100) + '</td><td class="n pl-hide">' + g[7] + '<span class="dim">/' + f1(g[18]) + '</span></td><td class="n pl-hide">' + g[8] + '<span class="dim">/' + f1(g[19]) + '</span></td><td class="n pl-hide">' + g[9] + '<span class="dim">/' + f1(g[20]) + '</span></td></tr>';
-    });
-    gl.forEach(function (g) { var pc = cdfAt(p.fh, -20, 5, g[4]); ps.push(pc); if (g[4] >= p.q[1] && g[4] <= p.q[5]) inside++; err += g[4] - g[5]; });
-    var mp = ps.reduce(function (a, b) { return a + b; }, 0) / ps.length;
-    return '<div data-s="rec"></div><table class="grid dense pl-tbl" style="margin-top:6px"><thead><tr><th>Date</th><th>Opp</th><th class="n">Min</th><th class="n">Act</th><th class="n">Proj</th><th class="n">Δ</th><th>Percentile in dist</th><th class="n">Pct</th><th class="n pl-hide">PTS a/p</th><th class="n pl-hide">REB</th><th class="n pl-hide">AST</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-      '<div class="pl-call" style="margin-top:6px"><div><div class="v">' + Math.round(mp * 100) + '</div><div class="l">Mean percentile · ideal 50</div></div><div><div class="v">' + inside + '/' + gl.length + '</div><div class="l">Inside 10–90 · expect ' + (gl.length * .8).toFixed(0) + '</div></div><div><div class="v ' + T.cls(err / gl.length, 1) + '">' + T.sg(err / gl.length, 1) + '</div><div class="l">Mean actual − proj</div></div></div>' +
-      '<div class="honest"><b>Retrodictive and in-sample.</b> Percentile = where the actual fantasy points land inside his current sim distribution (last ' + gl.length + ' sim games pooled); that mix is built from these same games, so it shows calibration on this player, not forecast skill. A game cut short by injury reads as a tail event.</div>';
-  }
+  /* ---- recent games chart: actual bars, projection line, his current 10–90 band ---- */
   function recChart(p, w) {
-    var gl = p.gl || [], n = gl.length, hh = 150, padL = 4, padR = 4, padT = 14, padB = 26, H = hh - padT - padB;
-    var top = Math.max(p.q[6] + 6, Math.max.apply(null, gl.map(function (g) { return Math.max(g[4], g[5]); })) + 6), Y = function (v) { return padT + H - v / top * H; }, slot = (w - padL - padR) / n, bw = Math.max(6, Math.min(34, slot * .56));
-    var s = '', i;
-    niceTicks(0, top, 4).forEach(function (t) { s += '<line x1="0" x2="' + w + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" stroke="var(--ln)" shape-rendering="crispEdges"/><text x="' + (w - 2) + '" y="' + (Y(t) - 2).toFixed(1) + '" text-anchor="end" class="pl-tk">' + t + '</text>'; });
-    s += '<rect x="0" y="' + Y(p.q[5]).toFixed(1) + '" width="' + w + '" height="' + (Y(p.q[1]) - Y(p.q[5])).toFixed(1) + '" fill="var(--ac)" opacity=".08"/><line x1="0" x2="' + w + '" y1="' + Y(p.q[3]).toFixed(1) + '" y2="' + Y(p.q[3]).toFixed(1) + '" stroke="var(--ac)" stroke-dasharray="2 3" opacity=".6"/>';
-    s += '<text x="3" y="' + (Y(p.q[5]) - 3).toFixed(1) + '" class="pl-lb" fill="var(--ac)" opacity=".8">p90 ' + p.q[5] + '</text><text x="3" y="' + (Y(p.q[1]) + 11).toFixed(1) + '" class="pl-lb" fill="var(--ac)" opacity=".8">p10 ' + p.q[1] + '</text>';
+    var gl = p.gl || [], n = gl.length, hh = 230, padL = 4, padR = 30, padT = 20, padB = 32, H = hh - padT - padB, pw = w - padL - padR;
+    var top = Math.max(p.q[6] + 6, Math.max.apply(null, gl.map(function (g) { return Math.max(g[4], g[5]); })) + 8), Y = function (v) { return padT + H - Math.max(0, v) / top * H; }, slot = pw / n, bw = Math.max(6, Math.min(40, slot * .56));
+    var s = '', hits = '';
+    niceTicks(0, top, 4).forEach(function (t) { s += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" stroke="var(--ln)" shape-rendering="crispEdges"/><text x="' + (w - padR + 6) + '" y="' + (Y(t) + 3).toFixed(1) + '" class="pl-tk">' + t + '</text>'; });
+    s += '<text x="' + (w - padR + 6) + '" y="' + (padT - 6) + '" class="pl-tk">FP</text>';
+    s += '<rect x="' + padL + '" y="' + Y(p.q[5]).toFixed(1) + '" width="' + pw + '" height="' + (Y(p.q[1]) - Y(p.q[5])).toFixed(1) + '" fill="var(--am2)"/>';
+    s += '<text x="' + (padL + 3) + '" y="' + (Y(p.q[5]) - 4).toFixed(1) + '" class="pl-tk">p90 ' + p.q[5] + '</text><text x="' + (padL + 3) + '" y="' + (Y(p.q[1]) + 12).toFixed(1) + '" class="pl-tk">p10 ' + p.q[1] + '</text>';
     var pj = [];
     gl.forEach(function (g, j) {
-      var cx = padL + slot * (j + .5), pc = cdfAt(p.fh, -20, 5, g[4]), col = pc < .1 ? 'var(--dn)' : pc > .9 ? 'var(--up)' : 'var(--ac)';
-      s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + Y(g[4]).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Y(0) - Y(g[4])).toFixed(1) + '" fill="' + col + '" fill-opacity=".55" stroke="' + col + '" stroke-width="1"/>';
-      s += '<text x="' + cx.toFixed(1) + '" y="' + (Y(g[4]) - 4).toFixed(1) + '" text-anchor="middle" class="pl-lb" fill="var(--tx)">' + Math.round(g[4]) + '</text>';
-      s += '<text x="' + cx.toFixed(1) + '" y="' + (hh - 14) + '" text-anchor="middle" class="pl-tk">' + (g[2] ? '' : '@') + g[1] + '</text><text x="' + cx.toFixed(1) + '" y="' + (hh - 3) + '" text-anchor="middle" class="pl-tk" opacity=".65">' + g[0].slice(5).replace('-', '/') + '</text>';
+      var cx = padL + slot * (j + .5), c = cdfAt(p.fh, -20, 5, g[4]), col = c < .1 ? 'var(--dn)' : c > .9 ? 'var(--up)' : 'var(--ac)';
+      var yt = Y(g[4]), x0 = cx - bw / 2;
+      s += Y(0) - yt < 5 ? '<rect x="' + x0.toFixed(1) + '" y="' + Math.min(yt, Y(0) - 1).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Y(0) - yt).toFixed(1) + '" fill="' + col + '" fill-opacity=".7"/>' :
+        '<path d="M' + x0.toFixed(1) + ' ' + Y(0).toFixed(1) + 'V' + (yt + 3).toFixed(1) + 'q0 -3 3 -3H' + (cx + bw / 2 - 3).toFixed(1) + 'q3 0 3 3V' + Y(0).toFixed(1) + 'Z" fill="' + col + '" fill-opacity=".7"/>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (Math.abs(Y(g[4]) - Y(g[5])) < 22 ? Math.min(Y(g[4]), Y(g[5])) - 9 : Y(g[4]) - 5).toFixed(1) + '" text-anchor="middle" class="pl-lb" fill="var(--tx)">' + Math.round(g[4]) + '</text>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (hh - 16) + '" text-anchor="middle" class="pl-tk">' + (g[2] ? '' : '@') + g[1] + '</text><text x="' + cx.toFixed(1) + '" y="' + (hh - 4) + '" text-anchor="middle" class="pl-tk">' + esc(T.day(g[0]).slice(4)) + '</text>';
+      hits += '<rect class="pl-hit" x="' + (padL + slot * j).toFixed(1) + '" y="0" width="' + slot.toFixed(1) + '" height="' + hh + '" data-tip="' + esc(T.day(g[0]) + ' ' + (g[2] ? 'vs ' : '@ ') + g[1] + ': ' + Math.round(g[4]) + ' FP actual vs ' + f1(g[5]) + ' projected · ' + f1(g[3]) + ' min · ' + Math.round(c * 100) + 'th percentile') + '"/>';
       pj.push([cx, Y(g[5])]);
     });
-    s += '<path d="' + pj.map(function (q, j) { return (j ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('') + '" fill="none" stroke="var(--sun)" stroke-width="1.4"/>' + pj.map(function (q) { return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3" fill="var(--bg)" stroke="var(--sun)" stroke-width="1.4"/>'; }).join('');
-    s += '<g transform="translate(0,0)" class="pl-lb"><rect x="0" y="2" width="8" height="8" fill="var(--ac)" opacity=".55"/><text x="12" y="10" fill="var(--mu)">actual</text><circle cx="62" cy="6" r="3" fill="none" stroke="var(--sun)" stroke-width="1.4"/><text x="70" y="10" fill="var(--mu)">sim projection</text><rect x="148" y="2" width="8" height="8" fill="var(--ac)" opacity=".15"/><text x="160" y="10" fill="var(--mu)">10–90 band</text></g>';
-    return '<svg class="pl-svg" width="' + w + '" height="' + hh + '" viewBox="0 0 ' + w + ' ' + hh + '">' + s + '</svg>';
+    s += '<path d="' + pj.map(function (q, j) { return (j ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('') + '" fill="none" stroke="var(--tx2)" stroke-width="1.5"/>' + pj.map(function (q) { return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="4" fill="var(--bg)" stroke="var(--tx2)" stroke-width="1.5"/>'; }).join('');
+    s += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--ln2)"/>';
+    return '<svg class="pl-svg" width="' + w + '" height="' + hh + '" viewBox="0 0 ' + w + ' ' + hh + '" role="img" aria-label="Last ' + n + ' games: actual fantasy points vs sim projection">' + s + hits + '</svg>';
   }
 
   /* ================= compare ================= */
   function compare(box, root, ids, ctx) {
-    var ps = ids.map(function (i) { return T.P[i]; }), S = Slots(root), Ds = [], alive0 = true, n = ps.length;
+    var ps = ids.map(function (i) { return T.P[i]; }), S = Slots(root), Ds = [], live = true, n = ps.length, N = T.POOL.length;
     var sums = ps.map(fpSum), dom = fpDom2(ps);
-    function chip(i) { return '<span class="pl-chip" style="color:' + COL[i] + '"><i style="background:' + COL[i] + '"></i>' + T.esc(ps[i].n) + '</span>'; }
-    var cards = ps.map(function (p, i) {
+    var heads = '<div class="pl-heads" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr))">' + ps.map(function (p, i) {
       var rest = ids.filter(function (x) { return x !== p.id; });
-      return '<div class="pl-cc" style="' + tint(p) + '"><a class="x" href="#/PLYR/' + (rest.length ? rest.join('/') : '') + '" data-tip="remove">×</a><div class="pl-chip" style="color:' + COL[i] + '"><i style="background:' + COL[i] + '"></i>' + ['A', 'B', 'C'][i] + '</div><h2><a href="#/PLYR/' + p.id + '">' + T.esc(p.n) + '</a></h2>' + nameBlock(p) +
-        '<div style="display:flex;gap:18px;margin-top:10px;align-items:baseline"><span class="big">' + f1(p.fp) + T.dmark('player', p.id, 'fp', { n: 1 }) + '</span><span class="mono mu sm">' + PM + f1(p.fpsd) + ' · ESPN #' + p.rk.espn + T.dmark('player', p.id, 'rank') + ' · 9-cat #' + p.rk.z9 + T.dmark('player', p.id, 'rk9') + '</span></div></div>';
-    }).join('');
-    var pair = '';
-    if (n > 1) {
-      var ws = [];
-      for (var a = 0; a < n; a++) for (var b = a + 1; b < n; b++) ws.push([a, b, pwin(ps[a].fh, ps[b].fh)]);
-      pair = '<div class="pl-call">' + ws.map(function (r) { return '<div><div class="v">' + T.pct(r[2]) + '</div><div class="l" style="color:' + COL[r[0]] + '">' + ['A', 'B', 'C'][r[0]] + ' <span class="mu">outscores</span> <span style="color:' + COL[r[1]] + '">' + ['A', 'B', 'C'][r[1]] + '</span></div></div>'; }).join('') + '</div>';
-    }
-    var fpPanel = T.panel({ title: 'Fantasy points · overlay', code: 'FP', right: 'per game played · ' + T.asof('sim'), body: '<div data-s="fp"></div>' + pair + '<div class="note" style="margin-bottom:0">Outscores = P(one game) from the two pooled sim distributions, treated as independent (5-pt bins, ties split). Not a matchup sim: use MTCH for same-game correlation.</div>' });
-    var ridgePanel = T.panel({ title: 'Stat line · overlay', code: 'DIST', right: 'shared axis and density per stat · ' + T.asof('sim'), body: '<div class="pl-key" style="margin:0 0 6px">' + ps.map(function (p, i) { return chip(i); }).join('') + '</div><div data-rr>' + RS.map(function (r) { return '<div class="pl-rr" style="grid-template-columns:44px minmax(0,1fr)"><div class="nm">' + r[1] + '</div><div data-s="rr-' + r[0] + '" style="min-height:44px"></div></div>'; }).join('') + '</div><div class="ld" data-ld><i></i><i></i><i></i><span>Loading draw bank…</span></div>' });
-    /* table: best value per row highlighted */
+      return '<div class="pl-hd">' + UI.face(p.id, 56) + '<div style="min-width:0"><h3><span class="pl-sw">' + swatch(i) + LET[i] + '</span><a href="#/PLYR/' + p.id + '">' + esc(p.n) + '</a></h3><div class="pm">' + UI.team(p.t, { px: 16 }) + '<span>' + esc(p.pos) + '</span>' + T.stag(p) + '</div>' +
+        UI.inums([{ v: f1(p.fp), l: 'FP/G', rank: p.rk.espn, of: N, sub: PM + f1(p.fpsd) + T.dmark('player', p.id, 'fp', { n: 1 }) }, { pre: '9-cat', v: T.sg(p.z9, 1), rank: p.rk.z9, of: N }], { size: 'md' }) + '</div>' +
+        '<a class="x" href="#/PLYR/' + rest.join('/') + '" title="Remove from the comparison">Remove</a></div>';
+    }).join('') + '</div>';
+
+    var ws = [];
+    for (var a = 0; a < n; a++) for (var b = a + 1; b < n; b++) ws.push([a, b, pwin(ps[a].fh, ps[b].fh)]);
+    var lead = ps.map(function (p, i) { return i; }).sort(function (x, y) { return ps[y].fp - ps[x].fp; })[0], lw = ws.filter(function (r) { return r[0] === lead || r[1] === lead; }).map(function (r) { return r[0] === lead ? [r[1], r[2]] : [r[0], 1 - r[2]]; });
+    var fpHead = '<b>' + esc(ps[lead].n) + '</b> projects highest at <b>' + f1(ps[lead].fp) + '</b> FP/G; ' + lw.map(function (r) { return 'beats <b>' + esc(T.short(ps[r[0]].n)) + '</b> in <b>' + T.pct(r[1]) + '</b>'; }).join(', ') + ' of single games.';
+    var fpSec = UI.section({
+      label: 'Fantasy points <i>· overlay, per game played</i>', meta: T.asof('sim'), head: fpHead,
+      body: '<div data-s="fp"></div><div class="pl-ax">Fantasy points in a game (ESPN scoring) · height = share of his sim games</div>' +
+        '<div class="pl-key">' + ps.map(function (p, i) { return '<span>' + swatch(i) + LET[i] + ' · ' + esc(p.n) + '</span>'; }).join('') + '</div>' +
+        '<div class="pl-cap">' + UI.inums(ws.map(function (r) { return { pre: LET[r[0]] + ' beats ' + LET[r[1]], v: T.pct(r[2]), tip: 'P(' + ps[r[0]].n + ' outscores ' + ps[r[1]].n + ' in one game)' }; }), { size: 'sh' }) + '</div>' +
+        '<p class="honest">“Beats” = P(one game) from the two pooled sim distributions, treated as independent (5-point bins, ties split). Not a matchup sim: use Start/Sit for same-game correlation.</p>'
+    });
+    var ridgeSec = UI.section({
+      label: 'Stat line <i>· overlay</i>', meta: T.asof('draws'),
+      head: '<span data-dh>Shared axis per stat; means marked. Loading the draw bank…</span>',
+      body: '<div class="pl-key" style="margin:0 0 8px">' + ps.map(function (p, i) { return '<span>' + swatch(i) + LET[i] + ' · ' + esc(T.short(p.n)) + '</span>'; }).join('') + '</div><div data-rr>' + RS.map(function (r) { return '<div class="pl-rr" style="grid-template-columns:44px minmax(0,1fr) ' + (n > 2 ? 190 : 130) + 'px"><div class="nm">' + r[1] + '</div><div data-s="rr-' + r[0] + '" style="min-height:48px"></div><div class="rg">' + ps.map(function (p, i) { return LET[i] + ' <b>' + f1(p.s[r[0]]) + '</b>'; }).join(' · ') + '</div></div>'; }).join('') + '</div><div class="ld" data-ld><i></i><i></i><i></i><span>Loading draw bank…</span></div>'
+    });
+    /* side-by-side table: best value per row in green; rows grouped */
     var M = [
-      ['Fantasy pts / G', function (p) { return p.fp; }, f1, 1], ['SD', function (p) { return p.fpsd; }, f1, 0], ['Floor p10', function (p, i) { return sums[i].lo; }, String, 1], ['Median', function (p, i) { return sums[i].med; }, String, 1], ['Ceiling p90', function (p, i) { return sums[i].hi; }, String, 1],
+      ['Fantasy points'],
+      ['FP / game', function (p) { return p.fp; }, f1, 1], ['SD', function (p) { return p.fpsd; }, f1, 0], ['Floor p10', function (p, i) { return sums[i].lo; }, String, 1], ['Median', function (p, i) { return sums[i].med; }, String, 1], ['Ceiling p90', function (p, i) { return sums[i].hi; }, String, 1],
       ['P(30+)', function (p, i) { return sums[i].p30; }, T.pct, 1], ['P(40+)', function (p, i) { return sums[i].p40; }, T.pct, 1], ['P(50+)', function (p, i) { return sums[i].p50; }, T.pct, 1], ['Double-double', function (p) { return p.dd; }, function (v) { return T.pct(v, 1); }, 1], ['Triple-double', function (p) { return p.td; }, function (v) { return T.pct(v, 1); }, 1],
+      ['Box score · per game played'],
       ['Minutes', function (p) { return p.min[0]; }, f1, 1], ['PTS', function (p) { return p.s.pts; }, f1, 1], ['REB', function (p) { return p.s.reb; }, f1, 1], ['AST', function (p) { return p.s.ast; }, f1, 1], ['3PM', function (p) { return p.s.fg3; }, f1, 1], ['STL', function (p) { return p.s.stl; }, f1, 1], ['BLK', function (p) { return p.s.blk; }, f1, 1], ['TO', function (p) { return p.s.tov; }, f1, -1],
-      ['ESPN pts rank', function (p) { return p.rk.espn; }, function (v) { return '#' + v; }, -1], ['9-cat rank', function (p) { return p.rk.z9; }, function (v) { return '#' + v; }, -1], ['Σ z (9-cat)', function (p) { return p.z9; }, function (v) { return T.sg(v, 1); }, 1],
-      ['P(plays next)', function (p) { return nextPlay(p); }, T.pct, 1], ['ESPN season proj', function (p) { return p.espn ? p.espn.fp : null; }, function (v) { return v == null ? DASH : f1(v); }, 0]
+      ['Ranks and availability'],
+      ['ESPN pts rank', function (p) { return p.rk.espn; }, function (v) { return '#' + v; }, -1], ['9-cat rank', function (p) { return p.rk.z9; }, function (v) { return '#' + v; }, -1], ['Σz (9-cat)', function (p) { return p.z9; }, function (v) { return T.sg(v, 1); }, 1],
+      ['P(plays next)', function (p) { return nextPlay(p); }, T.pct, 1], ['ESPN season proj', function (p) { return eFP(p); }, function (v) { return v == null ? DASH : f1(v); }, 0]
     ];
-    var tbl = '<table class="grid dense pl-tbl"><thead><tr><th></th>' + ps.map(function (p, i) { return '<th class="n" style="color:' + COL[i] + '">' + T.esc(T.short(p.n)) + '</th>'; }).join('') + '</tr></thead><tbody>' + M.map(function (m) {
+    var wins = ps.map(function () { return 0; }), scored = 0;
+    var tbl = '<table class="grid dense pl-tbl pl-cmpt"><thead><tr><th></th>' + ps.map(function (p, i) { return '<th class="n">' + swatch(i) + ' ' + esc(T.short(p.n)) + '</th>'; }).join('') + '</tr></thead><tbody>' + M.map(function (m) {
+      if (m.length === 1) return '<tr class="gh"><td colspan="' + (n + 1) + '">' + m[0] + '</td></tr>';
       var vs = ps.map(function (p, i) { return m[1](p, i); }), best = null;
       if (m[3] && vs.every(function (v) { return v != null; })) { best = vs.reduce(function (b, v, i) { return b < 0 || (m[3] > 0 ? v > vs[b] : v < vs[b]) ? i : b; }, -1); if (vs.every(function (v) { return v === vs[0]; })) best = null; }
+      if (best != null) { wins[best]++; scored++; }
       return '<tr><td class="mu">' + m[0] + '</td>' + vs.map(function (v, i) { return '<td class="n' + (best === i ? ' pl-best' : '') + '">' + m[2](v) + '</td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table>';
-    var tblPanel = T.panel({ title: 'Side by side', code: 'CMP', right: T.asof('proj') + ' ' + T.asof('espn'), body: tbl });
+    var wl = wins.indexOf(Math.max.apply(null, wins));
+    var tblSec = UI.section({ label: 'Side by side', meta: T.asof('proj') + ' ' + T.asof('espn'), head: '<b>' + esc(ps[wl].n) + '</b> is better on <b>' + wins[wl] + ' of ' + scored + '</b> rows with a clear winner.', body: tbl + '<p class="honest">Green = the better value in the row (lower is better for TO and ranks). SD has no winner.</p>' });
     var mx = Math.max(3, Math.ceil(Math.max.apply(null, ps.map(function (p) { return Math.max.apply(null, T.CATS9.map(function (c) { return Math.abs(p.z[c.k] || 0); })); }))));
-    var zPanel = T.panel({
-      title: '9-cat z profile', code: 'Z9', right: 'pool = top 156 · ' + T.asof('proj'),
+    var cw = ps.map(function () { return 0; });
+    T.CATS9.forEach(function (c) { var b = 0; ps.forEach(function (p, i) { if ((p.z[c.k] || 0) > (ps[b].z[c.k] || 0)) b = i; }); cw[b]++; });
+    var cl = cw.indexOf(Math.max.apply(null, cw));
+    var zSec = UI.section({
+      label: '9-cat profile <i>· z vs top 156</i>', meta: T.asof('proj'),
+      head: '<b>' + esc(ps[cl].n) + '</b> has the higher z in <b>' + cw[cl] + ' of 9</b> categories.',
       body: T.CATS9.map(function (c) {
-        return '<div class="pl-z" style="grid-template-columns:38px minmax(0,1fr) 42px;height:' + (n * 13 + 12) + 'px"><span class="nm">' + c.l + '</span><span style="position:relative;display:block;height:' + (n * 13) + 'px;background:linear-gradient(var(--ln2),var(--ln2)) 50% 0 / 1px 100% no-repeat">' + ps.map(function (p, i) { var z = p.z[c.k] || 0, w = Math.min(1, Math.abs(z) / mx) * 50; return '<i style="position:absolute;top:' + (i * 13) + 'px;height:10px;background:' + COL[i] + ';opacity:.85;' + (z >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w.toFixed(1) + '%"></i>'; }).join('') + '</span><span class="mono sm mu" style="text-align:right;line-height:13px;font-size:10.5px">' + ps.map(function (p) { return T.sg(p.z[c.k] || 0, 1); }).join('<br>') + '</span></div>';
-      }).join('')
+        return '<div class="pl-z" style="grid-template-columns:40px minmax(0,1fr) 64px;height:' + (n * 13 + 14) + 'px"><span class="nm">' + c.l + '</span><span class="pl-zb" style="height:' + (n * 13) + 'px">' + ps.map(function (p, i) { var z = p.z[c.k] || 0, w = Math.min(1, Math.abs(z) / mx) * 50; return '<i data-tip="' + esc(p.n + ' · ' + c.l + ' ' + catRaw(p, c) + ' · z ' + T.sg(z, 2)) + '" style="top:' + (i * 13) + 'px;bottom:auto;height:10px;background:' + COL[i] + ';' + (z >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w.toFixed(1) + '%"></i>'; }).join('') + '</span><span class="mono" style="text-align:right;line-height:13px;font-size:10.5px;color:var(--tx2)">' + ps.map(function (p, i) { return '<span class="mu">' + LET[i] + '</span> ' + T.sg(p.z[c.k] || 0, 1); }).join('<br>') + '</span></div>';
+      }).join('') + '<div class="pl-zs" style="grid-template-columns:40px minmax(0,1fr) 64px"><span></span><span><i>' + MINUS + mx + '</i><i>0</i><i>+' + mx + '</i></span><span style="text-align:right">z</span></div>'
     });
-    box.innerHTML = T.head('Compare', 'PLYR', T.asof('proj') + ' ' + T.asof('sim'), '<span style="width:240px">' + finder(ids, null) + '</span><a class="pl-btn" href="#/STRT/' + ids.join('/') + '" data-tip="start / sit with the correlated sim">START / SIT</a>') +
-      '<div class="pl-cmp" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr))">' + cards + '</div>' +
-      '<div class="pl-cols"><div class="pl-col">' + fpPanel + ridgePanel + '</div><div class="pl-col">' + tblPanel + zPanel + '</div></div>';
+    box.innerHTML = T.page({
+      crumbs: [['Players', '#/PLYR'], 'Compare'], title: 'Compare',
+      sub: '<span>' + ps.map(function (p, i) { return LET[i] + ' ' + esc(T.short(p.n)); }).join(' · ') + '</span>' + T.asof('proj') + T.asof('sim'),
+      right: '<span class="pl-act">' + finder(ids) + '<a class="pl-btn" href="#/STRT/' + ids.join('/') + '" title="Start/sit with the correlated sim">Start / sit</a></span>'
+    }) + heads + '<div class="pl-ov"><div>' + fpSec + ridgeSec + '</div><div>' + tblSec + zSec + '</div></div>';
     S.add(box.querySelector('[data-s=fp]'), function (w) {
-      var CH = w < 640 ? 150 : 200; return ridge(w, CH, ps.map(function (p, i) { var s = fpSeries(p, COL[i]); s.fillA = .16; return s; }), {
-        lo: dom[0], hi: dom[1], axis: true, padT: 16, ticks: niceTicks(dom[0], dom[1], Math.max(4, Math.floor(w / 70))),
-        after: function (X) { var s = '', ord = ps.map(function (p, i) { return i; }).sort(function (a, b) { return ps[a].fp - ps[b].fp; }); ord.forEach(function (i, r) { var p = ps[i], x = X(p.fp); s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (6 + r * 11) + '" y2="' + (CH - 14) + '" stroke="' + COL[i] + '" stroke-width="1.2"/><text x="' + (x + 4).toFixed(1) + '" y="' + (13 + r * 11) + '" class="pl-lb" fill="' + COL[i] + '">' + ['A', 'B', 'C'][i] + ' ' + f1(p.fp) + '</text>'; }); return s; }
+      var CH = w < 640 ? 170 : 220; return ridge(w, CH, ps.map(function (p, i) { var s = fpSeries(p, COL[i]); s.fillA = .14; s.band = null; s.dash = DSH[i]; return s; }), {
+        lo: dom[0], hi: dom[1], axis: true, padT: 10 + n * 12, ticks: niceTicks(dom[0], dom[1], Math.max(4, Math.floor(w / 70))), label: 'Fantasy-points distributions overlaid',
+        tip: function (j, a, b) { return a + '–' + b + ' FP: ' + ps.map(function (p, i) { return LET[i] + ' ' + T.pct(p.fh[j] / sum(p.fh), 1); }).join(' · '); },
+        after: function (X) { var s = '', ord = ps.map(function (p, i) { return i; }).sort(function (a, b) { return ps[a].fp - ps[b].fp; }); ord.forEach(function (i, r) { var p = ps[i], x = X(p.fp), rt = x > w - 80; s += '<text x="' + (rt ? x - 4 : x + 4).toFixed(1) + '" y="' + (10 + r * 12) + '" text-anchor="' + (rt ? 'end' : 'start') + '" class="pl-lb" fill="var(--tx2)">' + LET[i] + ' mean ' + f1(p.fp) + '</text>'; }); return s; }
       });
     });
     RS.forEach(function (r) {
       S.add(box.querySelector('[data-s=rr-' + r[0] + ']'), function (w) {
         if (Ds.length !== n) return '';
-        var k = r[0], hi = Math.max.apply(null, Ds.map(function (d) { return domainHi(d.h[k]); })), ser = ps.map(function (p, i) { var s = histSeries(Ds[i].h, k, COL[i], p); s.bars = false; s.smooth = true; s.band = null; s.fillA = .16; return s; });
-        return ridge(w, 44, ser, { lo: -.5, hi: hi - .5, axis: true, ticks: niceTicks(0, hi - 1, Math.max(3, Math.floor(w / 80))) });
+        var k = r[0], hi = Math.max.apply(null, Ds.map(function (d) { return domainHi(d.h[k]); })), ser = ps.map(function (p, i) { var s = histSeries(Ds[i].h, k, COL[i], p); s.bars = false; s.smooth = true; s.band = null; s.fillA = .14; s.dash = DSH[i]; return s; });
+        return ridge(w, 48, ser, { lo: -.5, hi: hi - .5, axis: true, ticks: niceTicks(0, hi - 1, Math.max(3, Math.floor(w / 80))), tip: function (j) { return j + ' ' + r[1] + ': ' + ps.map(function (p, i) { var h = Ds[i].h[k]; return LET[i] + ' ' + T.pct((h[j] || 0) / sum(h), 1); }).join(' · '); } });
       });
     });
     S.paint();
     Promise.all(ids.map(function (i) { return T.draws(i); })).then(function (all) {
-      if (!alive(box) || !alive0) return; var ld = box.querySelector('[data-ld]'); if (ld) ld.remove();
-      if (all.every(Boolean)) { Ds = all; S.paint(); } else box.querySelector('[data-rr]').insertAdjacentHTML('afterend', '<div class="honest">Draw bank unavailable for a selected player.</div>');
-    }).catch(function () { var ld = box.querySelector('[data-ld]'); if (ld) ld.innerHTML = '<span>Draw bank failed to load.</span>'; });
-    bindFinder(root, ids, []);
-    var modal = null, url = null;
+      if (!alive(box) || !live) return; var ld = box.querySelector('[data-ld]'); if (ld) ld.remove();
+      var dh = box.querySelector('[data-dh]');
+      if (all.every(Boolean)) {
+        Ds = all; S.paint();
+        if (dh) { var k = 'pts', meds = all.map(function (d) { return qInt(d.h[k], .5); }); dh.innerHTML = 'Median points: ' + ps.map(function (p, i) { return '<b>' + esc(T.short(p.n)) + '</b> ' + meds[i]; }).join(', ') + '; shared axis per stat, means marked.'; }
+      } else { box.querySelector('[data-rr]').insertAdjacentHTML('afterend', '<p class="honest">Draw bank unavailable for a selected player.</p>'); if (dh) dh.textContent = 'Draw bank unavailable for a selected player.'; }
+    }).catch(function () { var ld = box.querySelector('[data-ld]'); if (ld) ld.innerHTML = '<span>Draw bank could not load.</span>'; });
+    bindFinder(root, ids);
     var card = function () { ctx.go('#/PLYR/' + ids[0] + '/CARD'); };
     var unkey = T.keys(root, { c: card, C: card });
-    return function () { alive0 = false; unkey(); S.stop(); };
+    return function () { live = false; unkey(); S.stop(); };
   }
 
   /* ================= PNG card (canvas, league-card style: Prussian blue fading toward gray, Geist) ================= */

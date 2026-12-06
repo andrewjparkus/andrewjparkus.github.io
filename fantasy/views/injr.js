@@ -1,50 +1,52 @@
-/* INJR — "when X sits, who gains" plus the league injury board (VIEWS-E).
+/* INJR — league injury board + "when he sits, who gains" (VIEWS-E; HT3 shell, 6 Dec).
    Routes: #/INJR (board, top row selected) · #/INJR/<pid> (one player's redistribution) · #/INJR/<tri> (one team's board).
-   Redistribution comes from T.INJR: 'sim' = within-game comparison in the sim's own joint draws, 'share' = minutes-share fallback. */
+   Redistribution comes from T.INJR: 'sim' = within-game comparison in the sim's own joint draws, 'share' = minutes-share
+   estimate (labelled as such, never called a sim result). No player data lives in this file. */
 (function () {
   'use strict';
   var D = T.DASH;
-  var ST = { sort: 'risk', asc: false, filt: 'ALL', n: 1 };
+  var ST = { filt: 'ALL', n: 1 };   // view preferences (filter, Δ FP horizon), kept across renders
 
   function css() {
     if (document.getElementById('css-INJR')) return;
     var s = document.createElement('style'); s.id = 'css-INJR';
     s.textContent = [
-      '.v-INJR .ij { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: 10px; align-items: start; }',
-      '.v-INJR .ij-r { position: sticky; top: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }',
-      '.v-INJR .ij-nm { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }',
-      '.v-INJR table.grid td.nm { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }',
-      '.v-INJR table.grid td.ds { max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--mu); font-size: 11.5px; }',
-      '.v-INJR tr.cur { background: var(--ac2) !important; box-shadow: inset 2px 0 0 var(--ac); }',
-      '.v-INJR .pp { display: inline-flex; align-items: center; gap: 6px; }',
-      '.v-INJR .pp .pbar { width: 46px; min-width: 46px; }',
-      '.v-INJR .ij-h { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 14px; align-items: center; }',
-      '.v-INJR .ij-h h2 { margin: 0; font: 600 20px/1.1 var(--sans); letter-spacing: -.01em; }',
-      '.v-INJR .ij-h .sub { font: 11px var(--mono); color: var(--mu); margin-top: 4px; }',
-      '.v-INJR .ij-st { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 1px; background: var(--ln); border: 1px solid var(--ln); margin-top: 10px; }',
-      '.v-INJR .ij-st > div { background: var(--pn); padding: 7px 10px; min-width: 0; }',
-      '.v-INJR .ij-st .big { font-size: 18px; margin-top: 3px; }',
-      '.v-INJR .ij-st .sm { display: block; margin-top: 3px; font: 10.5px var(--mono); color: var(--mu); }',
-      '.v-INJR .rd { display: flex; height: 22px; background: var(--pn2); border: 1px solid var(--ln2); margin: 6px 0 4px; overflow: hidden; }',
-      '.v-INJR .rd i { display: block; height: 100%; border-right: 1px solid var(--bg); }',
-      '.v-INJR .rd-l { display: flex; justify-content: space-between; font: 10.5px var(--mono); color: var(--mu); }',
-      '.v-INJR .gn td { height: 29px; }',
-      '.v-INJR .db { width: 84px; }',
+      '.v-INJR .ij { display: grid; grid-template-columns: minmax(0,1.38fr) minmax(0,1fr); gap: 36px; align-items: start; }',
+      '.v-INJR .ij-r { position: sticky; top: calc(var(--topH) + 16px); min-width: 0; }',
+      '.v-INJR .ij-nm { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }',
+      '.v-INJR .ut td[data-k=desc] { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mu); font-size: 12px; }',
+      '.v-INJR .ut td[data-k=n] { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }',
+      '.v-INJR .ut tr.hi td { background: var(--am2); }',
+      '.v-INJR .ut tr.hi td[data-k=n] .ij-nm { color: var(--amt); }',
+      '.v-INJR .pp { display: inline-flex; align-items: center; gap: 7px; justify-content: flex-end; }',
+      '.v-INJR .pp .pbar { width: 32px; min-width: 32px; height: 5px; }',
+      '.v-INJR .ij-who { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }',
+      '.v-INJR .ij-who h3 { margin: 0; font: 600 var(--t-md)/1.15 var(--sans); letter-spacing: -.01em; }',
+      '.v-INJR .ij-who .m { font: var(--t-meta) var(--mono); color: var(--mu); margin-top: 3px; }',
+      '.v-INJR .ij-fig { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: start; gap: 4px 30px; margin: 14px 0 16px; }',
+      '.v-INJR .ij-fig dt { font: var(--t-meta) var(--sans); color: var(--mu); }',
+      '.v-INJR .ij-fig dd { margin: 2px 0 0; font: 600 18px var(--mono); font-variant-numeric: tabular-nums; }',
+      '.v-INJR .ij-fig dd small { display: block; font: var(--t-lab)/1.4 var(--mono); color: var(--mu); font-weight: 400; margin-top: 2px; }',
+      '.v-INJR .ij-src { font: var(--t-body)/1.5 var(--sans); color: var(--tx2); margin: 0 0 12px; }',
+      '.v-INJR .ij-src .tag { margin-right: 8px; }',
+      '.v-INJR .rd { display: flex; height: 18px; gap: 2px; background: var(--track); border-radius: 2px; overflow: hidden; margin: 0 0 4px; }',
+      '.v-INJR .rd i { display: block; height: 100%; }',
+      '.v-INJR .rd-l { display: flex; justify-content: space-between; gap: 12px; font: var(--t-lab) var(--mono); color: var(--mu); margin-bottom: 14px; }',
+      '.v-INJR .sw { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 7px; vertical-align: 0; }',
       '.v-INJR .bx { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }',
-      '.v-INJR .sw { display: inline-block; width: 8px; height: 8px; margin-right: 7px; vertical-align: 0; }',
-      '.v-INJR .warn { border-left-color: var(--sun); color: var(--tx2); }',
-      '.v-INJR .warn b { color: var(--sun); }',
+      '.v-INJR .bx .db { width: 60px; }',
       '@container pane (max-width: 900px) {',
-      '  .v-INJR .ij { grid-template-columns: minmax(0,1fr); }',
-      '  .v-INJR .ij-r { position: static; order: -1; }',
-      '  .v-INJR .ij-st { grid-template-columns: repeat(2, minmax(0,1fr)); }',
-      '  .v-INJR .hid-n { display: none; }',
+      '  .v-INJR .ij { grid-template-columns: minmax(0,1fr); gap: 8px; }',
+      '  .v-INJR .ij-r { position: static; }',
+      '  .v-INJR .ij.pick .ij-r { order: -1; }',
+      '  .v-INJR .ij-fig { grid-template-columns: repeat(2, minmax(0, auto)); }',
+      '  .v-INJR td[data-k=desc], .v-INJR th[data-k=desc], .v-INJR td[data-k=gain], .v-INJR th[data-k=gain], .v-INJR td[data-k=mn], .v-INJR th[data-k=mn], .v-INJR td[data-k=fpn], .v-INJR th[data-k=fpn] { display: none; }',
+      '  .v-INJR .ut tr.tgrp { display: none; }',
       '}',
-      '@media (max-width: 1100px) { .v-INJR .ij { grid-template-columns: minmax(0,1fr); } .v-INJR .ij-r { position: static; order: -1; } }'
+      '@media (max-width: 1240px) { .v-INJR .ij { grid-template-columns: minmax(0,1fr); gap: 8px; } .v-INJR .ij-r { position: static; } .v-INJR .ij.pick .ij-r { order: -1; } }'
     ].join('\n');
     document.head.appendChild(s);
   }
-  function alive(el) { return el && document.body.contains(el); }
   function daysTo(d) { return Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(T.today() + 'T12:00:00Z')) / 864e5); }
   function riskOf(p) {   // fantasy points not played in the window because of availability: sum over remaining games of (1 − P(plays)) × FP/G
     var last = T.W[T.W.length - 1].e;
@@ -54,20 +56,11 @@
   function boardRows() {
     return T.POOL.filter(function (p) { return p.inj && p.inj.st; }).map(function (p) {
       var j = p.inj, s = T.status(p);
-      return { p: p, s: s, risk: riskOf(p), pl: j.p, ret: j.ret, fp: p.fp, gain: gainSum(p.id, 2), miss: j.q ? j.q[1] : null, tm: p.t };
+      return { id: p.id, p: p, s: s, n: p.n, tm: p.t, st: s ? s.s : '', desc: j.desc || '', pl: j.p, ret: j.ret || null, fp: p.fp, risk: riskOf(p), gain: gainSum(p.id, 2) };
     });
   }
-  var SORTS = { risk: 'risk', fp: 'fp', pl: 'pl', ret: 'ret', gain: 'gain', tm: 'tm', name: 'name' };
-  function cmpRows(k, asc) {
-    return function (a, b) {
-      var x = k === 'name' ? a.p.n : a[k], y = k === 'name' ? b.p.n : b[k], r;
-      if (x == null && y == null) r = 0; else if (x == null) return 1; else if (y == null) return -1;
-      else r = x < y ? -1 : x > y ? 1 : 0;
-      return asc ? r : -r;
-    };
-  }
-  function pplay(v) { return v == null ? '<span class="dim">' + D + '</span>' : '<span class="pp">' + T.pbar(v, v >= 0.7 ? 'var(--up)' : v >= 0.35 ? 'var(--sun)' : 'var(--dn)') + '<span class="mono sm">' + T.pct(v) + '</span></span>'; }
-  function retCell(ret) { if (!ret) return '<span class="dim">' + D + '</span>'; var d = daysTo(ret); return T.day(ret).slice(4) + ' <span class="dim">' + (d <= 0 ? 'now' : d + 'd') + '</span>'; }
+  function pplay(v) { return v == null ? '<span class="mu">' + D + '</span>' : '<span class="pp">' + T.pbar(v, 'var(--tx2)', 'var(--track)') + '<span>' + T.pct(v) + '</span></span>'; }
+  function retCell(ret) { if (!ret) return '<span class="mu">' + D + '</span>'; var d = daysTo(ret); return T.day(ret).slice(4) + ' <span class="mu">' + (d <= 0 ? 'now' : d + 'd') + '</span>'; }
 
   T.view('INJR', {
     name: 'Injuries', desc: 'League injury board and who gains when a player sits',
@@ -75,86 +68,110 @@
       css();
       var tri = null, pid = null;
       args.forEach(function (a) { var n = +a; if (n && (T.P[n] || T.INJR[n])) pid = n; else if (T.TM[String(a).toUpperCase()]) tri = String(a).toUpperCase(); });
-      var all = boardRows(), rows;
+      var all = boardRows(), riskMax = all.reduce(function (m, r) { return Math.max(m, r.risk); }, 1), tid = 'injr-board';   // id lets UI.table keep its sort state per mount
       function filtered() {
-        rows = all.filter(function (r) {
+        return all.filter(function (r) {
           if (tri && r.tm !== tri) return false;
           if (ST.filt === 'OUT') return r.s && (r.s.s === 'OUT' || r.s.s === 'SUSP');
           if (ST.filt === 'GTD') return r.s && r.s.s !== 'OUT' && r.s.s !== 'SUSP';
           return true;
-        }).sort(cmpRows(SORTS[ST.sort] || 'risk', ST.asc));
-        return rows;
+        });
       }
-      filtered();
-      var sel = pid || (rows[0] && rows[0].p.id) || null;
+      var rows = filtered(), byRisk = rows.slice().sort(function (a, b) { return b.risk - a.risk; });
+      var sel = pid || (byRisk[0] && byRisk[0].id) || null;
       var hrefP = function (id) { return T.href('INJR', [id]); };
+      var tm = tri && T.TM[tri], selName = sel ? T.pname(sel) : null;
 
-      function board() {
-        filtered();
-        var th = function (k, l, cls) { return '<th' + (cls ? ' class="' + cls + (ST.sort === k ? ' on' + (ST.asc ? ' asc' : '') : '') + '"' : (ST.sort === k ? ' class="on' + (ST.asc ? ' asc' : '') + '"' : '')) + ' data-sort="' + k + '">' + l + '</th>'; };
-        var body = rows.map(function (r) {
-          var p = r.p;
-          return '<tr data-href="' + hrefP(p.id) + '"' + (p.id === sel ? ' class="cur"' : '') + '><td class="nm"><span class="ij-nm">' + T.logo(p.t) + T.esc(p.n) + '</span> <span class="mu mono sm">' + T.esc(p.pos) + '</span></td><td>' + T.stag(p) + '</td><td class="ds hid-n">' + T.esc(p.inj.desc || '') + '</td><td>' + pplay(r.pl) + '</td><td class="n">' + retCell(r.ret) + '</td><td class="n">' + T.fx(p.fp, 1) + '</td><td class="n ' + (r.risk > 20 ? 'dn' : '') + '">' + (r.risk >= 0.5 ? T.fx(r.risk, 0) : '<span class="dim">0</span>') + '</td><td class="n hid-n ' + (r.gain ? 'up' : 'dim') + '">' + (r.gain == null ? D : '+' + r.gain.toFixed(1)) + '</td></tr>';
-        }).join('') || '<tr><td colspan="8" class="empty">No players on this list.</td></tr>';
-        var seg = T.seg('filt', ST.filt, [['ALL', 'ALL'], ['OUT', 'OUT'], ['GTD', 'QUESTIONABLE / DTD']]);
-        return T.panel({
-          title: 'Injury board' + (tri ? ' · ' + tri : ''), code: 'INJ', right: seg + ' ' + T.asof('inj') + ' ' + T.asof('desk'), flush: true,
-          body: '<table class="grid dense"><thead><tr>' + th('name', 'Player') + '<th>Status</th><th class="hid-n">Injury</th>' + th('pl', 'P(plays)', 'n') + th('ret', 'Est. return', 'n') + th('fp', 'FP/G', 'n') + th('risk', 'FP at risk', 'n') + th('gain', 'Mates +FP', 'n hid-n') + '</tr></thead><tbody>' + body + '</tbody></table>' +
-            '<div class="honest" style="margin:8px 10px">' + rows.length + ' players with a current Desk status (of ' + T.POOL.length + ' modelled). <b>P(plays)</b> = Desk probability he plays his next game; <b>FP at risk</b> = FP/G × games he is expected to miss in the schedule window (1 − P(plays) per game, from the availability chain). <b>Mates +FP</b> = fantasy points per game his top-10 teammates gain when he sits (see right). Click a row or press j / k, ↵.</div>'
+      /* ---------- board ---------- */
+      var COLS = [
+        { k: 'n', l: 'Player', fmt: function (v, r) { return '<span class="ij-nm">' + T.logo(r.tm, '', '') + T.esc(v) + '</span> <span class="mu mono sm">' + T.esc(r.p.pos) + '</span>'; } },
+        { k: 'st', l: 'Status', g: 'Availability · injury feed, else Desk', fmt: function (v, r) { return T.stag(r.p); } },
+        { k: 'desc', l: 'Injury', g: 'Availability · injury feed, else Desk', fmt: function (v) { return v ? '<span data-tip="' + T.esc(v) + '">' + T.esc(v) + '</span>' : '<span class="mu">' + D + '</span>'; } },
+        { k: 'pl', l: 'P(plays)', num: true, g: 'Availability · injury feed, else Desk', tip: 'Probability he plays his next game', fmt: function (v) { return pplay(v); } },
+        { k: 'ret', l: 'Est. return', g: 'Availability · injury feed, else Desk', tip: 'First upcoming game with P(plays) ≥ 50%', fmt: function (v) { return retCell(v); } },
+        { k: 'fp', l: 'FP/G', num: true, d: 1, g: 'Fantasy', tip: 'ESPN points per game played (projection)' },
+        { k: 'risk', l: 'FP at risk', num: true, d: 0, g: 'Fantasy', heat: function (v) { return UI.heat(v, [0, riskMax], { max: 24 }); }, tip: 'FP/G × games he is expected to miss in the schedule window', ctip: function (v) { return T.fx(v, 1) + ' FP expected to be lost to availability through ' + T.day(T.W[T.W.length - 1].e).slice(4); } },
+        { k: 'gain', l: 'Mates +FP', num: true, g: 'Fantasy', tip: 'FP/G his top-10 teammates gain when he sits', fmt: function (v) { return v == null ? '<span class="mu">' + D + '</span>' : '<span class="up">+' + v.toFixed(1) + '</span>'; } }
+      ];
+      function boardTable() {
+        return UI.table({ id: tid, cols: COLS, rows: filtered(), sort: 'risk', dense: true, limit: tri ? 0 : 30, href: function (r) { return hrefP(r.id); }, hi: function (r) { return r.id === sel; }, empty: 'No players on this list.' });
+      }
+      function boardSection() {
+        var rs = filtered(), out = rs.filter(function (r) { return r.s && (r.s.s === 'OUT' || r.s.s === 'SUSP'); }).length, list = rs.length;
+        var top = rs.slice().sort(function (a, b) { return b.risk - a.risk; })[0];
+        var what = ST.filt === 'OUT' ? ' out' : ST.filt === 'GTD' ? ' questionable or day-to-day' : ' listed';
+        var head = list ? (tri ? T.esc(tm.city + ' ' + tm.name) + ': ' : '') + list + ' player' + (list > 1 ? 's' : '') + what + (ST.filt === 'ALL' ? ', ' + out + ' out' : '') + (top && top.risk >= 0.5 ? '; <b>' + T.esc(top.n) + '</b> leaves the most on the table (' + T.fx(top.risk, 0) + ' FP).' : '.') : 'No ' + (tri ? T.esc(tri) + ' ' : '') + 'player has a current injury status.';
+        var seg = UI.seg('filt', ST.filt, [['ALL', 'All'], ['OUT', 'Out'], ['GTD', 'Questionable / DTD']], 'Filter by status');
+        return UI.section({
+          label: 'Injury board' + (tri ? ' <i>· ' + T.esc(tri) + '</i>' : ''), meta: T.asof('inj') + ' ' + T.asof('desk'), right: seg, head: head,
+          body: boardTable() + UI.fold({
+            label: 'How to read the board', id: 'injr-board-method',
+            body: '<p class="honest">' + all.length + ' players carry a current status (of ' + T.POOL.length + ' modelled). <b>Status, P(plays) and est. return</b> come from one source: the injury-return feed (official report + return model) when it lists the player, else the Desk injury report. <b>FP at risk</b> = FP/G × the games he is expected to miss in the schedule window (1 − P(plays) per game, from the availability chain), through ' + T.day(T.W[T.W.length - 1].e) + '. <b>Mates +FP</b> = fantasy points per game his top-10 teammates gain when he sits (see the right-hand side). Pick a row (click, or j / k and ↵) to see who gains.</p>'
+          })
         });
       }
 
+      /* ---------- who gains when he sits (stacked layouts put it first only when a player was picked: .ij.pick) ---------- */
       function detail() {
-        if (!sel) return T.panel({ title: 'Who gains', code: 'INJR', body: '<div class="empty">No injured players on the list.</div>' });
+        var label = 'Who gains <i>· when he sits</i>';
+        if (!sel) return UI.section({ label: label, meta: T.asof('draws'), head: 'Nobody on this list to redistribute.', body: UI.empty('No injured players', 'Pick another filter or team.') });
         var p = T.P[sel], r = T.INJR[sel], name = T.pname(sel);
-        if (!p && !r) return T.panel({ title: 'Who gains', code: 'INJR', body: '<div class="empty">No data for this player.</div>' });
-        var j = p && p.inj, s = p && T.status(p), N = ST.n;
-        var head = '<div class="ij-h"><div>' + (p ? T.logo(p.t, 'md') : '') + '</div><div><h2>' + T.plink(sel, name) + '</h2><div class="sub">' + (p ? T.esc(p.pos) + ' · ' + p.t + ' · ' + T.fx(p.fp, 1) + ' FP/G · ' + T.fx(p.min[0], 1) + ' min' : 'not in the 394-player pool') + (j && j.desc ? ' · ' + T.esc(j.desc) : '') + '</div></div><div>' + (s ? T.stag(p) : '<span class="tag">NO STATUS</span>') + '</div></div>';
-        var st = '<div class="ij-st"><div><div class="lab">P(plays next)</div><div class="big">' + (j && j.p != null ? T.pct(j.p) : p && p.dk ? T.pct(p.dk[2]) : D) + '</div><span class="sm">' + (j ? (j.src === 'feed' ? 'injury feed ' + T.esc(T.meta.inj_feed || D) : 'Desk ' + T.esc(T.meta.desk_asof || D)) : p && p.dk ? 'roster model' : 'no injury listed') + '</span></div>' +
-          '<div><div class="lab">Est. return</div><div class="big">' + (j && j.ret ? T.day(j.ret).slice(4) : D) + '</div><span class="sm">' + (j && j.ret ? (daysTo(j.ret) <= 0 ? 'back by now' : 'in ' + daysTo(j.ret) + ' days · first game ≥ 50%') : j && j.eret ? 'ESPN est. ' + T.day(j.eret).slice(4) : 'none') + '</span></div>' +
-          '<div><div class="lab">Games missed</div><div class="big">' + (j && j.q ? j.q[0] + '–' + j.q[1] : D) + '</div><span class="sm">' + (j && j.q ? 'feed 10–90%' + (j.med != null ? ', median ' + j.med : '') : 'no feed') + '</span></div>' +
-          '<div><div class="lab">Out for season</div><div class="big">' + (j && j.pout != null ? T.pct(j.pout) : D) + '</div><span class="sm">injury feed ' + (T.meta.inj_feed || D) + '</span></div></div>';
-        var src;
-        if (!r || !r.gain || !r.gain.length) {
-          return T.panel({ title: 'Who gains when he sits', code: 'INJR', right: T.asof('draws'), body: head + st + '<div class="empty">No redistribution estimate for this player.</div>' });
-        }
+        if (!p && !r) return UI.section({ label: label, meta: T.asof('draws'), head: 'No data for this player.', body: '' });
+        var j = p && p.inj, N = ST.n;
+        var who = '<div class="ij-who">' + (p ? T.logo(p.t, 'lg2', '') : '') + '<div style="min-width:0"><h3>' + T.plink(sel, name) + ' ' + (p ? T.stag(p) : '') + '</h3><div class="m">' + (p ? T.esc(p.pos) + ' · ' + p.t + ' · ' + T.fx(p.fp, 1) + ' FP/G · ' + T.fx(p.min[0], 1) + ' min' : 'not in the ' + T.POOL.length + '-player pool') + (j && j.desc ? ' · ' + T.esc(j.desc) : '') + '</div></div></div>';
+        var hasFig = p && (j || p.dk);
+        var pnext = j && j.p != null ? T.pct(j.p) : p && p.dk ? T.pct(p.dk[2]) : D;
+        var fig = '<dl class="ij-fig">' +
+          '<div><dt>P(plays next)</dt><dd>' + pnext + '<small>' + (j ? (j.src === 'feed' ? 'injury feed ' + T.esc(T.day(T.meta.inj_feed).slice(4)) : 'Desk ' + T.esc(T.day(T.meta.desk_asof).slice(4))) : p && p.dk ? 'roster model' : 'no injury listed') + '</small></dd></div>' +
+          '<div><dt>Est. return</dt><dd>' + (j && j.ret ? T.day(j.ret).slice(4) : D) + '<small>' + (j && j.ret ? (daysTo(j.ret) <= 0 ? 'back by now' : 'in ' + daysTo(j.ret) + ' days, first game ≥ 50%') : j && j.eret ? 'ESPN est. ' + T.day(j.eret).slice(4) : 'none set') + '</small></dd></div>' +
+          '<div><dt>Games missed</dt><dd>' + (j && j.q ? j.q[0] + '–' + j.q[1] : D) + '<small>' + (j && j.q ? 'feed 10–90%' + (j.med != null ? ', median ' + j.med : '') : 'no feed range') + '</small></dd></div>' +
+          '<div><dt>Out for season</dt><dd>' + (j && j.pout != null ? T.pct(j.pout) : D) + '<small>injury feed ' + T.esc(T.day(T.meta.inj_feed).slice(4)) + '</small></dd></div></dl>';
+        if (!hasFig) fig = '<p class="honest" style="margin:10px 0 14px">No current injury status' + (p ? '' : ' and no projection: he is outside the modelled pool') + '.</p>';
+        var seg2 = UI.seg('n', String(N), [['1', 'Per game'], ['3', '3 games'], ['5', '5 games'], ['10', '10 games']], 'Δ FP horizon');
+        if (!r || !r.gain || !r.gain.length) return UI.section({ label: label, meta: T.asof('draws'), head: 'No redistribution estimate for ' + T.esc(name) + '.', body: who + fig });
         var isSim = r.src === 'sim', mins = isSim ? (p ? p.min[0] : 0) : (r.min || (p ? p.min[0] : 0));
-        if (isSim) src = '<div class="honest"><b>Sim availability draws.</b> Within-game comparison in the sim\'s own joint draws (his team\'s last ' + r.g + ' sim games): his teammates\' lines in the ' + r.n.toLocaleString() + ' draws where he sat versus the draws where he played, weighted by n<sub>sit</sub>·n<sub>play</sub>/(n<sub>sit</sub> + n<sub>play</sub>). Δ = expected per game, DNPs included.' + (r.n < 300 ? ' <b>Thin:</b> only ' + r.n + ' sit draws, so read the order loosely.' : '') + '</div>';
-        else src = '<div class="honest warn"><b>SHARE-REDISTRIBUTION ESTIMATE, NOT A SIM RUN.</b> Fewer than 100 sit draws exist for him, so this is the fallback: his healthy minute share (' + T.fx(mins, 1) + ' min) is refilled to teammates in proportion to their own shares (capped at 42 min), and Δ FP = Δ min × the teammate\'s FP per minute. Treat it as arithmetic, not evidence.</div>';
+        var srcTag = isSim ? '<span class="tag am">Sim draws</span>' : '<span class="tag">Share estimate</span>';
+        var src = '<p class="ij-src">' + srcTag + (isSim ? '<b>Source: sim availability draws.</b> Teammates\' lines in the ' + r.n.toLocaleString() + ' draws where he sat versus the draws where he played, his team\'s last ' + r.g + ' sim games.' + (r.n < 300 ? ' <b>Thin:</b> only ' + r.n + ' sit draws, so read the order loosely.' : '') :
+          '<b>Source: share-redistribution estimate, not a sim run.</b> Fewer than 100 sit draws exist, so his ' + T.fx(mins, 1) + ' healthy minutes are refilled to teammates by their own shares. Treat it as arithmetic, not evidence.') + '</p>';
         var G = r.gain, dmax = 0.001, fmax = 0.001, sm = 0, sf = 0;
         G.forEach(function (g) { dmax = Math.max(dmax, Math.abs(g[1])); fmax = Math.max(fmax, Math.abs(g[2])); sm += g[1]; sf += g[2]; });
-        var cols = [1, .86, .74, .64, .55, .47, .40, .34, .29, .25].map(function (a) { return 'rgba(70,207,226,' + a + ')'; });   // one accent, fading with rank
-        var seg = G.map(function (g, i) { return '<i style="width:' + (Math.max(0, g[1]) / Math.max(mins, sm, 0.001) * 100).toFixed(2) + '%;background:' + cols[i % cols.length] + '" data-tip="' + T.esc(T.pname(g[0])) + ' ' + T.sg(g[1], 1) + ' min"></i>'; }).join('');
-        var bar = '<div class="rd">' + seg + '</div><div class="rd-l"><span>his ' + T.fx(mins, 1) + ' min per game → top-10 teammates absorb ' + T.fx(sm, 1) + ' (' + T.pct(mins ? sm / mins : 0) + ')</span><span>rest: the other rotation spots</span></div>';
-        var tr = G.map(function (g, i) {
-          var gp = T.P[g[0]], mn = gp ? gp.min[0] : T.MINOR[g[0]] ? T.MINOR[g[0]][2] : null, nm = T.pname(g[0]);
-          return '<tr class="gn"><td><span class="sw" style="background:' + cols[i % cols.length] + '"></span>' + (gp ? T.plink(g[0], nm) : '<span>' + T.esc(nm) + '</span> <span class="dim mono sm" data-tip="Not in the 394-player pool: minutes are the Desk expected minutes.">minor</span>') + ' ' + (gp ? T.stag(gp) : '') + '</td>' +
-            '<td class="n hid-n">' + T.fx(mn, 1) + '</td><td class="n"><span class="bx">' + T.dbar(g[1], dmax) + '<span class="' + T.cls(g[1], 0.05) + '" style="min-width:34px">' + T.sg(g[1], 1) + '</span></span></td>' +
-            '<td class="n"><span class="bx">' + T.dbar(g[2], fmax) + '<span class="' + T.cls(g[2], 0.05) + '" style="min-width:38px">' + T.sg(g[2] * N, N > 1 ? 0 : 1) + '</span></span></td>' +
-            '<td class="n hid-n">' + (gp ? T.fx(gp.fp + g[2], 1) : D) + '</td></tr>';
-        }).join('');
-        var seg2 = T.seg('n', String(N), [['1', 'PER GAME'], ['3', '3 GAMES'], ['5', '5 GAMES'], ['10', '10 GAMES']]);
-        var teamNet = p ? sf - p.fp : null;
-        var sum = '<div class="honest" style="margin-top:2px">Top-10 gainers pick up <b>' + T.sg(sf, 1) + ' FP/G</b> together' + (p ? ' against his own ' + T.fx(p.fp, 1) + ' FP/G, so the team is <b class="' + T.cls(teamNet, 0.5) + '">' + T.sg(teamNet, 1) + '</b> FP/G without him (the rest is spread beyond the top 10 or lost)' : '') + '.</div>';
-        return T.panel({
-          title: 'Who gains when he sits', code: 'INJR', right: seg2 + ' ' + (isSim ? '<span class="tag am">SIM DRAWS</span>' : '<span class="tag dn">SHARE ESTIMATE</span>') + ' ' + T.asof('draws'),
-          body: head + st + '<div style="margin-top:12px">' + bar + '</div>' + src +
-            '<table class="grid dense"><thead><tr><th>Teammate</th><th class="n hid-n">Min now</th><th class="n">Δ min /G</th><th class="n">Δ FP' + (N > 1 ? ' over ' + N : ' /G') + '</th><th class="n hid-n">FP/G if he sits</th></tr></thead><tbody>' + tr + '</tbody></table>' + sum
+        var shade = function (i) { return 'color-mix(in oklab, var(--am) ' + Math.round(100 - i * 8) + '%, var(--track))'; };   // one accent, fading with rank
+        var segs = G.map(function (g, i) { return '<i style="width:' + (Math.max(0, g[1]) / Math.max(mins, sm, 0.001) * 100).toFixed(2) + '%;background:' + shade(i) + '" data-tip="' + T.esc(T.pname(g[0]) + ' ' + T.sg(g[1], 1) + ' min per game') + '"></i>'; }).join('');
+        var bar = '<div class="rd" role="img" aria-label="Share of his minutes absorbed by each teammate">' + segs + '</div><div class="rd-l"><span>His ' + T.fx(mins, 1) + ' min per game: top-10 teammates absorb ' + T.fx(sm, 1) + ' (' + T.pct(mins ? sm / mins : 0) + ')</span><span>grey = other rotation spots</span></div>';
+        var grows = G.map(function (g, i) { var gp = T.P[g[0]]; return { i: i, id: g[0], gp: gp, n: T.pname(g[0]), mn: gp ? gp.min[0] : T.MINOR[g[0]] ? T.MINOR[g[0]][2] : null, dm: g[1], df: g[2] * N, fpn: gp ? gp.fp + g[2] : null }; });
+        var tbl = UI.table({
+          cols: [
+            { k: 'n', l: 'Teammate', fmt: function (v, x) { return '<span class="sw" style="background:' + shade(x.i) + '"></span>' + (x.gp ? T.plink(x.id, v) + ' ' + T.stag(x.gp) : T.esc(v) + ' <span class="mu mono sm" data-tip="Not in the ' + T.POOL.length + '-player pool: minutes are the Desk expected minutes.">minor</span>'); } },
+            { k: 'mn', l: 'Min now', num: true, d: 1 },
+            { k: 'dm', l: 'Δ min /G', num: true, fmt: function (v) { return '<span class="bx">' + T.dbar(v, dmax) + '<span class="' + T.cls(v, 0.05) + '">' + T.sg(v, 1) + '</span></span>'; } },
+            { k: 'df', l: 'Δ FP' + (N > 1 ? ' over ' + N : ' /G'), num: true, fmt: function (v) { return '<span class="bx">' + T.dbar(v / N, fmax) + '<span class="' + T.cls(v, 0.05) + '">' + T.sg(v, N > 1 ? 0 : 1) + '</span></span>'; } },
+            { k: 'fpn', l: 'FP/G if he sits', num: true, d: 1 }
+          ],
+          rows: grows, sort: 'df', dense: true
         });
+        var teamNet = p ? sf - p.fp : null, lead = grows[0];
+        var head = 'When <b>' + T.esc(name) + '</b> sits, his top-10 teammates gain ' + T.sg(sf, 1) + ' FP/G; <b>' + T.esc(lead.n) + '</b> gains most (' + T.sg(G[0][2], 1) + ').';
+        var net = p ? '<p class="honest">Against his own ' + T.fx(p.fp, 1) + ' FP/G, the team is <b class="' + T.cls(teamNet, 0.5) + '">' + T.sg(teamNet, 1) + '</b> FP/G without him (the rest is spread beyond the top 10 or lost).</p>' : '';
+        var method = UI.fold({
+          label: 'Method', id: 'injr-method',
+          body: isSim ? '<p class="honest"><b>Sim availability draws.</b> A within-game comparison in the sim\'s own joint draws (his team\'s last ' + r.g + ' sim games): his teammates\' lines in the ' + r.n.toLocaleString() + ' draws where he sat versus the draws where he played, weighted by n<sub>sit</sub>·n<sub>play</sub>/(n<sub>sit</sub> + n<sub>play</sub>). Used when at least 100 sit draws exist. Δ = expected per game, DNPs included. Projection from latest sim run (through ' + T.day(T.meta.sim_thru) + ').</p>'
+            : '<p class="honest"><b>Share-redistribution estimate, not a sim run.</b> Fewer than 100 sit draws exist for him, so this is the fallback: his healthy minute share (' + T.fx(mins, 1) + ' min) is refilled to teammates in proportion to their own shares (capped at 42 min), and Δ FP = Δ min × the teammate\'s FP per minute.</p>'
+        });
+        return UI.section({ label: label, meta: (isSim ? '' : 'share estimate · ') + T.asof('draws'), right: seg2, head: head, body: who + fig + src + bar + tbl + net + method });
       }
 
-      function draw() { root.innerHTML = T.head('Injuries', 'INJR', 'when he sits, who gains · status = official report + return model (feed), else Desk', T.asof('inj') + ' ' + T.asof('sim')) + '<div class="ij"><div class="ij-l"></div><div class="ij-r"></div></div>'; paintL(); paintR(); }
-      function paintL() { root.querySelector('.ij-l').innerHTML = board(); }
-      function paintR() { root.querySelector('.ij-r').innerHTML = detail(); }
+      root.innerHTML = T.page({
+        crumbs: tri ? [['Injuries', '#/INJR'], tri] : pid ? [['Injuries', '#/INJR'], selName] : ['Injuries'],
+        title: tri ? T.esc(tm.city + ' ' + tm.name) + ' injuries' : 'Injuries',
+        sub: '<span>Who is out, for how long, and who gains when he sits</span>' + T.asof('inj') + T.asof('desk') + T.asof('sim')
+      }) + '<div class="ij' + (pid ? ' pick' : '') + '"><div class="ij-l">' + boardSection() + '</div><div class="ij-r">' + detail() + '</div></div>';
 
       function onClick(e) {
-        var t = e.target, b;
-        if ((b = t.closest('[data-seg=filt] button'))) { ST.filt = b.dataset.v; paintL(); return; }
-        if ((b = t.closest('[data-seg=n] button'))) { ST.n = +b.dataset.v; paintR(); return; }
-        if ((b = t.closest('th[data-sort]'))) { var k = b.dataset.sort; if (ST.sort === k) ST.asc = !ST.asc; else { ST.sort = k; ST.asc = (k === 'ret' || k === 'name' || k === 'tm'); } paintL(); return; }
+        var b;
+        if ((b = e.target.closest('[data-seg=filt] button'))) { ST.filt = b.dataset.v; root.querySelector('.ij-l').innerHTML = boardSection(); return; }
+        if ((b = e.target.closest('[data-seg=n] button'))) { ST.n = +b.dataset.v; root.querySelector('.ij-r').innerHTML = detail(); return; }
       }
       root.addEventListener('click', onClick);
-      draw();
       return function () { root.removeEventListener('click', onClick); };
     }
   });

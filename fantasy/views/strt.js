@@ -1,11 +1,15 @@
 /* STRT — Start / sit. 2–4 players, one horizon (next game or a week). Everything comes from one T.simTotals call over the
    correlated draw bank: fantasy-point distributions, P(best of the group), head-to-head P(A > B) and 9-cat category leaders
    are all read off the same simulated draws (teammates share a simulated game; opponents are not correlated).
-   Routes: #/STRT/<pid>/<pid>[/<pid>/<pid>][/GAME|W<i>][/PTS|9CAT]. No args = an example trio near the top-30 line. */
+   Routes: #/STRT/<pid>/<pid>[/<pid>/<pid>][/GAME|W<i>][/PTS|9CAT]. No args = an example trio near the top-30 line.
+   Page (6 Dec, HT3 idiom): header with Points / 9-cat tabs and the horizon control; the verdict section leads (headline =
+   who to start and P(best)), then the overlaid distributions (points) or the category table (9-cat), the players table,
+   and folds for head to head, the other scoring view and the method. */
 (function () {
   'use strict';
-  var COL = ['var(--ac)', 'var(--vio)', 'var(--sun)', 'var(--sky)'], M = T.MINUS, D = T.DASH, N = 4000, MAXP = 4;
+  var COL = ['var(--am)', 'var(--vio)', 'var(--sun)', 'var(--sky)'], D = T.DASH, N = 4000, MAXP = 4;
   var RATE = null;   // pool FG% / FT% (keyed by build), for the "makes above pool rate" category impact
+  var CACHE = { key: '', A: null };   // last analysis (key includes T.meta.built), so a tab switch does not re-simulate
 
   css();
 
@@ -23,8 +27,7 @@
     return (RATE = { k: T.meta.built, fg: s.fgm / s.fga, ft: s.ftm / s.fta });
   }
   function find(q, skip) { return T.findPlayers(q, { skip: skip }); }
-  function nice(x) { var e = Math.pow(10, Math.floor(Math.log(x) / Math.LN10)), f = x / e; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; }
-  function pc(p) { return p == null ? D : p > 0 && p < 0.005 ? '<1%' : p > 0.995 && p < 1 ? '>99%' : T.pct(p); }
+  function pc(p) { return p == null || p !== p ? D : p > 0 && p < 0.005 ? '<1%' : p > 0.995 && p < 1 ? '>99%' : T.pct(p); }
   function sorted(a) { return Float64Array.from(a).sort(); }
   function surv(s, x) {   // P(X >= x) from a sorted array
     var lo = 0, hi = s.length; while (lo < hi) { var m = (lo + hi) >> 1; if (s[m] < x) lo = m + 1; else hi = m; }
@@ -32,14 +35,17 @@
   }
   function hzLabel(hz) {
     if (hz === 'g') return 'next game';
-    var cw = Math.max(0, T.week()), i = +String(hz).slice(1); return i === cw ? 'this week' : T.weekLabel(i);
+    var cw = Math.max(0, T.week()), i = +String(hz).slice(1); return i === cw ? 'this week' : i === cw + 1 ? 'next week' : 'week of ' + T.weekLabel(i);
   }
   function hzList() {
-    var cw = Math.max(0, T.week()), out = [['g', 'NEXT GAME']];
-    T.W.forEach(function (w, i) { if (i >= cw) out.push(['w' + i, i === cw ? 'THIS WEEK' : i === cw + 1 ? 'NEXT WEEK' : '+' + (i - cw) + ' WK']); });
+    var cw = Math.max(0, T.week()), out = [['g', 'Next game']];
+    T.W.forEach(function (w, i) { if (i >= cw) out.push(['w' + i, i === cw ? 'This week' : i === cw + 1 ? 'Next week' : '+' + (i - cw) + ' wk']); });
     return out;
   }
   function nextGame(p) { var g = T.pgames(p, { from: T.today() })[0]; return g || null; }
+  function sw(i) { return '<i class="ss-sw" style="background:' + COL[i] + '" aria-hidden="true"></i>'; }
+  function nm(r) { return T.esc(r.p.n); }
+  function sh(r) { return T.esc(T.short(r.p.n)); }
 
   /* ---------------- the page ---------------- */
   function page(root, args, ctx) {
@@ -55,31 +61,39 @@
     if (!ids.length) { example = true; ids = T.POOL.slice(24).filter(function (p) { var s = T.status(p); return (!s || s.s === 'PRB' || s.s === 'DTD') && T.expGames(p, { week: Math.max(0, T.week()) }) >= 0.6; }).slice(0, 3).map(function (p) { return p.id; });
       if (!ids.length) ids = T.POOL.slice(24, 27).map(function (p) { return p.id; }); }
 
-    var st = { token: 0, cache: null, key: '' }, cleanups = [];
-    function toks() { return [hz === 'g' ? 'GAME' : 'W' + hz.slice(1), mode === 'cat' ? '9CAT' : 'PTS']; }
-    function href(list) { return T.href('STRT', list.concat(toks())); }
+    var st = { token: 0 }, stops = [];
+    function toks(m) { return [hz === 'g' ? 'GAME' : 'W' + hz.slice(1), (m || mode) === 'cat' ? '9CAT' : 'PTS']; }
+    function href(list, m) { return T.href('STRT', list.concat(toks(m))); }
+    function tabHref(m) { return example ? T.href('STRT', toks(m)) : href(ids, m); }
     function setUrl() { if (!example) ctx.replace(href(ids)); }
 
-    root.innerHTML = T.head('Start / sit', 'STRT', T.asof('proj') + ' ' + T.asof('draws'), '') +
-      '<div class="ss-pick"></div><div class="ss-out"></div>';
-    var pickEl = root.querySelector('.ss-pick'), outEl = root.querySelector('.ss-out');
+    root.innerHTML = '<div class="ss-head"></div><div class="ss-pick"></div><div class="ss-out"></div>';
+    var headEl = root.querySelector('.ss-head'), pickEl = root.querySelector('.ss-pick'), outEl = root.querySelector('.ss-out');
+
+    function drawHead() {
+      headEl.innerHTML = T.page({
+        crumbs: ['Start/Sit'], title: 'Start / sit',
+        sub: T.asof('proj') + T.asof('draws') + T.asof('inj'),
+        right: UI.seg('hz', hz, hzList(), 'Horizon'),
+        tabs: [['pts', 'Points', tabHref('pts')], ['cat', '9-cat', tabHref('cat')]], tab: mode, base: '#/STRT'
+      });
+    }
 
     function drawPick() {
       var chips = ids.map(function (id, i) {
         var p = T.P[id];
-        return '<span class="ss-chip" style="--c:' + COL[i] + '"><i></i>' + T.logo(p.t) + '<a href="#/PLYR/' + id + '">' + T.esc(p.n) + '</a>' + T.stag(p) +
+        return '<span class="ss-chip">' + sw(i) + T.logo(p.t) + '<a href="#/PLYR/' + id + '">' + T.esc(p.n) + '</a>' + T.stag(p) +
           '<button type="button" data-rm="' + id + '" title="Remove" aria-label="Remove ' + T.esc(p.n) + '">×</button></span>';
       }).join('');
       var near = '';
       if (ids.length < 2) {   // single player: suggest the nearest-ranked players
         var p0 = T.P[ids[0]], ix = T.POOL.indexOf(p0);
-        near = '<div class="ss-near"><span class="lab">COMPARE WITH</span>' + T.POOL.slice(Math.max(0, ix - 3), ix + 4).filter(function (p) { return p.id !== p0.id; }).map(function (p) {
+        near = '<div class="ss-near"><span class="lab">Compare with</span>' + T.POOL.slice(Math.max(0, ix - 3), ix + 4).filter(function (p) { return p.id !== p0.id; }).map(function (p) {
           return '<a class="chip" href="' + href(ids.concat([p.id])) + '">' + T.esc(T.short(p.n)) + '</a>'; }).join('') + '</div>';
       }
-      pickEl.innerHTML = '<div class="ss-bar"><div class="ss-chips">' + chips +
-        '<span class="ss-add"><input class="in" type="text" autocomplete="off" spellcheck="false" ' + (ids.length >= MAXP ? 'disabled placeholder="max ' + MAXP + ' players"' : 'placeholder="add a player…"') + ' aria-label="Add a player"><div class="ss-res" hidden></div></span></div>' +
-        '<div class="ss-ctl">' + T.seg('hz', hz, hzList()) + T.seg('mode', mode, [['pts', 'POINTS'], ['cat', '9-CAT']]) + '</div></div>' + near +
-        (example ? '<div class="honest"><b>Example:</b> three healthy players just outside the top 25 in ESPN points. Add players with the box above, or type <b>A vs B</b> in the command line.</div>' : '');
+      pickEl.innerHTML = '<div class="ss-bar">' + chips +
+        '<span class="ss-add"><input class="in" type="text" autocomplete="off" spellcheck="false" ' + (ids.length >= MAXP ? 'disabled placeholder="max ' + MAXP + ' players"' : 'placeholder="Add a player…"') + ' aria-label="Add a player"><div class="ss-res" hidden></div></span></div>' + near +
+        (example ? '<p class="honest"><b>Example:</b> three healthy players just outside the top 25 in ESPN points. Add players with the box above, or type <b>A vs B</b> in the search box.</p>' : '');
       wireSearch();
     }
     function wireSearch() {
@@ -89,7 +103,7 @@
         hits = find(inp.value, ids.map(Number)); hi = 0;
         res.innerHTML = hits.map(function (p, i) {
           return '<a href="#" data-i="' + i + '" class="' + (i ? '' : 'on') + '"><span>' + T.logo(p.t) + ' ' + T.esc(p.n) + '</span><span class="mu">' + p.t + ' · ' + T.esc(p.pos || '') + ' · ' + T.fx(p.fp, 1) + ' FP</span></a>'; }).join('') ||
-          (inp.value.trim() ? '<div class="empty">No player matches.</div>' : '');
+          (inp.value.trim() ? '<div class="ss-none">No player matches.</div>' : '');
         res.hidden = !inp.value.trim();
       }
       function pick(p) { if (p) ctx.go(href(ids.concat([p.id]))); }
@@ -107,30 +121,29 @@
     root.addEventListener('click', function (e) {
       var rm = e.target.closest('[data-rm]');
       if (rm && root.contains(rm)) { e.preventDefault(); var id = +rm.getAttribute('data-rm'); ctx.go(href(ids.filter(function (x) { return x !== id; }))); return; }
-      var b = e.target.closest('.seg button');
+      var b = e.target.closest('.seg[data-seg="hz"] button');
       if (b && root.contains(b)) {
-        var kind = b.parentNode.getAttribute('data-seg'), v = b.getAttribute('data-v');
-        if (kind === 'hz' && v !== hz) { hz = v; example = false; }
-        else if (kind === 'mode' && v !== mode) mode = v;
-        else return;
-        Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); });
-        setUrl(); compute();
+        var v = b.getAttribute('data-v');
+        if (v === hz) return;
+        hz = v; example = false;
+        drawHead(); drawPick(); setUrl(); compute();
       }
     });
 
     /* ---------- compute: one simTotals over the chosen horizon ---------- */
     function compute() {
       var tk = ++st.token, key = ids.join(',') + '|' + hz + '|' + T.meta.built;
-      if (st.cache && st.key === key) { paint(); return; }
-      outEl.innerHTML = '<div class="ld"><i></i><i></i><i></i><span>Simulating ' + N.toLocaleString() + ' correlated draws</span></div>';
+      if (CACHE.key === key && CACHE.A) { paint(CACHE.A); return; }
+      if (outEl.firstChild && !outEl.querySelector('.ld')) outEl.classList.add('busy');
+      else outEl.innerHTML = '<div class="ld"><i></i><i></i><i></i><span>Simulating ' + N.toLocaleString() + ' correlated draws</span></div>';
       var o = { n: N, seed: 1 };
       if (hz === 'g') { o.games = {}; ids.forEach(function (id) { var g = nextGame(T.P[id]); o.games[id] = g ? [g.i] : []; }); o.remaining = false; }
       else o.week = +hz.slice(1);
       setTimeout(function () {
         T.simTotals(ids, o).then(function (S) {
           if (tk !== st.token || !alive(root)) return;
-          st.cache = analyze(S); st.key = key; paint();
-        }).catch(function (e) { if (alive(root)) outEl.innerHTML = '<div class="empty">Simulation failed: ' + T.esc(e.message) + '</div>'; });
+          var A = analyze(S); CACHE = { key: key, A: A }; paint(A);
+        }).catch(function (e) { if (alive(root)) { outEl.classList.remove('busy'); outEl.innerHTML = UI.empty('Simulation stopped', T.esc(e.message)); } });
       }, 20);
     }
 
@@ -182,147 +195,226 @@
           w += ca > cb ? 1 : ca === cb ? 0.5 : 0; ex += ca + (9 - ca - cb) / 2; }
         return { p: w / n, ex: ex / n };
       }); });
-      /* histogram on the common points axis */
+      /* histogram on the common points axis: share of sims per bin (lightly smoothed) */
       var live = rows.filter(function (r) { return !r.none; }), lo = Infinity, hi = -Infinity;
       live.forEach(function (r) { lo = Math.min(lo, r.q[3]); hi = Math.max(hi, r.q[4]); });
       if (!live.length) { lo = 0; hi = 10; }
-      var step = nice((hi - lo) / 34) || 1; lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step + step;
+      var step = UI.nice((hi - lo) / 34) || 1; lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step + step;
       var nb = Math.round((hi - lo) / step);
       rows.forEach(function (r) {
         var h = new Float64Array(nb); for (var q = 0; q < n; q++) { var b = Math.floor((r.fp[q] - lo) / step); if (b >= 0 && b < nb) h[b]++; }
-        var sm = new Float64Array(nb), ker = [0.06, 0.24, 0.4, 0.24, 0.06];   // smooth, then to a density (area 1)
-        for (var b2 = 0; b2 < nb; b2++) { var s = 0; for (var d = -2; d <= 2; d++) { var bb = b2 + d; if (bb >= 0 && bb < nb) s += h[bb] * ker[d + 2]; } sm[b2] = s / (n * step); }
-        r.h = sm;
+        var sm = new Float64Array(nb), ker = [0.06, 0.24, 0.4, 0.24, 0.06];
+        for (var b2 = 0; b2 < nb; b2++) { var s = 0; for (var d = -2; d <= 2; d++) { var bb = b2 + d; if (bb >= 0 && bb < nb) s += h[bb] * ker[d + 2]; } sm[b2] = s / n; }
+        r.h = sm;   // fraction of sims per bin
       });
       return { n: n, S: S, rows: rows, best: best.map(function (x) { return x / n; }), h2h: h2h, cats: cats, lead: lead.map(function (x) { return x / n; }), most: most.map(function (x) { return x / n; }), pair: pair, lo: lo, hi: hi, step: step, nb: nb };
     }
 
-    /* ---------- recommendation ---------- */
+    /* ---------- the call ---------- */
     function recFor(A, m) {
       var rows = A.rows, k = rows.length, pb = m === 'cat' ? A.most : A.best, order = rows.map(function (r, i) { return i; }).sort(function (a, b) { return pb[b] - pb[a] || rows[b].mean - rows[a].mean; });
       var w = order[0], r = order[1], hp = k > 1 ? (m === 'cat' ? A.pair[w][r].p : A.h2h[w][r]) : null;
       return { w: w, r: r, pb: pb[w], hp: hp, toss: k > 1 && hp < 0.55 };
     }
-    function recHtml(A) {
-      var rows = A.rows, k = rows.length, R = recFor(A, mode), O = recFor(A, mode === 'cat' ? 'pts' : 'cat'), W = rows[R.w];
-      if (k < 2) return T.panel({ title: 'Recommendation', code: 'STRT', right: T.asof('proj'), body: '<div class="ss-rec"><div class="ss-big" style="color:' + COL[0] + '">' + T.esc(W.p.n) + '</div><div class="ss-why">Add a second player to compare. Median ' + T.fx(W.q[1], 1) + ' fantasy points over ' + hzLabel(hz) + ' (10–90%: ' + T.fx(W.q[0], 0) + ' to ' + T.fx(W.q[2], 0) + ').</div></div>' });
-      var Rn = rows[R.r], txt, pairTxt;
+    function verdict(A) {
+      var rows = A.rows, k = rows.length, R = recFor(A, mode), W = rows[R.w], hz2 = hzLabel(hz);
+      if (rows.every(function (r) { return r.none; })) return { head: (k === 1 ? '<b>' + nm(W) + '</b> has no game ' : 'None of these players has a game ') + (hz === 'g' ? 'scheduled.' : hz2 + '.'), R: R };
+      if (k < 2) return { head: '<b>' + nm(W) + '</b> projects a median ' + T.fx(W.q[1], 1) + ' FP ' + hz2 + '; add a player to compare.', R: R };
+      var Rn = rows[R.r], head;
       if (mode === 'cat') {
         var pr = A.pair[R.w][R.r];
-        pairTxt = 'Wins more 9-cat categories than ' + T.esc(T.short(Rn.p.n)) + ' in <b>' + pc(R.hp) + '</b> of sims (expected ' + T.fx(pr.ex, 1) + '–' + T.fx(9 - pr.ex, 1) + ' categories)' + (k > 2 ? '; has the most category leads of all ' + k + ' in ' + pc(R.pb) : '') + '.';
+        head = (R.toss ? 'Toss-up: <b>' + nm(W) + '</b> leans, winning more categories than <b>' + nm(Rn) + '</b> in only ' : 'Start <b>' + nm(W) + '</b>: wins more categories than <b>' + nm(Rn) + '</b> in ') +
+          pc(R.hp) + ' of sims (' + T.fx(pr.ex, 1) + '–' + T.fx(9 - pr.ex, 1) + ').';
       } else {
-        pairTxt = 'Outscores ' + T.esc(T.short(Rn.p.n)) + ' in <b>' + pc(R.hp) + '</b> of sims' + (k > 2 ? ' and is the best of all ' + k + ' in ' + pc(R.pb) : '') + '. Median ' + T.fx(W.q[1], 1) + ' vs ' + T.fx(Rn.q[1], 1) + ' (' + T.sg(W.q[1] - Rn.q[1], 1) + ').';
+        head = R.toss ? 'Toss-up: <b>' + nm(W) + '</b> leans, outscoring <b>' + nm(Rn) + '</b> in only ' + pc(R.hp) + ' of sims.'
+          : 'Start <b>' + nm(W) + '</b>: ' + (k > 2 ? 'best of the ' + k + ' in ' + pc(R.pb) + ', ' : '') + 'outscores <b>' + nm(Rn) + '</b> in ' + pc(R.hp) + ' of sims.';
       }
-      var allNone = rows.every(function (r) { return r.none; });
-      var verdict = allNone ? 'NO GAMES' : R.toss ? 'TOSS-UP' : 'START';
-      var alt = O.w !== R.w && !allNone ? '<div class="ss-alt">The ' + (mode === 'cat' ? 'points' : '9-cat') + ' view picks <b style="color:' + COL[O.w] + '">' + T.esc(T.short(rows[O.w].p.n)) + '</b> instead (' + pc(O.hp) + ' head-to-head). The two scoring views disagree.</div>' : '';
-      txt = '<div class="ss-rec"><div class="ss-v"><span class="lab">' + verdict + '</span><span class="ss-big" style="color:' + COL[R.w] + '">' + T.esc(W.p.n) + '</span>' +
-        '<span class="ss-pp"><b>' + pc(R.hp) + '</b><span class="lab">' + (mode === 'cat' ? 'WINS MORE CATS' : 'OUTSCORES') + ' ' + T.esc(T.short(Rn.p.n).toUpperCase()) + '</span></span></div>' +
-        '<div class="ss-why">' + (allNone ? 'None of these players has a scheduled game in this horizon.' : (R.toss ? 'Too close to call: <b>' + T.esc(T.short(W.p.n)) + '</b> leans, but only ' + pc(R.hp) + ' head-to-head. Decide on matchup, minutes and news. ' : '') + pairTxt) + '</div>' + alt + '</div>';
-      return T.panel({ title: 'Recommendation · ' + hzLabel(hz), code: mode === 'cat' ? '9-CAT' : 'POINTS', right: T.asof('proj'), body: txt });
+      return { head: head, R: R };
+    }
+    function verdictBody(A, V) {
+      var rows = A.rows, k = rows.length, R = V.R, W = rows[R.w], O = recFor(A, mode === 'cat' ? 'pts' : 'cat'), nums = [];
+      if (k > 1 && !rows.every(function (r) { return r.none; })) {
+        if (k > 2) nums.push({ v: pc(R.pb), l: mode === 'cat' ? 'most category leads' : 'P(best of ' + k + ')' });
+        nums.push({ v: pc(R.hp), l: (mode === 'cat' ? 'more cats than ' : 'outscores ') + sh(rows[R.r]) });
+      }
+      if (!W.none) nums.push({ v: T.fx(W.q[1], 1), l: 'median FP', sub: T.fx(W.q[0], 0) + '–' + T.fx(W.q[2], 0) + ' (10–90%)' });
+      if (mode === 'cat' && k > 1) nums.push({ v: T.fx(A.lead[R.w], 1), l: 'of 9 category leads' });
+      var notes = [];
+      var out = rows.filter(function (r) { return r.none; });
+      if (out.length && out.length < k) notes.push(UI.list(out.map(function (r) { return '<b>' + nm(r) + '</b>'; })) + (out.length > 1 ? ' have' : ' has') + ' no game ' + T.esc(hzLabel(hz)) + '.');
+      if (R.toss) notes.push('Too close to call: decide on matchup, minutes and news.');
+      if (k > 1 && O.w !== R.w && !W.none) notes.push('The <a href="' + tabHref(mode === 'cat' ? 'pts' : 'cat') + '">' + (mode === 'cat' ? 'points' : '9-cat') + ' view</a> picks <b>' + T.esc(rows[O.w].p.n) + '</b> instead (' + pc(O.hp) + ' head to head).');
+      return UI.inums(nums, { size: 'lg' }) + (notes.length ? '<p class="ss-why">' + notes.join(' ') + '</p>' : '');
+    }
+    function honestLine() {
+      var m = T.meta.head && T.meta.head.books_pts_mse;
+      return '<p class="honest">Projection from latest sim run (through ' + T.day(T.meta.sim_thru) + '), not a forecast. Sportsbooks beat the sim on points props' +
+        (m ? ' (MSE ' + T.fx(m[0], 1) + ' vs ' + T.fx(m[1], 1) + ', <span class="retro">RETRO</span>)' : '') + ', so treat calls under 55% as coin flips.</p>';
     }
 
-    /* ---------- distribution overlay ---------- */
-    function overlay(A) {
-      var W = 760, H = 190, L = 10, Rr = 10, T0 = 12, B = 22 + A.rows.length * 14, ph = H - T0 - 22 + 22, x0 = A.lo, x1 = A.lo + A.nb * A.step, sp = x1 - x0;
+    /* ---------- distribution overlay (SVG at pixel width; UI.mount redraws on resize) ---------- */
+    function overlay(A, w) {
+      var rows = A.rows, L = Math.min(150, Math.max(96, w * 0.11)), Rr = 14, T0 = 22, PH = 190, plotB = T0 + PH, LN = 17;
+      var x0 = A.lo, x1 = A.lo + A.nb * A.step, sp = x1 - x0, W = Math.max(320, w);
       var X = function (v) { return L + (v - x0) / sp * (W - L - Rr); };
-      var plotB = T0 + 150, tot = plotB + 22 + A.rows.length * 14 + 6;
-      var mxd = 1e-9; A.rows.forEach(function (r) { if (!r.none) for (var i = 0; i < r.h.length; i++) if (r.h[i] > mxd) mxd = r.h[i]; });
-      var s = '<svg class="ss-dist" viewBox="0 0 ' + W + ' ' + tot + '" preserveAspectRatio="xMidYMid meet">', ts = nice(sp / 7), v;
-      for (v = Math.ceil(x0 / ts) * ts; v <= x1 + 1e-9; v += ts) s += '<line class="gl" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + T0 + '" y2="' + plotB + '"/><text class="tk" x="' + X(v).toFixed(1) + '" y="' + (plotB + 13) + '" text-anchor="middle">' + (Math.round(v * 10) / 10) + '</text>';
+      var ymax = 1e-9; rows.forEach(function (r) { if (!r.none) for (var i = 0; i < r.h.length; i++) if (r.h[i] > ymax) ymax = r.h[i]; });
+      var yt = UI.ticks(0, ymax * 100, 4), ytop = Math.max(ymax * 100, yt[yt.length - 1]);
+      var Y = function (pct) { return plotB - pct / ytop * (PH - 4); };
+      var lanesY = plotB + 58, tot = lanesY + rows.length * LN + 4;
+      var s = '<svg class="ss-dist" width="' + W + '" height="' + tot + '" viewBox="0 0 ' + W + ' ' + tot + '" data-l="' + L + '" data-r="' + Rr + '" data-pb="' + plotB + '" role="img" aria-label="Simulated fantasy-point distributions, ' + T.esc(hzLabel(hz)) + '">';
+      s += '<text class="at" x="' + (L - 8) + '" y="' + (T0 - 10) + '" text-anchor="end">% of sims</text>';
+      yt.forEach(function (t) { var y = Y(t).toFixed(1); s += '<line class="gl" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y + '" y2="' + y + '"/><text class="tk" x="' + (L - 8) + '" y="' + (+y + 3) + '" text-anchor="end">' + (Math.round(t * 10) / 10) + '</text>'; });
+      var xt = UI.ticks(x0, x1, Math.max(4, Math.min(9, Math.floor((W - L) / 90))));
+      xt.forEach(function (v) { if (v < x0 - 1e-9 || v > x1 + 1e-9) return; s += '<line class="tk2" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + plotB + '" y2="' + (plotB + 4) + '"/><text class="tk" x="' + X(v).toFixed(1) + '" y="' + (plotB + 16) + '" text-anchor="middle">' + Math.round(v) + '</text>'; });
       s += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + plotB + '" y2="' + plotB + '"/>';
-      A.rows.forEach(function (r, ix) {
-        var c = COL[ix];
+      s += '<text class="at" x="' + (W - Rr) + '" y="' + (plotB + 31) + '" text-anchor="end">ESPN fantasy points, ' + T.esc(hzLabel(hz)) + (hz === 'g' ? '' : ' (sum of his games)') + '</text>';
+      rows.forEach(function (r, ix) {
         if (r.none) return;
-        var pts = [], i; for (i = 0; i < r.h.length; i++) pts.push(X(x0 + (i + 0.5) * A.step).toFixed(1) + ' ' + (plotB - r.h[i] / mxd * (plotB - T0 - 6)).toFixed(1));
-        s += '<path d="M' + X(x0).toFixed(1) + ' ' + plotB + 'L' + pts.join('L') + 'L' + X(x1).toFixed(1) + ' ' + plotB + 'Z" fill="' + c + '" fill-opacity=".14" stroke="' + c + '" stroke-width="1.5" stroke-linejoin="round"/>';
-        s += '<line x1="' + X(r.q[1]).toFixed(1) + '" x2="' + X(r.q[1]).toFixed(1) + '" y1="' + (T0 + 4) + '" y2="' + plotB + '" stroke="' + c + '" stroke-dasharray="3 3" stroke-opacity=".8"/>';
+        var c = COL[ix], pts = [], i;
+        for (i = 0; i < r.h.length; i++) pts.push(X(x0 + (i + 0.5) * A.step).toFixed(1) + ' ' + Y(r.h[i] * 100).toFixed(1));
+        s += '<path d="M' + X(x0).toFixed(1) + ' ' + plotB + 'L' + pts.join('L') + 'L' + X(x1).toFixed(1) + ' ' + plotB + 'Z" fill="' + c + '" fill-opacity=".1" stroke="none"/>' +
+          '<path d="M' + pts.join('L') + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
       });
-      /* lanes: 10–90% band + median tick, same x scale */
-      A.rows.forEach(function (r, ix) {
-        var y = plotB + 24 + ix * 14, c = COL[ix];
-        if (r.none) { s += '<text class="tk" x="' + L + '" y="' + (y + 3) + '">' + T.esc(T.short(r.p.n)) + ': no games in this horizon</text>'; return; }
-        s += '<line x1="' + X(r.q[0]).toFixed(1) + '" x2="' + X(r.q[2]).toFixed(1) + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '" stroke-width="4" stroke-opacity=".5"/>' +
-          '<line x1="' + X(r.q[1]).toFixed(1) + '" x2="' + X(r.q[1]).toFixed(1) + '" y1="' + (y - 5) + '" y2="' + (y + 5) + '" stroke="' + c + '" stroke-width="2"/>';
+      /* lanes: one per player, direct name label, 10–90% band and the median tick on the same x scale */
+      s += '<text class="at" x="' + L + '" y="' + (lanesY - 12) + '">Range: bar = middle 80% of sims (10th–90th pct), tick = median</text>';
+      rows.forEach(function (r, ix) {
+        var y = lanesY + ix * LN + 5, c = COL[ix];
+        s += '<rect x="0" y="' + (y - 4) + '" width="8" height="8" rx="1" fill="' + c + '"/><text class="ln" x="13" y="' + (y + 4) + '">' + T.esc(T.short(r.p.n)) + '</text>';
+        if (r.none) { s += '<text class="tk" x="' + L + '" y="' + (y + 4) + '">no game ' + T.esc(hzLabel(hz)) + '</text>'; return; }
+        s += '<line x1="' + X(r.q[0]).toFixed(1) + '" x2="' + X(r.q[2]).toFixed(1) + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '" stroke-width="4" stroke-opacity=".45" stroke-linecap="round"/>' +
+          '<line x1="' + X(r.q[1]).toFixed(1) + '" x2="' + X(r.q[1]).toFixed(1) + '" y1="' + (y - 6) + '" y2="' + (y + 6) + '" stroke="' + c + '" stroke-width="2.5"/>' +
+          '<text class="tk mv" x="' + (X(r.q[2]) + 8).toFixed(1) + '" y="' + (y + 4) + '">' + T.fx(r.q[1], 1) + '</text>';
       });
-      s += '<line class="xh" x1="0" x2="0" y1="' + T0 + '" y2="' + plotB + '" style="display:none"/><rect class="hit" x="' + L + '" y="0" width="' + (W - L - Rr) + '" height="' + plotB + '" fill="transparent"/></svg>';
+      s += '<line class="xh" x1="0" x2="0" y1="' + T0 + '" y2="' + plotB + '" style="display:none"/></svg>';
       return s;
     }
-    function wireOverlay(el, A) {
-      var svg = el.querySelector('svg.ss-dist'); if (!svg) return;
-      var vb = svg.viewBox.baseVal, xh = svg.querySelector('.xh'), L = 10, Rr = 10, sp = A.nb * A.step;
-      svg.addEventListener('mousemove', function (e) {
-        var r = svg.getBoundingClientRect(), sc = Math.min(r.width / vb.width, r.height / vb.height), offx = (r.width - vb.width * sc) / 2;
-        var px = (e.clientX - r.left - offx) / sc, v = A.lo + (px - L) / (vb.width - L - Rr) * sp;
-        if (v < A.lo || v > A.lo + sp) { xh.style.display = 'none'; T.tip(null); return; }
+    function wireOverlay(box, A) {
+      function off() { var x = box.querySelector('.xh'); if (x) x.style.display = 'none'; T.tip(null); }
+      box.addEventListener('mousemove', function (e) {
+        var svg = box.querySelector('svg.ss-dist'); if (!svg) return;
+        var r = svg.getBoundingClientRect(), L = +svg.getAttribute('data-l'), Rr = +svg.getAttribute('data-r'), pb = +svg.getAttribute('data-pb'), W = r.width;
+        var px = e.clientX - r.left, py = e.clientY - r.top, sp = A.nb * A.step, v = A.lo + (px - L) / (W - L - Rr) * sp, xh = svg.querySelector('.xh');
+        if (px < L || px > W - Rr || py > pb + 4) { off(); return; }
         xh.style.display = ''; xh.setAttribute('x1', px); xh.setAttribute('x2', px);
         var thr = Math.round(v);
         T.tip('<b>' + thr + '+ fantasy points</b><br>' + A.rows.filter(function (q) { return !q.none; }).map(function (q) { return '<span style="color:' + COL[q.ix] + '">■</span> ' + T.esc(T.short(q.p.n)) + ' <b>' + pc(surv(q.sorted, thr - 0.5)) + '</b>'; }).join('<br>'), e.clientX, e.clientY);
       });
-      svg.addEventListener('mouseleave', function () { xh.style.display = 'none'; T.tip(null); });
+      box.addEventListener('mouseleave', off);
+    }
+    function distHead(A) {
+      var live = A.rows.filter(function (r) { return !r.none; });
+      if (live.length < 2) return live.length ? '<b>' + nm(live[0]) + '</b>: median ' + T.fx(live[0].q[1], 1) + ', 10–90% ' + T.fx(live[0].q[0], 0) + '–' + T.fx(live[0].q[2], 0) + ' FP.' : '';
+      var hiC = live.slice().sort(function (a, b) { return b.q[2] - a.q[2]; })[0], loF = live.slice().sort(function (a, b) { return b.q[0] - a.q[0]; })[0];
+      var meds = live.map(function (r) { return r.q[1]; }), spread = Math.max.apply(null, meds) - Math.min.apply(null, meds);
+      return 'Medians sit ' + T.fx(spread, 1) + ' FP apart; <b>' + nm(hiC) + '</b> has the highest ceiling (90th pct ' + T.fx(hiC.q[2], 0) + ')' +
+        (loF !== hiC ? ', <b>' + nm(loF) + '</b> the safest floor (' + T.fx(loF.q[0], 0) + ').' : ' and the safest floor (' + T.fx(loF.q[0], 0) + ').');
+    }
+    function distBody(A) {
+      return UI.legend(A.rows.map(function (r, i) { return [T.short(r.p.n) + (r.none ? ' (no game)' : ''), COL[i]]; })) +
+        '<div class="ss-ov" aria-describedby="ss-tb-note"></div><p class="note" id="ss-tb-note">Hover for P(≥ x). Each curve is the share of ' + A.n.toLocaleString() + ' simulated draws in each ' + A.step + '-point bin (lightly smoothed); the players table below has the same numbers.</p>';
     }
 
-    /* ---------- player table ---------- */
+    /* ---------- players table ---------- */
     function gameList(r) {
-      if (hz === 'g') { var g = nextGame(r.p); return g ? (g.home ? 'vs ' : '@') + g.opp + ' <span class="dim">' + T.day(g.d).slice(4) + '</span>' : '<span class="dn">none</span>'; }
+      if (hz === 'g') { var g = nextGame(r.p); return g ? (g.home ? 'vs ' : '@') + g.opp + ' <span class="mu">' + T.day(g.d).slice(4) + '</span>' : '<span class="dn">none</span>'; }
       var gs = T.pgames(r.p, { week: +hz.slice(1) });
-      return gs.length ? gs.map(function (g) { return '<span class="' + (g.pp < 0.6 ? 'dn' : g.b2b ? 'sun' : '') + '" data-tip="' + T.esc(T.day(g.d) + ' ' + (g.home ? 'vs ' : '@') + g.opp + ' · P(plays) ' + T.pct(g.pp) + (g.b2b ? ' · second night of a back-to-back' : '')) + '">' + (g.home ? '' : '@') + g.opp + '</span>'; }).join(' ') : '<span class="dn">none</span>';
+      return gs.length ? gs.map(function (g) { return '<span class="' + (g.pp < 0.6 ? 'dn' : '') + '" data-tip="' + T.esc(T.day(g.d) + ' ' + (g.home ? 'vs ' : '@') + g.opp + ' · P(plays) ' + T.pct(g.pp) + (g.b2b ? ' · second night of a back-to-back' : '')) + '">' + (g.home ? '' : '@') + g.opp + (g.b2b ? '<sup>b2b</sup>' : '') + '</span>'; }).join(' ') : '<span class="dn">none</span>';
     }
-    function playersHtml(A) {
-      var pb = mode === 'cat' ? A.most : A.best;
-      var tb = '<table class="grid dense ss-tb"><thead><tr><th>Player</th><th>Games</th><th class="n">Exp G</th><th class="n">Median</th><th class="n">10–90%</th><th class="n">' + (mode === 'cat' ? 'Most cats' : 'P(best)') + '</th></tr></thead><tbody>' +
-        A.rows.map(function (r, i) {
-          return '<tr><td><i class="ss-dot" style="background:' + COL[i] + '"></i>' + T.plink(r.id) + ' ' + T.stag(r.p) + ' <span class="mu">' + r.p.t + '</span>' + (r.approx ? ' <span class="tag am" data-tip="No draw bank for this player: independent normals from his per-game mean and SD.">APPROX</span>' : '') + '</td>' +
-            '<td class="ss-gm">' + gameList(r) + '</td><td class="n">' + T.fx(r.eg, 1) + '</td><td class="n b">' + T.fx(r.q[1], 1) + '</td><td class="n mu">' + T.fx(r.q[0], 0) + '–' + T.fx(r.q[2], 0) + '</td>' +
-            '<td class="n"><span class="ss-pbv">' + pc(pb[i]) + '</span><i class="ss-pbb" style="width:' + (pb[i] * 100).toFixed(0) + '%;background:' + COL[i] + '"></i></td></tr>'; }).join('') + '</tbody></table>';
-      return T.panel({ title: 'Players · ' + hzLabel(hz), code: 'PTS', right: '<span data-tip="Fantasy points under ESPN default scoring, summed over the horizon\'s simulated games.">ESPN pts</span>', body: tb, flush: true });
+    function playersTable(A) {
+      var pb = mode === 'cat' ? A.most : A.best, k = A.rows.length;
+      var rows = A.rows.map(function (r, i) { return { i: i, id: r.id, r: r, eg: r.eg, med: r.none ? null : r.q[1], p10: r.none ? null : r.q[0], p90: r.none ? null : r.q[2], pb: k > 1 ? pb[i] : null, z: r.p.z9 * r.eg }; });
+      var cols = [
+        { k: 'id', l: 'Player', nosort: true, fmt: function (v, x) { return sw(x.i) + T.plink(x.id) + ' ' + T.stag(x.r.p) + ' <span class="mu">' + x.r.p.t + '</span>' + (x.r.approx ? ' <span class="tag" data-tip="No draw bank for this player: independent normals from his per-game mean and SD.">approx</span>' : ''); } },
+        { k: 'gm', l: hz === 'g' ? 'Game' : 'Games', nosort: true, fmt: function (v, x) { return '<span class="ss-gm">' + gameList(x.r) + '</span>'; } },
+        { k: 'eg', l: 'Exp G', num: true, d: 1, tip: 'Expected games played: each scheduled game weighted by his P(plays) (' + T.esc(T.meta.inj_feed || '') + ')' },
+        { k: 'med', l: 'Median', num: true, d: 1, g: 'ESPN fantasy points', cls: 'b' },
+        { k: 'p10', l: '10th', num: true, d: 0, g: 'ESPN fantasy points' },
+        { k: 'p90', l: '90th', num: true, d: 0, g: 'ESPN fantasy points' }
+      ];
+      if (k > 1) cols.push({ k: 'pb', l: mode === 'cat' ? 'Most cats' : 'P(best)', num: true, fmt: function (v) { return pc(v); }, heat: [1 / k, 1], tip: mode === 'cat' ? 'Share of sims in which he leads the most categories of the group (ties split)' : 'Share of sims in which he scores the most of the group (ties split)' });
+      return UI.table({ cols: cols, rows: rows, sort: k > 1 ? 'pb' : 'med', href: function (x) { return '#/PLYR/' + x.id; }, dense: true });
     }
-    function h2hHtml(A) {
-      var k = A.rows.length; if (k < 2) return '';
-      var M2 = mode === 'cat' ? A.pair : A.h2h;
-      var head = '<tr><th></th>' + A.rows.map(function (r, i) { return '<th class="n" style="color:' + COL[i] + '">' + T.esc(T.short(r.p.n).split(' ').slice(-1)[0]) + '</th>'; }).join('') + '</tr>';
-      var body = A.rows.map(function (r, i) {
-        return '<tr><th style="color:' + COL[i] + '">' + T.esc(T.short(r.p.n)) + '</th>' + A.rows.map(function (q, j) {
-          if (i === j) return '<td class="n dim">' + D + '</td>';
-          var p = mode === 'cat' ? M2[i][j].p : M2[i][j];
-          return '<td class="n" style="' + T.heat(p - 0.5, 0.5) + '" data-tip="' + T.esc('P(' + r.p.n + (mode === 'cat' ? ' wins more categories than ' : ' outscores ') + q.p.n + ')') + '">' + pc(p) + '</td>'; }).join('') + '</tr>'; }).join('');
-      return T.panel({ title: 'Head to head', code: mode === 'cat' ? 'CAT' : 'PTS', right: 'row beats column', body: '<table class="grid dense ss-h2h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
-        '<div class="note">' + (mode === 'cat' ? 'Pairwise category count over the same draws: ties count half, FG% and FT% by makes above the pool rate.' : 'Share of simulated draws in which the row player scores more than the column player (ties half).') + '</div>', flush: true });
+    function playersHead(A) {
+      var live = A.rows.filter(function (r) { return !r.none; }), out = A.rows.filter(function (r) { return r.none; });
+      if (!live.length) return 'No scheduled games ' + hzLabel(hz) + '.';
+      if (out.length) return UI.list(out.map(function (r) { return '<b>' + nm(r) + '</b>'; })) + (out.length > 1 ? ' have' : ' has') + ' no game ' + hzLabel(hz) + ': ' + (out.length > 1 ? 'they score' : 'he scores') + ' zero in every sim.';
+      var eg = live.map(function (r) { return r.eg; }), lo = Math.min.apply(null, eg), hi = Math.max.apply(null, eg);
+      if (hi - lo >= 0.5) { var mx = live.filter(function (r) { return r.eg === hi; })[0]; return '<b>' + nm(mx) + '</b> has the most expected games (' + T.fx(hi, 1) + ' vs ' + T.fx(lo, 1) + ') ' + hzLabel(hz) + '.'; }
+      return 'Expected games are close (' + T.fx(lo, 1) + ' to ' + T.fx(hi, 1) + '), so the call rests on per-game output.';
     }
 
-    /* ---------- 9-cat panel ---------- */
-    function catsHtml(A) {
-      var k = A.rows.length, head1 = '<tr><th rowspan="2">Category</th>' + A.rows.map(function (r, i) { return '<th colspan="2" class="ss-cph" style="color:' + COL[i] + ';border-color:' + COL[i] + '">' + T.esc(T.short(r.p.n)) + '</th>'; }).join('') + '<th rowspan="2">Leader</th></tr>';
-      var head2 = '<tr>' + A.rows.map(function () { return '<th class="n">Exp</th><th class="n">P(best)</th>'; }).join('') + '</tr>';
-      var body = A.cats.map(function (c) {
+    /* ---------- head to head ---------- */
+    function h2hHtml(A) {
+      var M2 = mode === 'cat' ? A.pair : A.h2h;
+      var head = '<tr><th>Row beats column</th>' + A.rows.map(function (r, i) { return '<th class="n">' + sw(i) + sh(r) + '</th>'; }).join('') + '</tr>';
+      var body = A.rows.map(function (r, i) {
+        return '<tr><td>' + sw(i) + nm(r) + '</td>' + A.rows.map(function (q, j) {
+          if (i === j) return '<td class="n mu">' + D + '</td>';
+          var p = mode === 'cat' ? M2[i][j].p : M2[i][j];
+          return '<td class="n ht" style="' + UI.heat(p, [0, 0.5, 1]) + '" data-tip="' + T.esc('P(' + r.p.n + (mode === 'cat' ? ' wins more categories than ' : ' outscores ') + q.p.n + ')') + '">' + pc(p) + '</td>'; }).join('') + '</tr>'; }).join('');
+      return '<div class="tw"><table class="grid dense ss-h2h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+        '<p class="note">' + (mode === 'cat' ? 'Pairwise category count over the same draws: ties count half, FG% and FT% by makes above the pool rate.' : 'Share of simulated draws in which the row player scores more than the column player (ties half).') + '</p>';
+    }
+
+    /* ---------- 9-cat table (column group per player: expected total and P(best)) ---------- */
+    function catTable(A) {
+      var k = A.rows.length, rows = A.cats.map(function (c) {
         var lead = 0; c.pb.forEach(function (p, i) { if (p > c.pb[lead]) lead = i; });
-        var sure = c.pb[lead] >= 0.5 + (k > 2 ? 0 : 0.0);
-        return '<tr><td class="b">' + c.c.l + (c.c.pct ? ' <span class="dim" data-tip="Compared as makes above the pool rate (volume-weighted), not as a bare percentage.">impact</span>' : '') + '</td>' + c.disp.map(function (d, i) {
-          var val = c.c.pct ? (d.v == null ? D : d.v.toFixed(3).replace(/^0/, '') + ' <span class="mu">' + T.sg(d.imp, 1) + '</span>') : T.fx(d.v, c.c.k === 'tov' || c.c.k === 'pts' || c.c.k === 'reb' || c.c.k === 'ast' ? 1 : 1);
-          var isL = i === lead && A.rows[i] && !A.rows[i].none && c.pb[i] > 1 / k + 0.02;
-          return '<td class="n' + (isL ? ' b' : '') + '">' + val + '</td><td class="n ss-pc' + (isL ? ' lead' : '') + '" style="--w:' + (c.pb[i] * 100).toFixed(0) + '%;--c:' + COL[i] + '">' + pc(c.pb[i]) + '</td>'; }).join('') +
-          '<td>' + (c.pb[lead] > 1 / k + 0.02 ? '<span style="color:' + COL[lead] + '">' + T.esc(T.short(A.rows[lead].p.n)) + '</span> <span class="mu">' + (sure ? '' : 'lean') + '</span>' : '<span class="dim">even</span>') + '</td></tr>'; }).join('');
-      var foot = '<tr class="ss-ft"><td class="b">Category leads</td>' + A.rows.map(function (r, i) { return '<td class="n b" colspan="2" style="color:' + COL[i] + '">' + T.fx(A.lead[i], 1) + ' of 9 · most in ' + pc(A.most[i]) + '</td>'; }).join('') + '<td></td></tr>';
-      var zrow = '<tr class="ss-ft"><td class="b">Σz × exp. games</td>' + A.rows.map(function (r, i) { var wk = r.p.z9 * r.eg; return '<td class="n" colspan="2">' + T.sg(wk, 1) + ' <span class="mu">(' + T.sg(r.p.z9, 1) + '/g)</span></td>'; }).join('') + '<td class="mu">pool z, not simulated</td></tr>';
-      return T.panel({ title: '9-cat view · ' + hzLabel(hz), code: '9CAT', right: 'exp = mean simulated total · TO: lower wins',
-        body: '<div class="ss-scroll"><table class="grid dense ss-cat"><thead>' + head1 + head2 + '</thead><tbody>' + body + foot + zrow + '</tbody></table></div>', flush: true });
+        var o = { cat: c.c.l, c: c, lead: c.pb[lead] > 1 / k + 0.02 && !A.rows[lead].none ? lead : -1 };
+        c.disp.forEach(function (d, i) { o['v' + i] = d.v; o['m' + i] = d.imp; o['p' + i] = c.pb[i]; });
+        return o;
+      });
+      var cols = [{ k: 'cat', l: 'Category', nosort: true, fmt: function (v, r) { return r.foot ? '<span class="b">' + v + '</span>' : '<span class="b">' + v + '</span>' + (r.c.c.pct ? ' <span class="mu" data-tip="Compared as makes above the pool rate (volume-weighted), not as a bare percentage.">impact</span>' : r.c.c.inv ? ' <span class="mu" data-tip="Turnovers: the lower total wins">lower wins</span>' : ''); } }];
+      A.rows.forEach(function (r, i) {
+        var g = T.short(r.p.n);
+        cols.push({ k: 'v' + i, l: 'Exp', g: g, num: true, nosort: true, fmt: function (v, x) {
+          if (x.foot) return x['v' + i];
+          return x.c.c.pct ? (v == null ? D : v.toFixed(3).replace(/^0/, '') + ' <span class="mu">' + T.sg(x['m' + i], 1) + '</span>') : T.fx(v, 1); } });
+        cols.push({ k: 'p' + i, l: 'P(best)', g: g, num: true, heat: [1 / k, 1], fmt: function (v, x) { return x.foot ? x['p' + i] : '<span' + (x.lead === i ? ' class="b"' : '') + '>' + pc(v) + '</span>'; } });
+      });
+      cols.push({ k: 'lead', l: 'Leader', nosort: true, fmt: function (v, x) { return x.foot ? (x.lead || '') : v >= 0 ? sw(v) + sh(A.rows[v]) + (x.c.pb[v] < 0.5 ? ' <span class="mu">lean</span>' : '') : '<span class="mu">even</span>'; } });
+      var f1 = { foot: 1, cat: 'Category leads', lead: '' }, f2 = { foot: 1, cat: 'Σz × exp. games', lead: '<span class="mu">pool z, not simulated</span>' };
+      A.rows.forEach(function (r, i) {
+        f1['v' + i] = T.fx(A.lead[i], 1) + ' of 9'; f1['p' + i] = 'most ' + pc(A.most[i]);
+        f2['v' + i] = T.sg(r.p.z9 * r.eg, 1); f2['p' + i] = '<span class="mu">' + T.sg(r.p.z9, 1) + '/g</span>';
+      });
+      return UI.table({ cols: cols, rows: rows, dense: true, foot: [f1, f2] }) +
+        '<p class="note">Exp = mean simulated total ' + T.esc(hzLabel(hz)) + '; P(best) = share of sims in which he leads the group in that category (ties split).</p>';
+    }
+    function catHead(A) {
+      var k = A.rows.length, R = recFor(A, 'cat'), W = A.rows[R.w], won = A.cats.filter(function (c) { var l = 0; c.pb.forEach(function (p, i) { if (p > c.pb[l]) l = i; }); return l === R.w && c.pb[l] > 1 / k + 0.02; }).map(function (c) { return c.c.l; });
+      if (k < 2) return '';
+      return '<b>' + nm(W) + '</b> leads ' + (won.length ? UI.list(won) : 'no category clearly') + '; ' + T.fx(A.lead[R.w], 1) + ' of 9 category leads on average.';
+    }
+
+    function methodFold(A) {
+      return UI.fold({ label: 'Method', id: 'strt-method', body: '<p class="honest">' + A.n.toLocaleString() + ' correlated draws from the sim bank: teammates in one game share a simulated game; opponents in the same real game are not correlated; each player plays with his availability probability per game (' + T.asof('inj') + '). ' +
+        'Projection from latest sim run (through ' + T.day(T.meta.sim_thru, true) + '), not a live model: lineup news after that is only in the availability odds. Sportsbooks beat the sim on points props' +
+        (T.meta.head && T.meta.head.books_pts_mse ? ' (books-vs-sim MSE ' + T.fx(T.meta.head.books_pts_mse[0], 1) + ' vs ' + T.fx(T.meta.head.books_pts_mse[1], 1) + ', <span class="retro">RETRO</span>)' : '') + ', so treat close calls as coin flips. ' +
+        'Points are ESPN default scoring summed over the horizon\'s simulated games. 9-cat leaders: counting categories by simulated totals (TO: lower wins), FG% and FT% by makes above the pool rate.' +
+        (A.rows.some(function (r) { return r.jf < 0.5 && !r.approx; }) ? ' Some players have few true joint draws (see their player page).' : '') + '</p>' });
     }
 
     /* ---------- paint ---------- */
-    function paint() {
-      var A = st.cache; if (!A || !alive(root)) return;
-      var leg = A.rows.map(function (r, i) { return '<span style="color:' + COL[i] + '"><i style="background:' + COL[i] + '"></i>' + T.esc(T.short(r.p.n)) + ' <b>' + (r.none ? 'no games' : T.fx(r.q[1], 1)) + '</b></span>'; }).join('');
-      var dist = T.panel({ title: 'Fantasy points · ' + hzLabel(hz), code: 'DIST', right: A.n.toLocaleString() + ' draws · hover for P(≥ x)',
-        body: '<div class="ss-leg">' + leg + '</div><div class="ss-ov">' + overlay(A) + '</div><div class="note ss-n">Curves: simulated distribution of ESPN fantasy points (equal-area density). Dashed line and lane tick = median; lane bar = 10–90% band.</div>' });
-      var honest = '<div class="honest"><b>Method.</b> ' + A.n.toLocaleString() + ' correlated draws from the sim bank: teammates in one game share a simulated game; opponents in the same real game are not correlated; each player plays with his availability probability per game (' + T.asof('inj') + '). ' +
-        '<b>Projections come from the latest sim run (through ' + T.day(T.meta.sim_thru, true) + ')</b>, not a live model: lineup news after that is only in the availability odds. Sportsbooks beat the sim on points props (books-vs-sim MSE ' + (T.meta.head && T.meta.head.books_pts_mse ? T.fx(T.meta.head.books_pts_mse[0], 1) + ' vs ' + T.fx(T.meta.head.books_pts_mse[1], 1) + ', <span class="retro">RETRO</span>' : 'see CALB') + '), so treat close calls as coin flips.' +
-        (A.rows.some(function (r) { return r.jf < 0.5 && !r.approx; }) ? ' Some players have few true joint draws (see PLYR).' : '') + '</div>';
-      outEl.innerHTML = recHtml(A) + '<div class="ss-g ss-g1">' + dist + '<div class="ss-col">' + playersHtml(A) + h2hHtml(A) + '</div></div>' + catsHtml(A) + honest;
-      wireOverlay(outEl, A);
+    function paint(A) {
+      if (!A || !alive(root)) return;
+      stops.forEach(function (f) { f(); }); stops = [];
+      outEl.classList.remove('busy');
+      var V = verdict(A), k = A.rows.length, hi = hz === 'g' ? -1 : +String(hz).slice(1), meta = A.n.toLocaleString() + ' sim draws' + (T.W[hi] ? ' ' + T.cupMeta(T.range({ week: hi }).from, T.W[hi].e) : '');
+      var html = UI.section({ label: 'The call <i>· ' + (mode === 'cat' ? '9-cat' : 'points') + ' · ' + T.esc(hzLabel(hz)) + '</i>', meta: meta, head: V.head,
+        body: verdictBody(A, V) + (mode === 'pts' ? distBody(A) : catTable(A)) + honestLine(), cls: 'ss-call' });
+      html += UI.section({ label: 'Players <i>· ' + T.esc(hzLabel(hz)) + '</i>', meta: T.asof('inj'), head: mode === 'pts' && !A.rows.some(function (r) { return r.none; }) ? distHead(A) || playersHead(A) : playersHead(A), body: playersTable(A) });
+      if (k > 1) html += UI.fold({ label: 'Head to head', meta: mode === 'cat' ? 'categories won, row beats column' : 'P(row outscores column)', id: 'strt-h2h', open: k > 2, body: h2hHtml(A) });
+      if (mode === 'pts') html += UI.fold({ label: '9-cat view', meta: 'expected totals and P(best) by category', id: 'strt-9cat', body: (k > 1 ? '<p class="ss-fh">' + catHead(A) + '</p>' : '') + catTable(A) });
+      else html += UI.fold({ label: 'Fantasy points distribution', meta: 'ESPN points ' + T.esc(hzLabel(hz)), id: 'strt-dist', body: '<p class="ss-fh">' + distHead(A) + '</p>' + distBody(A) });
+      html += methodFold(A);
+      outEl.innerHTML = html;
+      var box = outEl.querySelector('.ss-ov');
+      if (box) { stops.push(UI.mount(box, function (w) { return overlay(A, w); })); wireOverlay(box, A); }
     }
 
-    drawPick(); compute();
-    return function () { st.token++; T.tip(null); };
+    drawHead(); drawPick(); compute();
+    return function () { st.token++; T.tip(null); stops.forEach(function (f) { f(); }); };
   }
 
   /* ---------------- css ---------------- */
@@ -330,72 +422,51 @@
     if (document.getElementById('css-STRT')) return;
     var s = document.createElement('style'); s.id = 'css-STRT';
     s.textContent = [
-      '.v-STRT .ss-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }',
-      '.v-STRT .ss-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 420px; }',
-      '.v-STRT .ss-chip { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 4px 0 9px; border: 1px solid var(--ln2); background: var(--pn); font: 600 12px var(--sans); }',
-      '.v-STRT .ss-chip > i { width: 8px; height: 8px; background: var(--c); }',
-      '.v-STRT .ss-chip button { width: 20px; height: 20px; color: var(--mu); font: 14px/20px var(--mono); text-align: center; }',
-      '.v-STRT .ss-chip button:hover { color: var(--dn); background: var(--pn2); }',
+      '.v-STRT .ss-sw { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 7px; vertical-align: 0; flex: none; }',
+      '.v-STRT .ss-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 10px; }',
+      '.v-STRT .ss-chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 4px 0 10px; border: 1px solid var(--ln2); border-radius: 3px; font: 500 13px var(--sans); }',
+      '.v-STRT .ss-chip .ss-sw { margin-right: 0; }',
+      '.v-STRT .ss-chip button { width: 22px; height: 22px; color: var(--mu); font: 14px/22px var(--mono); text-align: center; border-radius: 2px; }',
+      '.v-STRT .ss-chip button:hover { color: var(--tx); background: var(--pn2); }',
       '.v-STRT .ss-add { position: relative; }',
-      '.v-STRT .ss-add input { width: 190px; height: 26px; }',
-      '.v-STRT .ss-res { position: absolute; top: 28px; left: 0; z-index: 30; width: 340px; background: var(--pn); border: 1px solid var(--ln2); box-shadow: 0 18px 40px #000a; }',
-      '.v-STRT .ss-res a { display: flex; justify-content: space-between; gap: 12px; padding: 5px 10px; font-size: 12px; border-left: 2px solid transparent; }',
-      '.v-STRT .ss-res a span.mu { font: 10.5px var(--mono); white-space: nowrap; }',
-      '.v-STRT .ss-res a.on, .v-STRT .ss-res a:hover { background: var(--pn2); border-left-color: var(--ac); color: var(--tx); }',
-      '.v-STRT .ss-ctl { display: flex; gap: 10px; flex-wrap: wrap; }',
-      '.v-STRT .ss-near { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -2px 0 10px; }',
-      '.v-STRT .ss-near .chip { text-decoration: none; }',
-      '.v-STRT .ss-near .chip:hover { color: var(--bg); background: var(--ac); }',
-      '.v-STRT .ss-rec { display: grid; gap: 6px; }',
-      '.v-STRT .ss-v { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }',
-      '.v-STRT .ss-v .lab { color: var(--ac); }',
-      '.v-STRT .ss-big { font: 600 30px/1.05 var(--sans); letter-spacing: -.02em; }',
-      '.v-STRT .ss-pp { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }',
-      '.v-STRT .ss-pp b { font: 600 30px/1 var(--mono); letter-spacing: -.03em; }',
-      '.v-STRT .ss-why { font-size: 13px; color: var(--tx2); max-width: 980px; }',
-      '.v-STRT .ss-why b { color: var(--tx); }',
-      '.v-STRT .ss-alt { font: 11.5px var(--mono); color: var(--sun); }',
-      '.v-STRT .pn { margin-bottom: 10px; }',
-      '.v-STRT .ss-g { display: grid; gap: 10px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }',
-      '.v-STRT .ss-g > .pn, .v-STRT .ss-col > .pn { margin-bottom: 0; }',
-      '.v-STRT .ss-g { margin-bottom: 10px; }',
-      '.v-STRT .ss-col { display: grid; gap: 10px; min-width: 0; }',
-      '.v-STRT .ss-leg { display: flex; gap: 18px; flex-wrap: wrap; font: 11.5px var(--mono); margin-bottom: 6px; }',
-      '.v-STRT .ss-leg i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; }',
-      '.v-STRT .ss-leg b { color: var(--tx); font-weight: 600; margin-left: 4px; }',
-      '.v-STRT .ss-ov { width: 100%; }',
-      '.v-STRT svg.ss-dist { max-height: 300px; }',
-      '.v-STRT svg.ss-dist { width: 100%; height: auto; display: block; overflow: visible; }',
+      '.v-STRT .ss-add input { width: 200px; height: 28px; }',
+      '.v-STRT .ss-res { position: absolute; top: 31px; left: 0; z-index: 30; width: 340px; background: var(--pn); border: 1px solid var(--ln2); border-radius: 3px; box-shadow: var(--shadow); }',
+      '.v-STRT .ss-res a { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; font-size: 12.5px; }',
+      '.v-STRT .ss-res a span.mu { font: 10.5px var(--mono); white-space: nowrap; color: var(--mu); }',
+      '.v-STRT .ss-res a.on, .v-STRT .ss-res a:hover { background: var(--pn2); color: var(--tx); }',
+      '.v-STRT .ss-none { padding: 8px 10px; font: 11px var(--mono); color: var(--mu); }',
+      '.v-STRT .ss-near { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }',
+      '.v-STRT .ss-near .lab { margin-right: 4px; }',
+      '.v-STRT .ss-pick .honest { margin: 0 0 14px; }',
+      '.v-STRT .ss-out { transition: opacity .15s; }',
+      '.v-STRT .ss-out.busy { opacity: .55; }',
+      '.v-STRT .ss-call .inums { font-size: 26px; margin: 2px 0 10px; }',
+      '.v-STRT .ss-why { font-size: 13px; color: var(--tx2); margin: 0 0 12px; }',
+      '.v-STRT .ss-why a { color: var(--amt); }',
+      '.v-STRT .ss-call div.leg { margin: 4px 0 2px; font-size: 11px; color: var(--tx2); }',
+      '.v-STRT .ss-ov { width: 100%; min-height: 120px; }',
+      '.v-STRT svg.ss-dist { display: block; overflow: visible; }',
       '.v-STRT svg.ss-dist .gl { stroke: var(--ln); shape-rendering: crispEdges; }',
-      '.v-STRT svg.ss-dist .ax { stroke: var(--ln2); }',
-      '.v-STRT svg.ss-dist .tk { font: 10px var(--mono); fill: var(--mu); }',
-      '.v-STRT svg.ss-dist .xh { stroke: var(--tx2); stroke-dasharray: 2 2; }',
-      '.v-STRT .ss-n { margin-bottom: 0; }',
-      '.v-STRT .ss-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; }',
-      '.v-STRT .ss-gm { font: 11px var(--mono); max-width: 190px; overflow: hidden; text-overflow: ellipsis; color: var(--tx2); }',
-      '.v-STRT .ss-tb td:last-child { position: relative; min-width: 84px; }',
-      '.v-STRT .ss-pbv { position: relative; z-index: 1; }',
-      '.v-STRT .ss-pbb { position: absolute; left: 8px; bottom: 3px; height: 2px; max-width: calc(100% - 16px); opacity: .85; }',
-      '.v-STRT .ss-h2h th { text-transform: none; letter-spacing: 0; font: 600 11px var(--mono); }',
-      '.v-STRT .ss-h2h td { height: 28px; }',
-      '.v-STRT .ss-col .note { padding: 0 10px 8px; }',
-      '.v-STRT .ss-scroll { overflow-x: auto; }',
-      '.v-STRT table.ss-cat th { text-transform: none; letter-spacing: 0; }',
-      '.v-STRT table.ss-cat th.ss-cph { text-align: center; font: 600 11.5px var(--sans); border-bottom: 2px solid; }',
-      '.v-STRT table.ss-cat td.ss-pc { position: relative; min-width: 62px; z-index: 0; }',
-      '.v-STRT table.ss-cat td.ss-pc::before { content: ""; position: absolute; left: 0; bottom: 0; height: 100%; width: var(--w); background: var(--c); opacity: .13; z-index: -1; }',
-      '.v-STRT table.ss-cat td.ss-pc.lead { color: var(--tx); font-weight: 600; }',
-      '.v-STRT table.ss-cat td.ss-pc.lead::before { opacity: .3; }',
-      '.v-STRT table.ss-cat tr.ss-ft td { background: var(--bg); border-top: 1px solid var(--ln2); font: 12px var(--mono); }',
-      '.v-STRT table.ss-cat tr.ss-ft td.b:first-child { font-family: var(--sans); font-size: 12px; }',
+      '.v-STRT svg.ss-dist .ax { stroke: var(--ln2); shape-rendering: crispEdges; }',
+      '.v-STRT svg.ss-dist .tk2 { stroke: var(--ln2); }',
+      '.v-STRT svg.ss-dist .tk { font: 10.5px var(--mono); fill: var(--mu); }',
+      '.v-STRT svg.ss-dist .tk.mv { fill: var(--tx2); }',
+      '.v-STRT svg.ss-dist .at { font: 10.5px var(--mono); fill: var(--mu); }',
+      '.v-STRT svg.ss-dist .ln { font: 500 12px var(--sans); fill: var(--tx2); }',
+      '.v-STRT svg.ss-dist .xh { stroke: var(--tx2); stroke-width: 1; }',
+      '.v-STRT .ss-gm { font: 11.5px var(--mono); color: var(--tx2); }',
+      '.v-STRT .ss-gm sup { font-size: 8.5px; color: var(--mu); margin-left: 1px; }',
+      '.v-STRT .ss-h2h th .ss-sw { margin-right: 5px; }',
+      '.v-STRT .ss-h2h th { text-transform: none; letter-spacing: 0; font: 500 11.5px var(--sans); color: var(--tx2); }',
+      '.v-STRT .ss-h2h td { min-width: 90px; }',
+      '.v-STRT .ss-h2h { width: auto; min-width: 50%; }',
+      '.v-STRT .ss-fh { font: 500 15px/1.35 var(--sans); margin: 4px 0 12px; }',
+      '.v-STRT td .b, .v-STRT td.b { font-weight: 600; }',
       '@container pane (max-width: 900px) {',
-      '  .v-STRT .ss-g { grid-template-columns: minmax(0, 1fr); }',
-      '  .v-STRT .ss-big { font-size: 22px; }',
-      '  .v-STRT .ss-pp b { font-size: 22px; }',
       '  .v-STRT .ss-add input { width: 150px; }',
-      '  .v-STRT .ss-gm { max-width: 120px; }',
-      '}',
-      '@media (max-width: 1100px) { .v-STRT .ss-g { grid-template-columns: minmax(0, 1fr); } }'
+      '  .v-STRT .ss-call .inums { font-size: 20px; }',
+      '  .v-STRT td[data-k="gm"] { white-space: normal; max-width: 120px; }',
+      '}'
     ].join('\n');
     document.head.appendChild(s);
   }

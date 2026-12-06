@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="lk">
+<html lang="en" data-theme="terminal" class="lk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Fantasy Terminal</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=f9fce38f">
+<link rel="stylesheet" href="style.css?v=77742584">
 <style id="gate-css">
 /* login gate (publish build only); tokens come from style.css */
 html.lk body > :not(#gate) { display: none !important; }
@@ -74,21 +74,24 @@ html:not(.lk) #gate { display: none; }
   </form>
   <div class="g-foot"><span>Private · not indexed</span><span class="sp"></span><span>Key stays in this browser · <kbd>LOCK</kbd> forgets it</span></div>
 </div>
-<div id="top">
-  <div id="brand"><i></i>FANTASY&nbsp;TERMINAL</div>
-  <div id="cmdw"><input id="cmd" autocomplete="off" spellcheck="false" placeholder="name · SAS · name INJR · A vs B · MTCH a, b / c, d · HOME | RANK" aria-label="Command"><kbd>⌘K</kbd><div id="res" hidden></div></div>
-  <nav id="fn"></nav>
-  <div id="clock"></div>
-</div>
-<div id="tape"></div>
+<button class="skip" type="button">Skip to content</button>
+<header id="top">
+  <a id="brand" href="#/HOME" aria-label="Fantasy Terminal: Today"><i aria-hidden="true"></i>FANTASY<span class="x">&nbsp;TERMINAL</span></a>
+  <nav id="nav" aria-label="Main"></nav>
+  <div id="topr">
+    <div id="sw"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search players, teams, pages" aria-label="Search players, teams and pages, or type a command" role="combobox" aria-autocomplete="list" aria-controls="res" aria-expanded="false"><kbd aria-hidden="true">/</kbd><div id="res" role="listbox" aria-label="Search results" hidden></div></div>
+    <button id="theme" type="button" aria-label="Switch theme"></button>
+    <div id="asof"></div>
+  </div>
+</header>
+<nav id="strip" aria-label="Tonight's slate"></nav>
 <main id="main"></main>
-<div id="foot">
-  <span><kbd>/</kbd> command</span><span class="wsk"><kbd>⌥1</kbd>–<kbd>4</kbd> pane <kbd>⌥↵</kbd> max <kbd>⇧</kbd>click full page</span><span><kbd>j</kbd><kbd>k</kbd> rows</span><span class="k3"><kbd>↵</kbd> open</span><span class="k3"><kbd>[</kbd><kbd>]</kbd> back / fwd</span><span class="k2"><kbd>1</kbd>–<kbd>9</kbd> tabs</span><span class="k2"><kbd>g</kbd> home <kbd>r</kbd> rank <kbd>p</kbd> plyr <kbd>s</kbd> strt <kbd>m</kbd> mtch <kbd>a</kbd> strm <kbd>t</kbd> trde <kbd>i</kbd> injr <kbd>d</kbd> schd <kbd>c</kbd> calb <kbd>w</kbd> split</span>
+<footer id="foot">
   <span class="sp"></span><span id="fmeta"></span>
-</div>
-<div id="tip" hidden></div>
-<div id="toast"></div>
-<script>window.FT_V = "f9fce38f"; window.FT_PLAN = [{"s": "core.js"}, {"s": "views/home.js"}, {"s": "views/rank.js"}, {"s": "views/plyr.js"}, {"s": "views/strt.js"}, {"s": "views/mtch.js"}, {"s": "views/strm.js"}, {"s": "views/trde.js"}, {"s": "views/injr.js"}, {"s": "views/schd.js"}, {"s": "views/calb.js"}, {"s": "lock.js"}, {"i": "T.boot();"}];</script>
-<script src="gate.js?v=f9fce38f"></script>
+</footer>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>window.FT_V = "77742584"; window.FT_PLAN = [{"s": "core.js"}, {"s": "ui.js"}, {"s": "views/home.js"}, {"s": "views/rank.js"}, {"s": "views/plyr.js"}, {"s": "views/strt.js"}, {"s": "views/mtch.js"}, {"s": "views/strm.js"}, {"s": "views/trde.js"}, {"s": "views/injr.js"}, {"s": "views/schd.js"}, {"s": "views/calb.js"}, {"s": "lock.js"}, {"i": "T.boot();"}];</script>
+<script src="gate.js?v=77742584"></script>
 </body>
 </html>
