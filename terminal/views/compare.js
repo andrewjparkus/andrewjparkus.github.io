@@ -307,10 +307,12 @@
     function dayNum(iso) { return Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(2010, 0, 1)) / 864e5); }
     function tape(R, L) {
       return '<div class="tape" style="grid-template-columns:repeat(' + R.length + ', minmax(0, 1fr))">' + R.map(function (r, k) {
-        var rest = ids.filter(function (x) { return x !== r.id; }), tm = T.TM[r.t], pos = (L && L.players && L.players[r.id] && L.players[r.id].pos5) || r.bk || r.pos || '';
+        var rest = ids.filter(function (x) { return x !== r.id; }), tm = T.TM[r.t], dp = HX.dpos ? HX.dpos(L, r.id) : null;
+        /* the player page's position number and hover (players.js HX.posCell / player.js HX.posTip), 6 Dec */
+        var pos = dp ? '<span data-tip="' + esc(HX.posTip ? HX.posTip(dp) : 'Position ' + dp[2].toFixed(1) + ' on a 1 (point guard) to 5 (center) scale') + '">pos&nbsp;' + dp[2].toFixed(1) + '</span>' : '';
         var big = UI.inums([{ v: HX.fmt('net', r.net), l: 'rating', rank: r.rank || null, of: T.POOL.length, tone: T.cls(r.net, 0.05), tip: 'Net rating: points per 100 possessions vs average' }], { size: 'lg' });
         var small = UI.inums([{ v: HX.fmt('pts', r.pts), l: 'pts' }, { v: HX.fmt('reb', r.reb), l: 'reb' }, { v: HX.fmt('ast', r.ast), l: 'ast' }, { v: HX.num(r.ts) ? T.fx(r.ts, 1) + '%' : DASH, l: 'TS' }], { size: 'sm' });
-        var meta = [r.t ? '<a href="' + T.href('team', [r.t]) + '">' + esc(tm ? tm.city + ' ' + tm.name : r.t) + '</a>' : '', pos ? esc(pos) : '', HX.num(r.age) ? 'age ' + Math.floor(r.age) : ''].filter(Boolean).join(' · ');
+        var meta = [r.t ? '<a href="' + T.href('team', [r.t]) + '">' + esc(tm ? tm.city + ' ' + tm.name : r.t) + '</a>' : '', pos, HX.num(r.age) ? 'age ' + Math.floor(r.age) : ''].filter(Boolean).join(' · ');
         return '<div class="tp" style="--cc:' + CC[k] + ';--tc:' + (r.t && T.TM[r.t] ? T.color(r.t) : 'var(--ln2)') + '"><a class="x" href="' + T.href('compare', rest) + '" data-tip="Remove" aria-label="' + esc('Remove ' + r.n + ' from comparison') + '">×</a>' +
           '<div class="id">' + UI.face({ id: r.id, n: r.n, t: r.t }, 76, { round: true }) + '<div style="min-width:0"><a class="nm" href="' + T.href('player', [r.id]) + '"><i></i><span>' + esc(r.n) + '</span></a><div class="mt">' + (r.t ? UI.logo(r.t, 16) : '') + meta + '</div></div></div>' +
           big + small + '</div>';

@@ -661,6 +661,21 @@
       if (!el.getAttribute('aria-label') && !el.querySelector('title')) { var t = el.getAttribute('data-tip'); if (t) el.setAttribute('aria-label', t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)); }
     });
   }
+  /* chartA11y (round 4): linked marks inside a chart (<a data-tip>) take their tip as the accessible name; a chart svg with
+     no role gets one and a name: role="img" (or "group" when it holds links, so they stay reachable), named by data-label,
+     else its section's label + headline, else 'Chart'. Small svgs (icons, sparklines under 80 px wide) are left alone. */
+  function tipText(t) { return String(t || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140); }
+  function chartA11y(root) {
+    (root || document).querySelectorAll('svg a[data-tip]:not([aria-label])').forEach(function (a) { var t = tipText(a.getAttribute('data-tip')); if (t) a.setAttribute('aria-label', t); });
+    (root || document).querySelectorAll('svg:not([role]):not([aria-hidden]):not([aria-label])').forEach(function (g) {
+      if (g.closest('a, button, svg svg') || g.parentNode.closest('svg')) return;
+      var w = parseFloat(g.getAttribute('width')) || g.clientWidth || 0; if (w && w < 80) return;
+      var sx = g.closest('section.sx, .card, figure'), lab = g.getAttribute('data-label'), l = sx && sx.querySelector('.sxl, h2, h3, figcaption'), h = sx && sx.querySelector('.sxhl');
+      if (!lab) lab = [l && l.textContent, h && h.textContent].filter(Boolean).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).join(': ').slice(0, 200) || 'Chart';
+      g.setAttribute('role', g.querySelector('a, [data-href], [tabindex]') ? 'group' : 'img'); g.setAttribute('aria-label', lab);
+    });
+  }
+  U.chartA11y = chartA11y;
   function scroller(el) { var cs = getComputedStyle(el); return /(auto|scroll|hidden)/.test(cs.overflowX + cs.overflowY); }
   function fitTables(root) {
     (root || document).querySelectorAll('.tw').forEach(function (w) {
@@ -686,7 +701,7 @@
     if (!main || !window.MutationObserver) return;
     new MutationObserver(function () {
       if (queued) return; queued = true;
-      var run = function () { if (!queued) return; queued = false; U.autolink(main); centreRails(main); devChecks(main); linkify(main); syncSeg(main); fitTables(main); edgesAll(); };
+      var run = function () { if (!queued) return; queued = false; U.autolink(main); centreRails(main); devChecks(main); linkify(main); chartA11y(main); syncSeg(main); fitTables(main); edgesAll(); };
       requestAnimationFrame(run); setTimeout(run, 60);   // rAF is throttled in hidden tabs / iframes: the timeout is the fallback
     }).observe(main, { childList: true, subtree: true });
   }

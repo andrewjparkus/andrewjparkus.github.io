@@ -12,10 +12,27 @@
   var RANGES = [['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['3Y', 1095], ['MAX', 1e9]];
   var PM = '±', NS = 'http://www.w3.org/2000/svg';
   /* view state that survives tab switches and player changes (not in the URL) */
-  var ST = { gstat: 'pts', gloc: 'all', gres: 'all', glast: 'all', groll: '5', ssea: '26', smode: 'dots', slast: 'all', range: '1Y', mode: 'net', season: null, tstat: 'deflections' };
+  var ST = { gstat: 'pts', gloc: 'all', gres: 'all', glast: 'all', groll: '5', gexp: '0', gall: '0', ssea: '26', smode: 'dots', slast: 'all', range: '1Y', mode: 'net', season: null, tstat: 'deflections' };
 
   css();
   /* a G League-only player (on the G League board, not an NBA player) gets the G League page from views/gl.js (T.glPlayer) */
+  /* stats/simp (export_simp.py, ROUND4 H4): his box lines versus the pregame simulation; chunk pid % 32, loaded when the
+     Game log tab opens. simp(pid) -> Promise of rows [gid, exp_min x10, exp_pts x10, exp_reb x10, exp_ast x10, pct_le, pct] or null.
+     The percentile shown everywhere is the mid-rank pct (index 6; 6 Dec, Andrew's call): simulations below his actual points
+     plus half of those exactly equal, the same ties-count-half rule as every other percentile on this page (pctIn,
+     export_stats pctrank). pct_le (index 5) stays in the files, unused. spct(x) reads it, falling back to index 5. */
+  var SIMP = {}, SIMPL = {}, SIMM = {};
+  function spct(x) { return x ? (x[6] != null ? x[6] : x[5]) : null; }
+  /* one percentile definition (6 Dec): mid-rank (ties count half); box and tracking among qualified players, impact among rated */
+  var QUAL = 'Percentile among qualified players this season (10+ games, 15+ minutes a game), ties counted half';
+  var RATED = 'percentile among rated players this season (250+ possessions), ties counted half';
+  window.HS_SIMP = function (k, o) { if (o.meta && o.meta.thru) SIMM = o.meta; Object.keys(o.p || {}).forEach(function (id) { SIMP[id] = o.p[id]; }); };
+  function simp(pid) {
+    pid = parseInt(pid, 10); if (isNaN(pid)) return Promise.resolve(null);
+    if (SIMP[pid]) return Promise.resolve(SIMP[pid]);
+    var f = 'stats/simp/c' + ('0' + pid % 32).slice(-2) + '.js';
+    return (SIMPL[f] || (SIMPL[f] = T.src(f, T.rev ? T.rev() : '').then(function () { return true; }, function () { delete SIMPL[f]; return false; }))).then(function () { return SIMP[pid] || null; });
+  }
   function glOnly(id) { return !!(T.glPlayer && id != null && !T.known(id) && T.glp(id)); }
   T.view('player', { title: 'Player', league: function (a) { return glOnly(a[0]) ? 'gl' : 'nba'; }, nav: function (a) { return glOnly(a[0]) ? 'gl/players' : 'players'; }, render: render });
 
@@ -38,7 +55,6 @@
     return Math.max(0, Math.min(100, (lt + (lo - lt) / 2) / s.length * 100));
   }
   function bucket(bk) { bk = String(bk || ''); return !bk ? null : bk === 'C' ? 'C' : /G/.test(bk) ? 'G' : 'F'; }
-  var BKN = { G: 'Guard', F: 'Forward', C: 'Center' };
   function season(t) { var d = T.dayN(t), y = +d.slice(0, 4), m = +d.slice(5, 7), dd = +d.slice(8, 10); return y + (m > 10 || (m === 10 && dd >= 15) ? 1 : 0); }
   function sLabel(y) { return (y - 1) + '-' + String(y).slice(2); }
   function status(p) {
@@ -134,7 +150,7 @@
     if (k !== 'rimfg' && !(X.ext.fga >= 50)) return null;
     return pctIn(X.E.vals[k], X.ext[k]);
   }
-  function mrow(X, k, href) { var m = MET[k]; return { k: k, label: m[0], value: m[1](mval(X, k)), pct: mpct(X, k), tip: m[3] + (m[5] ? '. Describes his role, not good or bad' : ''), href: href, neu: !!m[5] }; }
+  function mrow(X, k, href) { var m = MET[k]; return { k: k, label: m[0], value: m[1](mval(X, k)), pct: mpct(X, k), tip: m[3] + (m[5] ? '. Describes his role, not good or bad' : '') + '. ' + QUAL, href: href, neu: !!m[5] }; }
   /* percentile rows through UI.pctRow; neutral rows lose the green/red tone (works before and after ui.js learns r.neu);
      pick = a key: rows with r.k become buttons (Tracking: the row list is the stat picker) */
   function prow(r, pick) {
@@ -237,12 +253,24 @@
   function mount(X, el, fn) { X.stops.push(UI.mount(el, fn)); }
 
   /* ---------- header ---------- */
-  /* position (PG…C from stats D6, else the Desk bucket), height and age as one plain line */
-  var POS5 = { PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward', C: 'Center' };
+  /* position, height and age as one plain line. ROUND4 H4.5 (positionless): no listed-position word; the continuous position
+     number from stats (L.dpos, 1.0 = point guard … 5.0 = center) with the hover that says how it is built. Items are HTML. */
+  var PBK = { G: 'Pos 1–2', F: 'Pos 3–4', C: 'Pos 5' };   // wording for the Desk bucket the median is taken over
+  function posTip(dp) {
+    var c = dp[3], parts = [];
+    if (!c) return 'Position ' + dp[2].toFixed(1) + ' on a 1 (point guard) to 5 (center) scale';
+    if (c[1] != null) parts.push('Basketball-Reference ' + c[0] + ' = ' + c[1].toFixed(1) + ' (counted twice)');
+    if (c[2] != null) parts.push('box-score estimate ' + c[2].toFixed(1));
+    if (c[3] && c[4] != null) parts.push('height ' + Math.floor(c[3] / 12) + '-' + (c[3] % 12) + ' = ' + c[4].toFixed(1));
+    if (c[1] == null && c[5]) parts.push('NBA.com ' + c[5]);
+    return 'Position ' + dp[2].toFixed(1) + ' on a 1 (point guard) to 5 (center) scale' + (parts.length ? ': ' + parts.join(', ') : '');
+  }
+  if (window.HX) window.HX.posTip = posTip;   // Players, Compare and Screener show the same number with this hover (6 Dec)
   function ht(inch) { return num(inch) && inch > 50 ? Math.floor(inch / 12) + '-' + Math.round(inch % 12) : ''; }
-  function bio(X, short) {
-    var p = X.p, lp = X.lp, pos = lp && lp.pos5 ? (short ? lp.pos5 : POS5[lp.pos5]) : p && p.bk ? p.bk : lp && lp.pos ? (short ? lp.pos : BKN[lp.pos]) : '';
-    return [pos, lp && ht(lp.ht), lp && lp.wt ? lp.wt + ' lb' : '', p && p.age ? 'age ' + T.fx(p.age, 1) : ''].filter(Boolean);
+  function bio(X) {
+    var p = X.p, lp = X.lp, dp = X.L && X.L.dpos && X.L.dpos[X.id];
+    var pos = dp && num(dp[2]) ? '<span data-tip="' + esc(posTip(dp)) + '">pos&nbsp;' + dp[2].toFixed(1) + '</span>' : '';
+    return [pos].concat([lp && ht(lp.ht), lp && lp.wt ? lp.wt + ' lb' : '', p && p.age ? 'age ' + T.fx(p.age, 1) : ''].filter(Boolean).map(function (x) { return esc(x).replace(/ /g, '&nbsp;'); })).filter(Boolean);
   }
   /* the hero line under the name (G2/P3): his main numbers set in type, rating with its rank in parentheses */
   function heroNums(X) {
@@ -281,7 +309,7 @@
     else if (X.h) bits.push('<span>Last NBA season ' + X.h[3] + '–' + String(X.h[3] + 1).slice(2) + '</span>');
     else if (!X.L) bits.push('<span class="mu">Loading…</span>');
     var b = bio(X);
-    if (b.length) bits.push('<span class="m">' + b.map(function (x) { return esc(x).replace(/ /g, '&nbsp;'); }).join(' · ') + '</span>');   // items never split across lines
+    if (b.length) bits.push('<span class="m">' + b.join(' · ') + '</span>');   // items never split across lines
     var st = status(p);
     if (st) bits.push('<span class="tag ' + st.cls + '" data-tip="' + esc((st.ret ? 'Estimated return ' + T.day(st.ret) + '. ' : '') + (st.pr != null ? 'Chance he plays next game: ' + T.pct(st.pr) : '')) + '">' + esc(st.s) + '</span>');
     var sim = p && p.sim ? p.sim.filter(function (i) { return T.P[i]; }) : [];
@@ -303,13 +331,13 @@
     if (sl.length) h += '<div class="pst mono sm">' + sl.join(' · ') + '</div>';
     if (lp) h += '<div class="pst mono sm"><b>' + lp.tot[0] + '</b> games · <b>' + lp.tot[1] + '</b> starts · <b>' + f1(lp.adv.mpg) + '</b> min</div>';
     var P = p ? pools() : null, rt = T.purl(X.id, 'rating'), sh = T.purl(X.id, 'shooting'), tr = T.purl(X.id, 'tracking');
-    var netRow = p ? { label: 'Net rating', short: 'Rating', value: T.sg(T.net(p), 1), pct: pctIn(P.net, T.net(p)), tip: 'Points per 100 possessions above average; percentile among ' + T.POOL.length + ' rated players', href: rt } : null;
+    var netRow = p ? { label: 'Net rating', short: 'Rating', value: T.sg(T.net(p), 1), pct: pctIn(P.net, T.net(p)), tip: 'Points per 100 possessions above average; ' + RATED + ' (' + T.POOL.length + ')', href: rt } : null;
     var key = [];
     if (netRow) key.push(netRow);
     if (lp) [['pts36', 'Scoring'], ['ts', 'Efficiency', sh], ['fg3', '3P%', sh], ['ast36', 'Passing'], ['reb36', 'Boards'], ['stl36', 'Steals'], ['blk36', 'Blocks']].forEach(function (k) { var r = mrow(X, k[0], k[2]); r.short = k[1]; key.push(r); });
     if (p) groups.push({ name: 'Impact · rating', rows: [netRow,
-      { label: 'Offense', value: T.sg(p.o, 1), pct: pctIn(P.o, p.o), tip: 'Offensive rating per 100 possessions', href: rt },
-      { label: 'Defense', value: T.sg(p.d, 1), pct: pctIn(P.d, p.d), tip: 'Defensive rating per 100 possessions (positive = good)', href: rt }] });
+      { label: 'Offense', value: T.sg(p.o, 1), pct: pctIn(P.o, p.o), tip: 'Offensive rating per 100 possessions; ' + RATED, href: rt },
+      { label: 'Defense', value: T.sg(p.d, 1), pct: pctIn(P.d, p.d), tip: 'Defensive rating per 100 possessions (positive = good); ' + RATED, href: rt }] });
     if (lp) {
       groups.push({ name: 'Scoring', rows: [mrow(X, 'pts36'), mrow(X, 'usg'), mrow(X, 'ts', sh), mrow(X, 'ftr')] });
       groups.push({ name: 'Shooting', rows: [mrow(X, 'rimfg', sh), mrow(X, 'fg3', sh), mrow(X, 'ft'), mrow(X, 'efg', sh)] });
@@ -409,7 +437,20 @@
     el.innerHTML = '';
     T.chart(el, { h: h, zero: 'auto', xticks: T.dayTicks, xfmt: function (x) { return T.dayY(T.dayN(Math.round(x))); }, yfmt: function (v) { return T.sg(v, 1); },
       area: false, minSpan: 4, series: [{ name: 'Rating', x: D.x, y: D.net, color: 'var(--am)', area: false }],
-      refs: [{ y: first, label: 'OPENING ' + T.sg(first, 1), color: 'var(--mu)' }] });
+      refs: [{ y: first, color: 'var(--mu)' }] });
+    /* the opening label sits on a plate (like the end-of-line value tag), on the side of the reference line the early curve
+       leaves free, and above the curve: the line used to run through the text. Re-applied when T.chart redraws on resize. */
+    var k = Math.max(2, Math.round(n * 0.15)), early = avg(D.net.slice(1, k + 1)), txt = 'OPENING ' + T.sg(first, 1);
+    var put = function () {
+      var svg = el.querySelector('svg'), ln = svg && svg.querySelector('line.ref');
+      if (!ln || svg.querySelector('.optag')) return;
+      var x = +ln.getAttribute('x1') + 4, y = +ln.getAttribute('y1'), w = Math.round(txt.length * 6.05 + 10), below = (num(early) && early > first + 0.02) || y - 21 < 2, top = below ? y + 5 : y - 21;
+      var g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'optag');
+      g.innerHTML = '<rect x="' + x + '" y="' + top.toFixed(1) + '" width="' + w + '" height="16" fill="var(--mu)"/><text x="' + (x + 5) + '" y="' + (top + 12).toFixed(1) + '" style="font:600 10px var(--mono)" fill="var(--bg)">' + esc(txt) + '</text>';
+      svg.insertBefore(g, svg.querySelector('.xh'));
+    };
+    put();
+    if (window.MutationObserver) { var mo = new MutationObserver(function () { if (!el.isConnected) { mo.disconnect(); return; } put(); }); mo.observe(el, { childList: true }); X.stops.push(function () { mo.disconnect(); }); }
     var cap = el.parentNode && el.parentNode.querySelector('.pdcap');
     if (cap) cap.innerHTML = 'Opening night <b>' + T.sg(first, 1) + '</b> → today <b class="' + T.cls(last - first, 0.05) + '">' + T.sg(last, 1) + '</b>';
   }
@@ -426,7 +467,7 @@
       (pj != null ? '<dt data-tip="Change since his preseason projection">vs preseason</dt><dd class="' + T.cls(pj, 0.05) + '">' + T.sg(pj, 1) + '</dd>' : '') +
       '<dt>Possessions</dt><dd>' + p.poss.toLocaleString('en-US') + '</dd>' +
       (p.e != null ? '<dt>Expected minutes</dt><dd>' + (p.e * 48).toFixed(0) + '</dd>' : '') +
-      (med != null ? '<dt>' + BKN[bk] + ' median</dt><dd>' + T.sg(med, 1) + '</dd>' : '') + '</dl>';
+      (med != null ? '<dt>' + PBK[bk] + ' median</dt><dd>' + T.sg(med, 1) + '</dd>' : '') + '</dl>';
     var po = Math.max(1, Math.round(pctIn(P.o, p.o))), pd2 = Math.max(1, Math.round(pctIn(P.d, p.d)));
     /* the headline carries the rating and its rank; the left column opens with the split that makes it */
     var left = '<div class="impl">' +
@@ -439,7 +480,7 @@
     var p = X.p, vals = T.POOL.map(function (q) { return { v: T.net(q), id: q.id, label: q.n, href: T.purl(q.id) }; });
     if (!p.rank) vals.push({ v: T.net(p), id: p.id, label: p.n });
     var bk = bucket(p.bk), med = bk ? median(T.POOL.filter(function (q) { return bucket(q.bk) === bk; }).map(T.net)) : null;
-    return UI.beeswarm({ values: vals, hi: p.id, marks: med != null ? [{ v: med, label: BKN[bk] + ' median' }] : [], fmt: function (v) { return T.sg(v, 1); }, w: w, r: w < 500 ? 2.4 : 3.1 });
+    return UI.beeswarm({ values: vals, hi: p.id, marks: med != null ? [{ v: med, label: PBK[bk] + ' median' }] : [], fmt: function (v) { return T.sg(v, 1); }, w: w, r: w < 500 ? 2.4 : 3.1 });
   }
 
   function skillsSec(X) {
@@ -523,6 +564,8 @@
     var S = X.seasons, cur = X.L.meta.season, st = X.L.stints && X.L.stints[X.id] || [], lgTs = X.L.lg.ts;
     var mk = function (r, kind) { return { s: r[0], t: r[1], gp: r[2], mpg: r[3], ppg: r[4], rpg: r[5], apg: r[6], spg: r[7], bpg: r[8], ts: r[9], kind: kind || '' }; };
     var base = S.map(function (r) { return mk(r); });
+    /* his daily-rating history (RT, by season end year) starts before the table's first row: point to the Career tab */
+    var y0 = base.length ? +String(base[0].s).slice(0, 4) + 1 : null, earlier = !!(RT && y0 && Object.keys(RT).some(function (y) { return +y < y0; }));
     var best = base.slice().sort(function (a, b) { return b.ppg - a.ppg; })[0], now = base.filter(function (r) { return r.s === cur; })[0];
     var rows = [];
     base.slice().reverse().forEach(function (r) {
@@ -547,12 +590,13 @@
       { k: 'ppg', l: 'PTS', num: 1, nosort: 1, cls: 'b' }, { k: 'rpg', l: 'REB', num: 1, nosort: 1 }, { k: 'apg', l: 'AST', num: 1, nosort: 1 },
       { k: 'spg', l: 'STL', num: 1, nosort: 1 }, { k: 'bpg', l: 'BLK', num: 1, nosort: 1 },
       { k: 'ts', l: 'TS%', num: 1, nosort: 1, heat: function (v, r) { return r.gp >= 10 ? UI.heat(v, [lgTs - 8, lgTs, lgTs + 8]) : ''; } },
-      { k: 'rt', l: 'Rating', num: 1, nosort: 1, tip: 'Season average of his daily rating (points per 100 vs average; the Rating tab’s curve)', get: function (r) { var y = +String(r.s).slice(0, 4) + 1; return r.kind === 'sub' || !RT || !num(RT[y]) ? null : RT[y]; },
+      { k: 'rt', l: 'Season avg', num: 1, nosort: 1, tip: 'Season average of his daily rating (points per 100 vs average; the Rating tab’s curve). The header shows today’s value, so the current season can differ from it', get: function (r) { var y = +String(r.s).slice(0, 4) + 1; return r.kind === 'sub' || !RT || !num(RT[y]) ? null : RT[y]; },
         fmt: function (v) { return num(v) ? T.sg(v, 1) : ''; }, heat: function (v) { return num(v) ? UI.heat(v, [-6, 0, 6]) : ''; } }
     ];
     return UI.section({ id: 'psea', label: 'Seasons <i>· regular season</i>', meta: UI.asof(X.thru, 'thru '), head: head,
       body: UI.card({ flush: true, cls: 'pseas', body: UI.table({ cols: cols, rows: rows, dense: true, hi: function (r) { return r.s === cur && r.kind !== 'sub'; } }) }) +
-        (st.length ? '<p class="note">Seasons with a trade show the total first, then each team’s stint.</p>' : '') });
+        (st.length ? '<p class="note">Seasons with a trade show the total first, then each team’s stint.</p>' : '') +
+        (earlier ? '<p class="note"><a href="' + T.purl(X.id, 'career') + '">Earlier seasons on the Career tab →</a></p>' : '') });
   }
 
   /* ================= Game log ================= */
@@ -565,6 +609,8 @@
     /* table-first like D&T / DARKO: chart, every game, then the splits folded */
     el.innerHTML = '<div id="glc"></div><div id="glt"></div>' + splitsSec(X);
     var top = el.querySelector('#glc'), tb = el.querySelector('#glt');
+    var SM = null;   // gid -> simulation row, once the chunk arrives; players with none keep the tab as it was
+    simp(X.id).then(function (rows) { if (!rows || !rows.length || !T.active(el)) return; SM = {}; rows.forEach(function (r) { SM[r[0]] = r; }); draw(); }, function () { });
     function filt() {
       var r = gl.filter(function (g) { return (ST.gloc === 'all' || g.ha === ST.gloc) && (ST.gres === 'all' || g.wl === ST.gres); });
       if (ST.glast !== 'all') r = r.slice(-ST.glast);
@@ -592,11 +638,44 @@
           tips: rows.map(function (r, i) { return sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') + ' · ' + s.l + ' ' + (num(vals[i]) ? (s.sign ? T.sg(vals[i], 0) : s.pct ? T.fx(vals[i], 1) + '%' : T.fx(vals[i], s.k === 'min' || s.k === 'gmsc' ? 1 : 0)) : D) + ' · ' + r.min.toFixed(0) + ' min'; }),
           avg: rolling(s, rows, w), ref: all, refLabel: ' ', /* the section legend names the season line */ tone: s.sign ? 'sign' : s.low ? '' : 'ref', fmt: function (v) { return s.pct ? T.fx(v, 0) : T.fx(v, 0); }, w: wd, h: wd < 600 ? 200 : 250 });
       });
-      tb.innerHTML = UI.section({ label: 'Every game <i>· ' + rows.length + ' shown</i>', meta: UI.asof(X.thru, 'thru '), head: rows.length ? '<b>' + f1(agg(rows).pts) + '</b> pts, ' + f1(agg(rows).reb) + ' reb and ' + f1(agg(rows).ast) + ' ast in these games; his team went ' + agg(rows).w + '–' + (rows.length - agg(rows).w) + '.' : '',
-        body: UI.card({ flush: true, body: UI.table({ cols: logCols(false, X), rows: rows.slice().reverse(), href: function (r) { return r.gid ? '#/game/' + r.gid : null; }, foot: rows.length ? [agg(rows, 'Average')] : [], dense: true, empty: 'No games match these filters' }) }) });
+      var simN = SM ? rows.filter(function (r) { return SM[r.gid]; }).length : 0, cols = logCols(false, X);
+      if (simN && ST.gexp === '1') expCols(cols, SM, ST.gall === '1');
+      tb.innerHTML = UI.section({ label: 'Every game <i>· ' + rows.length + ' shown</i>', meta: UI.asof(X.thru, 'thru '), right: simN ? (ST.gexp === '1' ? UI.seg('gall', ST.gall, [['0', 'Fit'], ['1', 'All columns']], 'Columns').replace('<span class="seg"', '<span style="margin-right:10px" class="seg" data-tip="' + esc('Fit hides OREB, PF and game score to make room for the simulation columns; All columns keeps every box column (the table may scroll sideways)') + '"') : '') + UI.seg('gexp', ST.gexp, [['0', 'Actual'], ['1', 'Exp']], 'Show the simulation’s expected minutes and points') : '', head: rows.length ? '<b>' + f1(agg(rows).pts) + '</b> pts, ' + f1(agg(rows).reb) + ' reb and ' + f1(agg(rows).ast) + ' ast in these games; his team went ' + agg(rows).w + '–' + (rows.length - agg(rows).w) + '.' : '',
+        body: (simN ? simStrip(rows, SM) : '') + UI.card({ flush: true, body: UI.table({ cols: cols, rows: rows.slice().reverse(), href: function (r) { return r.gid ? '#/game/' + r.gid : null; }, foot: rows.length ? [agg(rows, 'Average')] : [], dense: true, empty: 'No games match these filters' }) }) });
     }
-    ['gstat', 'gloc', 'gres', 'glast', 'groll'].forEach(function (k) { UI.onSeg(el, k, function (v) { ST[k] = v; draw(); }); });
+    ['gstat', 'gloc', 'gres', 'glast', 'groll', 'gexp', 'gall'].forEach(function (k) { UI.onSeg(el, k, function (v) { ST[k] = v; draw(); }); });
     draw();
+  }
+
+  /* versus the simulation (H4): a strip above the table (sparkline of the points percentile by game + a one-line read) and,
+     with the Exp toggle on, expected MIN / PTS columns beside the actuals and each game's percentile */
+  function simStrip(rows, SM) {
+    var sr = rows.filter(function (r) { return SM[r.gid]; }), n = sr.length, m = avg(sr, function (r) { return spct(SM[r.gid]); }), df = avg(sr, function (r) { return r.pts - SM[r.gid][2] / 10; });
+    if (!n || !num(m)) return '';
+    /* mid-rank (ties count half) centres the league near 50 (49.1 over every player-game in the 3 Dec run); meta.avg is the old at-or-below mean */
+    var lg = 50, lgT = 50;
+    var read = m > lg + 5 ? 'scoring above what the simulation expected' : m < lg - 5 ? 'scoring below what the simulation expected' : 'scoring in line with the simulation';
+    var tip = 'Each game’s percentile is the share of that game’s simulations in which he scored fewer points than he did, with ties counted as half: 90 means nine simulations in ten had him below it. The same ties-count-half rule as every percentile on this page, so the league average is about 50.';
+    var miss = rows.length - n;
+    var cov = n + ' of ' + rows.length + ' game' + (rows.length === 1 ? '' : 's') + ' simulated' + (SIMM.thru ? '; the run ends ' + sd(SIMM.thru) : '');
+    var covTip = miss ? miss + ' game' + (miss === 1 ? ' has' : 's have') + ' no simulation and show' + (miss === 1 ? 's' : '') + ' a dash: played after the run ended, a game the run skipped, or a game where the simulation did not have him playing.' : 'Every game shown here was simulated.';
+    return '<div class="psim">' + (n > 1 ? '<span class="pss" data-tip="' + esc('Points percentile by game, oldest first; the faint dotted line is 50') + '">' + T.spark(sr.map(function (r) { return spct(SM[r.gid]); }), { w: 200, h: 28, lo: 0, hi: 100, base: 50, color: 'var(--am)' }) + '</span>' : '') +
+      '<span class="pst2" data-tip="' + esc(tip) + '">Mean percentile <b>' + Math.round(m) + '</b> over ' + n + ' game' + (n === 1 ? '' : 's') + ' <span class="mu nw">(league ' + lgT + ')</span>: ' + read + ' <span class="mu nw">(' + T.sg(df, 1) + ' points a game)</span></span>' +
+      '<span class="psl mono mu sm" data-tip="' + esc(covTip) + '">pregame simulation, box stats only; ' + cov + '</span></div>';
+  }
+  function expCols(cols, SM, all) {
+    /* three columns in, three out, so the table still fits its card at 1600 (6 Dec, Andrew's call): OREB (REB stays beside it),
+       PF and game score (a summary of columns already shown) are the lowest-value box columns. "All columns" keeps them. */
+    if (!all) for (var q = cols.length - 1; q >= 0; q--) if (['oreb', 'pf', 'gmsc'].indexOf(cols[q].k) >= 0) cols.splice(q, 1);
+    var at = function (k) { for (var i = 0; i < cols.length; i++) if (cols[i].k === k) return i; return cols.length - 1; };
+    var g = function (j) { return function (r) { var x = SM[r.gid]; return x ? (j === 5 ? spct(x) : x[j] / 10) : null; }; };
+    var f = function (v, r) { return r.avg ? '' : num(v) ? T.fx(v, 1) : D; };
+    var none = function (v, r) { return r.avg || SM[r.gid] ? '' : 'Not simulated: after the run ended, a game the run skipped, or the simulation did not have him playing'; };
+    cols.splice(at('min') + 1, 0, { k: 'xmin', l: 'xMIN', num: 1, cls: 'mu', get: g(1), fmt: f, tip: 'Expected minutes: the pregame simulation’s mean', ctip: none });
+    cols.splice(at('pts') + 1, 0, { k: 'xpts', l: 'xPTS', num: 1, cls: 'mu', get: g(2), fmt: f, tip: 'Expected points: the pregame simulation’s mean', ctip: none },
+      { k: 'xpct', l: 'Pctl', num: 1, get: g(5), fmt: function (v, r) { return r.avg ? '' : num(v) ? String(Math.round(v)) : D; }, tip: 'Share of that game’s simulations in which he scored fewer points than he did, ties counted half (league average about 50)',
+        heat: function (v, r) { return r.avg || !num(v) ? '' : UI.heat(v, [0, 50, 100]); },
+        ctip: function (v, r) { var x = SM[r.gid]; return x ? Math.round(spct(x)) + ' percentile: simulations below ' + r.pts + ' point' + (r.pts === 1 ? '' : 's') + ', plus half of those exactly at it; expected ' + T.fx(x[2] / 10, 1) : none(v, r); } });
   }
 
   /* Splits (P5): paired bars per dimension (home/away, W/L, starter/bench, rest) + a month-by-month strip per stat */
@@ -1079,6 +1158,8 @@
     var s = document.createElement('style'); s.id = 'css-player';
     s.textContent = [
       '.v-player .phx .tag{line-height:24px;padding:0 10px}',
+      '.v-player .psim{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 10px;font-size:13px;color:var(--tx2)}',
+      '.v-player .psim .pss{display:inline-flex} .v-player .psim .pst2 b{color:var(--tx)} .v-player .psim .psl{flex-basis:100%}',
       '.v-player .ph .sub .ptm{display:inline-flex;gap:6px;align-items:center;color:var(--tx);font-weight:500}',
       '.v-player .pcard .cdb{padding:12px 14px 10px}',
       '.v-player .pst{color:var(--mu);margin:-4px 0 10px} .v-player .pst b{color:var(--tx2)}',

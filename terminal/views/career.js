@@ -1,11 +1,14 @@
 /* Career tab (PLAN_GL_COLLEGE.md §2, phase 2): shared by the NBA player page (views/player.js) and the G League player page
    (views/gl.js). Not a route: T.careerTab(el, {id, hpid, stops}) fills el. Data: T.career(hpid) (stats/career/, SCHEMA.md
-   "career/"). Two sections:
+   "career/"). Sections:
    - Seasons: one row per league-season (college, G League, NBA, other leagues), in date order, with the draft and G League
      moves as quiet sub-rows under the season they fall in. Other leagues have games and minutes only.
    - Rating by league: one mini-panel per league on a shared date axis. Each panel is on its own league's scale and is labelled
      with it; values from different leagues are never drawn on one axis (no cross-league translation, D3). Players without a
-     curve get the table only. */
+     curve get the table only.
+   - Rating curve (between the two; stats/band/, export_band.py, stats/band/SCHEMA.md): the curve model's smoothed net rating
+     with a one-sd ribbon over the whole tracked career, one NBA-scale player state carried through the NBA and the G League
+     (so one axis is right here), G League stretches dashed. Lazy chunk per player id; players without a curve get nothing. */
 (function () {
   'use strict';
   var esc = T.esc, D = T.DASH, MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -41,6 +44,11 @@
     '.carx svg.tl .hit { fill: transparent; cursor: default; }',
     '.carx svg.tl .hit:hover { fill: var(--tx); fill-opacity: .5; }',
     '.carx .cnote { margin-top: 10px; }',
+    '.carx svg.tl .hs { fill: transparent; }',
+    '.carx svg.tl .hs:hover { fill: var(--tx); fill-opacity: .07; }',
+    '.carx .bnow { margin: 10px 0 0; font: 12.5px/1.55 var(--mono); color: var(--tx2); }',
+    '.carx .bnow b { color: var(--tx); font-weight: 600; }',
+    '.carx .bkey { margin-top: 8px; }',
     '@media (max-width: 760px) { .carx table.grid :is(th, td):is([data-k="reb"], [data-k="ast"]) { display: none; } }'
   ].join('\n');
 
@@ -166,6 +174,110 @@
     return 'Rated in ' + UI.list(L.map(function (k) { return k === 'N' ? 'the NBA' : k === 'G' ? 'the G League' : 'college'; })) + '; each panel is on its own scale.';
   }
 
+  /* ---------- rating curve with a one-sd band (stats/band/cNN.js, NN = pid % 32, callback HS_BAND) ---------- */
+  var BANDR = {}, BANDM = null, BANDL = {}, BAND = {};
+  window.HS_BAND = function (k, obj) { if (obj.meta) BANDM = obj.meta; Object.keys(obj.p || {}).forEach(function (id) { BANDR[id] = obj.p[id]; }); };
+  function bandSeries(sr, step) {
+    var t = [], v = [], s = [], g = [], a = 0, b = 0, k = 0, i;
+    sr.R.forEach(function (r) { for (i = 0; i < r[1]; i++) t.push(r[0] + i * step); });
+    for (i = 0; i < t.length; i++) { a += sr.v[i]; b += sr.s[i]; if (k + 1 < sr.g.length && sr.g[k + 1][0] <= i) k++; v.push(a / 100); s.push(b / 100); g.push(sr.g[k][1]); }
+    return { t: t, v: v, s: s, g: g };
+  }
+  /* -> {t, v, s, g, d (the daily series since opening night, or null)}: weekly points before opening night, daily after */
+  function bandDecode(r) {
+    var w = bandSeries(r.w, 7), d = r.d ? bandSeries(r.d, 1) : null, o = { t: [], v: [], s: [], g: [], d: d }, i;
+    function push(x, j) { o.t.push(x.t[j]); o.v.push(x.v[j]); o.s.push(x.s[j]); o.g.push(x.g[j]); }
+    for (i = 0; i < w.t.length; i++) if (!d || w.t[i] < d.t[0]) push(w, i);
+    if (d) for (i = 0; i < d.t.length; i++) push(d, i);
+    return o.t.length ? o : null;
+  }
+  function band(id) {
+    id = parseInt(id, 10); if (isNaN(id) || !/^\d+$/.test(String(id))) return Promise.resolve(null);
+    if (BAND[id] !== undefined) return Promise.resolve(BAND[id]);
+    var f = 'stats/band/c' + ('0' + id % 32).slice(-2) + '.js';
+    return (BANDL[f] || (BANDL[f] = T.src(f, T.rev ? T.rev() : '').then(function () { return true; }, function () { delete BANDL[f]; return false; }))).then(function (ok) {
+      if (!ok) return null;
+      try { return (BAND[id] = BANDR[id] ? bandDecode(BANDR[id]) : null); } catch (e) { return (BAND[id] = null); }
+    });
+  }
+  function bandFirst(ids) {   /* the first of a person's NBA / G League ids that has a curve */
+    return ids.reduce(function (pr, id) { return pr.then(function (b) { return b || band(id); }); }, Promise.resolve(null));
+  }
+  function monYr(d) { var x = new Date(Date.UTC(2010, 0, 1) + d * 864e5); return MON[x.getUTCMonth()] + ' ' + x.getUTCFullYear(); }
+  function dayShort(d) { var x = new Date(Date.UTC(2010, 0, 1) + d * 864e5); return x.getUTCDate() + ' ' + MON[x.getUTCMonth()]; }
+  function dnum(y, m) { return Math.round((Date.UTC(y, m, 1) - Date.UTC(2010, 0, 1)) / 864e5); }
+  var GAP = 21;   /* days without a row = out of season (or away from both leagues): the ribbon stops, the line carries faintly */
+  function bandChart(b, w) {
+    var n = b.t.length, narrow = w < 560, ml = narrow ? 34 : 44, mr = narrow ? 44 : 58, ph = narrow ? 170 : 230, top = 8, axis = 22, H = top + ph + axis, col = 'var(--am)';
+    var x0 = b.t[0], x1 = b.t[n - 1]; if (x1 - x0 < 120) { x0 -= 60; x1 += 60; }
+    var pad = (x1 - x0) * 0.012, X = function (d) { return ml + (d - x0 + pad) / (x1 - x0 + 2 * pad) * (w - ml - mr); };
+    var lo = Infinity, hi = -Infinity, i;
+    for (i = 0; i < n; i++) { lo = Math.min(lo, b.v[i] - b.s[i]); hi = Math.max(hi, b.v[i] + b.s[i]); }
+    if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+    var span = hi - lo; lo -= span * 0.06; hi += span * 0.06;
+    var Y = function (v) { return top + (1 - (v - lo) / (hi - lo)) * ph; }, P = function (d, v) { return X(d).toFixed(1) + ',' + Y(v).toFixed(1); };
+    var L = n - 1, s = '<svg class="tl" viewBox="0 0 ' + w + ' ' + H + '" width="' + w + '" height="' + H + '" role="img" aria-label="' +
+      esc('Rating curve from ' + monYr(b.t[0]) + ' to ' + dayLab(b.t[L]) + ': last ' + T.sg(b.v[L], 1) + ', one-sd range ' + T.sg(b.v[L] - b.s[L], 1) + ' to ' + T.sg(b.v[L] + b.s[L], 1)) + '">';
+    s += '<rect x="' + ml + '" y="' + top + '" width="' + (w - ml - mr) + '" height="' + ph + '" fill="var(--pn)" stroke="var(--ln)"/>';
+    /* season boundaries (1 Jul) as hairlines, seasons labelled between them */
+    var y0 = new Date(Date.UTC(2010, 0, 1) + x0 * 864e5).getUTCFullYear() - 1, y1 = new Date(Date.UTC(2010, 0, 1) + x1 * 864e5).getUTCFullYear() + 1, yr, lastLab = -1e9;
+    for (yr = y0; yr <= y1; yr++) {
+      var bx = X(dnum(yr, 6)), nx = X(dnum(yr + 1, 6));
+      if (bx > ml + 1 && bx < w - mr - 1) s += '<line x1="' + bx.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y1="' + top + '" y2="' + (top + ph + 4) + '" stroke="var(--ln2)"/>';
+      var a = Math.max(bx, ml), z = Math.min(nx, w - mr), cx = (a + z) / 2;
+      if (z - a >= 30 && cx - lastLab >= (narrow ? 44 : 52)) { s += '<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + (z - a >= 58 ? yr + '-' : '’' + ('0' + yr % 100).slice(-2) + '-') + ('0' + (yr + 1) % 100).slice(-2) + '</text>'; lastLab = cx; }
+    }
+    UI.ticks(lo, hi, narrow ? 3 : 4).forEach(function (v) { if (v <= lo || v >= hi) return; s += '<text x="' + (ml - 6) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end">' + T.sg(v, 0) + '</text>' + (v !== 0 ? '<line x1="' + ml + '" x2="' + (w - mr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="var(--ln)" stroke-opacity=".6"/>' : ''); });
+    if (lo < 0 && hi > 0) s += '<line x1="' + ml + '" x2="' + (w - mr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--mu)" stroke-dasharray="2 3" stroke-opacity=".7"/>';
+    /* ribbon: one filled path per unbroken stretch */
+    var runs = [], cur = null;
+    for (i = 0; i < n; i++) { if (!cur || b.t[i] - b.t[i - 1] > GAP) { cur = []; runs.push(cur); } cur.push(i); }
+    runs.forEach(function (r) {
+      if (r.length < 2) { var j = r[0]; s += '<line x1="' + X(b.t[j]).toFixed(1) + '" x2="' + X(b.t[j]).toFixed(1) + '" y1="' + Y(b.v[j] + b.s[j]).toFixed(1) + '" y2="' + Y(b.v[j] - b.s[j]).toFixed(1) + '" stroke="' + col + '" stroke-opacity=".4" stroke-width="2"/>'; return; }
+      s += '<polygon points="' + r.map(function (j) { return P(b.t[j], b.v[j] + b.s[j]); }).concat(r.slice().reverse().map(function (j) { return P(b.t[j], b.v[j] - b.s[j]); })).join(' ') + '" fill="' + col + '" fill-opacity=".2"/>';
+    });
+    /* line: solid in the NBA, dashed in the G League, faint across a gap; a step takes the style of the point it arrives at */
+    var seg = null, kind = null, parts = [];
+    for (i = 1; i < n; i++) {
+      var kd = b.t[i] - b.t[i - 1] > GAP ? 'gap' : b.g[i] ? 'gl' : 'nba';
+      if (kd !== kind) { seg = [i - 1]; kind = kd; parts.push([kd, seg]); }
+      seg.push(i);
+    }
+    parts.forEach(function (q) {
+      s += '<polyline points="' + q[1].map(function (j) { return P(b.t[j], b.v[j]); }).join(' ') + '" fill="none" stroke="' + col + '" stroke-linejoin="round" ' +
+        (q[0] === 'gap' ? 'stroke-width="1" stroke-opacity=".4" stroke-dasharray="1 3"' : q[0] === 'gl' ? 'stroke-width="1.6" stroke-dasharray="5 3"' : 'stroke-width="1.7"') + '/>';
+    });
+    s += '<circle cx="' + X(b.t[L]).toFixed(1) + '" cy="' + Y(b.v[L]).toFixed(1) + '" r="3.4" fill="' + col + '"/><text class="end" x="' + (X(b.t[L]) + 7).toFixed(1) + '" y="' + (Y(b.v[L]) + 4).toFixed(1) + '" style="fill:var(--amt)">' + T.sg(b.v[L], 1) + '</text>';
+    /* hover strips: one per point, edge to edge */
+    for (i = 0; i < n; i++) {
+      var xa = i ? (X(b.t[i - 1]) + X(b.t[i])) / 2 : ml, xb = i < L ? (X(b.t[i]) + X(b.t[i + 1])) / 2 : w - mr;
+      if (i && b.t[i] - b.t[i - 1] > GAP) xa = X(b.t[i]) - 3; if (i < L && b.t[i + 1] - b.t[i] > GAP) xb = X(b.t[i]) + 3;
+      var tip = '<b>' + esc(dayLab(b.t[i])) + '</b> · ' + (b.g[i] ? 'G League' : 'NBA') + '<br>' + T.sg(b.v[i], 1) + ' per 100<br><span class="mu">68% range</span> ' + T.sg(b.v[i] - b.s[i], 1) + ' to ' + T.sg(b.v[i] + b.s[i], 1);
+      s += '<rect class="hs" x="' + xa.toFixed(1) + '" y="' + top + '" width="' + Math.max(1, xb - xa).toFixed(1) + '" height="' + ph + '" data-tip="' + esc(tip) + '"/>';
+    }
+    return s + '</svg>';
+  }
+  function bandHead(b) {
+    var gl = b.g.indexOf(1) >= 0, nb = b.g.indexOf(0) >= 0;
+    return 'Tracked since ' + monYr(b.t[0]) + (gl && nb ? ' through the NBA and the G League, on one NBA scale.' : gl ? ' in the G League, on the NBA scale.' : ' in the NBA.');
+  }
+  function bandNow(b, meta) {
+    var L = b.t.length - 1, v = b.v[L], sd = b.s[L], live = meta && meta.asof && dayIso(b.t[L]) === meta.asof;
+    var s = (live ? 'Today' : 'Last tracked ' + dayLab(b.t[L])) + ' <b>' + T.sg(v, 1) + '</b>, 68% range ' + T.sg(v - sd, 1) + ' to ' + T.sg(v + sd, 1) + ' (band <b>±' + T.fx(sd, 2) + '</b>).';
+    if (live && b.d && b.d.t.length > 1) {
+      var s0 = b.d.s[0], df = sd - s0, first = meta.open && dayIso(b.d.t[0]) === meta.open, since = first ? 'opening night' : dayShort(b.d.t[0]) + ', the first tracked day this season';
+      s += ' ' + (Math.abs(df) < 0.005 ? 'The band is as wide as it was on ' + since + '.' : 'The band has ' + (df < 0 ? 'narrowed' : 'widened') + ' by ' + T.fx(Math.abs(df), 2) + ' since ' + since + ' (±' + T.fx(s0, 2) + ').');
+    }
+    return s;
+  }
+  function bandSection(b) {
+    var gl = b.g.indexOf(1) >= 0;
+    return UI.section({ label: 'Rating curve <i>· with a one-sd band</i>', meta: UI.asof(BANDM && BANDM.asof, 'curve as of '), head: bandHead(b),
+      body: '<div class="tlw" id="carband"></div>' + (gl ? '<div class="bkey">' + UI.legend([['NBA', 'var(--am)'], ['G League', 'var(--am)', 'dash']]) + '</div>' : '') +
+        '<p class="note cnote">Curve model’s smoothed net rating per 100 with a one-standard-deviation band; the site’s headline rating combines more than one estimate and can differ slightly.</p>' +
+        '<p class="bnow">' + bandNow(b, BANDM) + '</p>' });
+  }
+
   /* T.careerTab(el, {id, hpid, stops}) */
   T.careerTab = function (el, o) {
     var h = o.hpid || T.hpid(o.id);
@@ -175,15 +287,23 @@
       if (!el.isConnected) return;
       var res = r[0], p = res && res.p, meta = (res && res.meta) || {};
       if (!p) { el.innerHTML = '<div class="carx">' + UI.section({ label: 'Career', head: 'No career record for this player yet.', body: UI.empty('', 'This player is not in the career file.') }) + '</div>'; return; }
+      var ids = (/^\d+$/.test(String(o.id || '')) ? [String(o.id)] : []).concat((p.nba || []).map(String)).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      return bandFirst(ids).catch(function () { return null; }).then(function (bd) {
+      if (!el.isConnected) return;
       var s = p.s || [], c = p.c || [];
       var html = UI.section({ label: 'Career <i>· by season</i>', meta: UI.asof((meta.built || '').slice(0, 10) || T.meta.asof, 'built '), head: countLine(s),
         body: s.length ? table(p) + '<p class="note cnote">College, G League and NBA rows have per-game numbers; other leagues show games and minutes only. Draft and G League moves sit under their season.</p>' : UI.empty('', 'No seasons on record.') });
+      if (bd) html += bandSection(bd);
       if (c.length) html += UI.section({ label: 'Rating by league <i>· each on its own scale</i>', meta: UI.asof(meta.curve_asof, 'curve as of '), head: chartHead(c),
         body: '<div class="tlw" id="cartl"></div><p class="note cnote">Points per 100 possessions against an average player in that league. The scales differ, so a college number and an NBA number are not comparable. Shaded band = uncertainty.</p>' });
       el.innerHTML = '<div class="carx">' + html + '</div>';
       var box = el.querySelector('#cartl');
       if (box) { var stop = UI.mount(box, function (w) { return chart(c, w); }); if (o.stops) o.stops.push(stop); }
+      var bbox = el.querySelector('#carband');
+      if (bbox) { var bstop = UI.mount(bbox, function (w) { return bandChart(bd, w); }); if (o.stops) o.stops.push(bstop); }
+      });
     }, function (e) { if (el.isConnected) el.innerHTML = UI.empty('Career data failed to load', esc(e && e.message || '')); });
   };
-  T.careerChart = chart;   /* for the #/kit gallery */
+  T.careerChart = chart;
+  T.careerBand = band;      /* T.careerBand(pid) -> Promise of the decoded curve or null */   /* for the #/kit gallery */
 })();

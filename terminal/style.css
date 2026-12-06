@@ -1,9 +1,9 @@
 /* Hoops Terminal 3 — shell, tokens and shared components (ui.js). Views add one scoped <style> each (.v-<code>).
    Two themes on <html data-theme>: terminal (near-black, amber) and paper (warm newsprint, orange). Every colour a view
    uses must be a token below, so both themes work. Green = good, red = bad, grey = neutral. COMPONENTS.md is the API. */
-@font-face { font-family: "Inter Tight"; src: url(fonts/InterTight-latin-6c70c77f.woff2) format("woff2"); font-weight: 100 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+25A0-25FF; }
-@font-face { font-family: "Inter Tight"; src: url(fonts/InterTight-latin-ext-8a39ba5e.woff2) format("woff2"); font-weight: 100 900; unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "JB"; src: url(fonts/JetBrainsMono-latin-1cd702cd.woff2) format("woff2"); font-weight: 100 800; }
+@font-face { font-display: swap; font-family: "Inter Tight"; src: url(fonts/InterTight-latin-6c70c77f.woff2) format("woff2"); font-weight: 100 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+25A0-25FF; }
+@font-face { font-display: swap; font-family: "Inter Tight"; src: url(fonts/InterTight-latin-ext-8a39ba5e.woff2) format("woff2"); font-weight: 100 900; unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-display: swap; font-family: "JB"; src: url(fonts/JetBrainsMono-latin-1cd702cd.woff2) format("woff2"); font-weight: 100 800; }
 
 :root, [data-theme="terminal"] {
   --bg: #09090b;        /* page */
@@ -158,6 +158,8 @@ kbd { font: 500 10px/15px var(--mono); color: var(--mu); border: 1px solid var(-
 #strip .sarr + .sarr { border-left: 1px solid var(--ln); }
 #strip .sarr:hover { color: var(--amt); background: var(--pn2); }
 #strip .sarr:disabled { color: var(--dim); cursor: default; background: none; }
+/* one quiet line under the strip while the Desk's finals run ahead of the box scores (core.js staleNote) */
+#stale { padding: 5px max(28px, calc((100% - var(--wide)) / 2 + 28px)); font: var(--t-lab)/1.5 var(--mono); letter-spacing: .06em; color: var(--mu); border-bottom: 1px solid var(--ln); }
 
 /* ====================== page frame ====================== */
 #main { flex: 1; width: 100%; max-width: 1520px; margin: 0 auto; padding: 22px 28px 64px; min-width: 0; }
@@ -638,6 +640,7 @@ table.grid td.ht { font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1
 @media (max-width: 1180px) { #brand .x { display: none; } #top { gap: 16px; } #sw { width: 200px; } }
 @media (max-width: 1100px) {
   #top { padding: 0 20px; }
+  #stale { padding: 5px 20px; }
   #strip { padding: 0; }
   #strip .ss > .sl:first-child { padding-left: 20px; }
   #foot { padding: 14px 20px; }
@@ -657,6 +660,9 @@ table.grid td.ht { font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1
 }
 /* a fade at the right edge of a row that scrolls sideways and has more to show (.fr is set by ui.js) */
 #nav.fr, .ptabs.fr, .tabs.fr { mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+/* .fr is also a row class inside some views (the team page's factor rows): page tabs keep their own one-line layout */
+.page .ph .ptabs { display: flex; flex-wrap: nowrap; gap: 26px; align-items: normal; min-height: 0; border-top: 0; min-width: 0; max-width: 100%; overflow-x: auto; }
+.page .ph .ptabs > * { flex: none; }
 @media (max-width: 760px) {
   .g2, .g3, .g4, .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); }
   #top { padding: 0 14px; }
@@ -685,6 +691,15 @@ table.grid td.ht { font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1
   #foot { padding: 14px; }
   #foot .keys { display: none; }
   .seg button { line-height: 32px; padding: 0 12px; min-width: 36px; }
+  #stale { padding: 5px 14px; }
+  /* phone hit areas: taller sort headers; name pills and crumb links grow by padding that a negative margin takes back,
+     so nothing moves */
+  .thb { min-height: 28px; }
+  a.pl { padding: 5px 0; margin: -5px 0; }
+  .crumbs a, .lgsw > summary { padding: 7px 0; margin: -7px 0; }
+  /* page tabs: one line that scrolls sideways */
+  .ph { min-width: 0; max-width: 100%; }
+  .page .ph .ptabs { gap: 20px; }
 }
 /* touch: bigger targets, no keyboard hints */
 @media (pointer: coarse) {

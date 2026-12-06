@@ -456,7 +456,7 @@
   }
   T.stats = function () {
     if (SL) return Promise.resolve(SL);
-    return SLP || (SLP = stLoad('stats/league.js').then(function () { SLP = null; SL = window.HS_LEAGUE || null; if (SL) statsIndex(SL); return SL; }));
+    return SLP || (SLP = stLoad('stats/league.js').then(function () { SLP = null; SL = window.HS_LEAGUE || null; if (SL) statsIndex(SL); try { staleNote(); } catch (e) { } return SL; }));
   };
   T.statsNow = function () { return SL; };
   T.statsP = function (pid) {
@@ -668,8 +668,22 @@
     if (code === 'team') return T.TM[args[0]] ? T.TM[args[0]].city + ' ' + T.TM[args[0]].name : args[0] || '';
     if (code === 'player' || code === 'compare') return args.map(function (a) { var w = T.isHP(a) && T.who(a); return w ? w.nba[0] : a; }).filter(function (a) { return /^\d+$/.test(a); }).map(T.pname).join(' · ');
     if (code === 'game' && T.GID[args[0]]) { var g = T.GID[args[0]]; return g.away + ' @ ' + g.home; }
+    /* sub-pages name themselves first, so browser tabs and history entries tell them apart: 'Rankings · College' */
+    var sub = SUBN[code] && SUBN[code][args[0] === 'players' && args[1] === 'leaders' ? 'players/leaders' : args[0]];
+    if (sub) return sub + ' · ' + (code === 'cbb' ? 'College' : code === 'gl' ? 'G League' : code === 'standings' ? 'Standings' : 'Players');
+    if (code === 'leaders') return 'Leaders · Players';
     return '';
   };
+  var SUBN = {
+    cbb: { rankings: 'Rankings', draft: 'Prospects', players: 'Players', games: 'Games', conf: 'Conferences' },
+    gl: { standings: 'Standings', teams: 'Teams', players: 'Players', 'players/leaders': 'Leaders', games: 'Games' },
+    players: { leaders: 'Leaders', shotmaking: 'Shotmaking' },
+    standings: { league: 'League', division: 'Divisions' }
+  };
+  /* the open tab of a player or team page, for the document title: '<Player> · Game log' (the first tab adds nothing) */
+  var TABN = { log: 'Game log', shooting: 'Shooting', rating: 'Rating', tracking: 'Tracking', quality: 'Shot quality', career: 'Career', roster: 'Roster', projections: 'Projections', schedule: 'Schedule', stats: 'Player stats' };
+  T.tabName = function (code, args) { return (code === 'player' || code === 'team') && args && args[1] && TABN[String(args[1]).toLowerCase()] || ''; };
+  function titled(s, r) { var tn = T.tabName(r.code, r.args); return s + (tn && s && String(s).indexOf(' · ' + tn) < 0 ? ' · ' + tn : '') + ' · Hoops Terminal'; }
   /* HPID routing: '#/player/<digits>' and '#/compare/<digits>/…' move to the HPID URL (tab kept) when one exists; a retired
      HPID moves to the live one; an HPID resolves to its NBA / G League person id, which is what views receive in args.
      Returns {r (route with resolved args), url (replacement hash or null), lost (an HPID nobody holds)}. */
@@ -693,10 +707,14 @@
   T.resolve = resolve;
   function render(keep) {
     var lg = legacy(location.hash);
-    if (lg) { try { history.replaceState(null, '', lg); } catch (e) { location.hash = lg; return; } }
+    if (lg) { try { history.replaceState(history.state, '', lg); } catch (e) { location.hash = lg; return; } }
     var rs = resolve(T.route());
-    if (rs.url && rs.url !== location.hash) { try { history.replaceState(null, '', rs.url); } catch (e) { } }
+    if (rs.url && rs.url !== location.hash) { try { history.replaceState(history.state, '', rs.url); } catch (e) { } }
     var r = rs.r, v = VIEWS[r.code], sy = window.scrollY;
+    /* scroll memory: the page being left keeps its scroll position under its history entry; coming back restores it */
+    var back = null, hk;
+    if (!keep) { if (HK != null) { SCR[HK] = sy; scrSave(); } hk = histKey(); if (hk !== HK && SCR[hk] != null) back = SCR[hk]; HK = hk; }
+    restoreStop();
     if (typeof cleanup === 'function') try { cleanup(); } catch (e) { }
     cleanup = null; T.tip(null); closeRes();
     if (window.UI && UI.gc) UI.gc();
@@ -705,11 +723,11 @@
     var root = main.firstChild, ctx = {
       root: root, route: r,
       go: function (h) { location.hash = h; },
-      replace: function (h) { if (root.isConnected) try { history.replaceState(null, '', h); } catch (e) { } },
-      title: function (s) { document.title = s + ' · Hoops Terminal'; },
+      replace: function (h) { if (root.isConnected) try { history.replaceState(history.state, '', h); } catch (e) { } },
+      title: function (s) { document.title = titled(s, r); },
       nav: function (k, c) { ctx.navSet = true; T.setNav(k, c); }   // league + lit item, for a view that learns them late
     };
-    document.title = (v ? (T.pageName(r.code, r.args) || v.title || r.code) : 'Not found') + ' · Hoops Terminal';
+    document.title = v ? titled(T.pageName(r.code, r.args) || v.title || r.code, r) : 'Not found · Hoops Terminal';
     if (!v) root.innerHTML = T.page({ crumbs: ['Not found'], title: 'Page not found' }) + '<div class="empty"><b>No page at ' + T.esc(location.hash || '#/') + '</b>Try the search box, or go <a class="am" href="#/">Today</a>.</div>';
     else if (r.code === 'player' && rs.cbb) { try { cleanup = T.cbbPlayer(root, r.args[0], r.args[1], ctx) || null; } catch (e) { root.innerHTML = '<div class="empty"><b>This page failed</b>' + T.esc(e.message) + '</div>'; console.error(e); } }
     else if (r.code === 'player' && (rs.lost ? notFound(r.args[0], root) : unsupported(r.args[0], root, r, ctx))) { }
@@ -717,14 +735,59 @@
     catch (e) { root.innerHTML = '<div class="empty"><b>This page failed</b>' + T.esc(e.message) + '</div>'; console.error(e); }
     var nk = v && (typeof v.league === 'function' ? v.league(r.args) : v.league) || 'nba';
     if (!ctx.navSet) { drawNav(nk); setNav(v ? (typeof v.nav === 'function' ? v.nav(r.args) : v.nav) || v.code : ''); }
-    /* scroll: same page + other tab keeps the reader near the tabs; a new page starts at the top; refresh keeps place */
+    /* scroll: back / forward returns to where the reader was; same page + other tab keeps the reader near the tabs; a new
+       page starts at the top; refresh keeps place */
     var same = LAST && LAST.code === r.code && LAST.args[0] === r.args[0] && r.code !== 'today';
     if (keep) window.scrollTo(0, sy);
+    else if (back != null) restoreTo(back);
     else if (same) { var tb = root.querySelector('.ptabs'), y = tb ? tb.getBoundingClientRect().top + window.scrollY - document.getElementById('top').offsetHeight - 70 : 0; window.scrollTo(0, Math.max(0, Math.min(sy, y))); }
     else window.scrollTo(0, 0);
+    tabInView(root); setTimeout(function () { tabInView(root); }, 400);   // (views that draw their header after data loads)
     if (!keep && LAST) focusPage(root, same, 0);   // not on the first render: Tab should still reach the skip link first
     LAST = r; selIdx = -1;
   }
+  /* ---------- scroll memory (back / forward) ----------
+     Each history entry has a key: navigation.currentEntry.key where the Navigation API exists, else a counter kept in
+     history.state.hk. render() stores the leaving page's scrollY under its key; a key seen before means a back / forward
+     move, and the saved position is restored once the view has grown tall enough (views fill in after their data loads).
+     The map lives in sessionStorage so a reload and a return from another site keep their place too. */
+  var SCR = {}, HK = null, HKN = 0, HKS = Date.now().toString(36), RST = null;
+  try { SCR = JSON.parse(sessionStorage.getItem('hd.scroll') || '{}') || {}; } catch (e) { SCR = {}; }
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { }
+  function histKey() {
+    try { if (window.navigation && navigation.currentEntry && navigation.currentEntry.key) return 'n' + navigation.currentEntry.key; } catch (e) { }
+    try {
+      var st = history.state;
+      if (!st || typeof st !== 'object' || !st.hk) { st = { hk: HKS + '.' + (++HKN) }; history.replaceState(st, '', location.href); }
+      return 's' + st.hk;
+    } catch (e2) { return null; }
+  }
+  function scrSave() {
+    try { var ks = Object.keys(SCR); if (ks.length > 120) ks.slice(0, ks.length - 120).forEach(function (k) { delete SCR[k]; }); sessionStorage.setItem('hd.scroll', JSON.stringify(SCR)); } catch (e) { }
+  }
+  /* a tab row that scrolls sideways (phone) opens with the active tab in view */
+  function tabInView(root) {
+    var on = root.isConnected && root.querySelector('.ptabs a.on'), p = on && on.parentNode;
+    if (!p || p.scrollWidth <= p.clientWidth + 2) return;
+    var l = on.getBoundingClientRect().left - p.getBoundingClientRect().left + p.scrollLeft, r = l + on.offsetWidth;
+    if (l < p.scrollLeft || r > p.scrollLeft + p.clientWidth - 30) p.scrollLeft = Math.max(0, l - 24);
+    if (window.UI && UI.edges) UI.edges(p);
+  }
+  function restoreStop() { if (RST) { clearInterval(RST.t); ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) { window.removeEventListener(ev, restoreStop, true); }); RST = null; } }
+  function restoreTo(y) {
+    restoreStop();
+    var t0 = Date.now(), okAt = 0;
+    function tick() {
+      var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight), to = Math.min(y, max);
+      if (Math.abs(window.scrollY - to) > 1) window.scrollTo(0, to);
+      if (max >= y) { if (!okAt) okAt = Date.now(); } else okAt = 0;
+      if ((okAt && Date.now() - okAt > 500 && !main.querySelector('.skel')) || Date.now() - t0 > 4000) restoreStop();   // settled, or give up
+    }
+    RST = { t: setInterval(tick, 50) };
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) { window.addEventListener(ev, restoreStop, true); });   // the reader takes over
+    tick();
+  }
+  window.addEventListener('pagehide', function () { if (HK != null) { SCR[HK] = window.scrollY; scrSave(); } });
   /* after a navigation, move focus into the new page (the active tab on a tab switch, else the h1) so keyboard and screen-reader
      users land on it; never steal focus from a field the reader is typing in */
   function focusPage(root, same, n) {
@@ -784,18 +847,59 @@
     for (k = 0; k < name.length && j < s.length; k++) if (name.charAt(k) === s.charAt(j)) { if (last >= 0 && k > last + 1) gaps++; last = k; j++; }
     return j === s.length && s.length >= 3 && gaps <= 3 ? 6 + gaps : null;
   }
+  /* every query word starts a different word of the name, in any order ('james lebron', 'gilgeous shai') */
+  function anyOrder(name, qt) {
+    var w = name.split(' '), used = {};
+    return qt.every(function (t) { for (var i = 0; i < w.length; i++) if (!used[i] && w[i].indexOf(t) === 0) { used[i] = 1; return true; } return false; });
+  }
+  /* teams: the query is matched word by word against tricode + city + name + nicknames, so 'okc thunder', 'mavs' and
+     'san antonio' all land. Score 0 = an exact name (tricode, nickname, city, name, or every word exact); 1 = word starts;
+     3 = inside a word; 5 = a typo (letters in order). null = no match. */
+  var TALIAS = { ATL: 'atl', BOS: 'celts', BKN: 'bk brk', CHA: 'cho', CLE: 'cavs', DAL: 'mavs', DEN: 'nugs', GSW: 'dubs gs', LAC: 'clips la', LAL: 'la', MEM: 'grizz', MIN: 'wolves twolves', NOP: 'pels nola nor', NYK: 'ny nyc', PHI: 'sixers philly', PHX: 'pho', POR: 'blazers', SAS: 'sa', TOR: 'raps', UTA: 'uta', WAS: 'wiz wsh' };
+  function norm(x) { return fold(String(x).toLowerCase()).replace(/[.']/g, '').replace(/[\s\-]+/g, ' ').trim(); }
+  function teamScore(t, l) {
+    if (!t._sx) {
+      var city = norm(t.city), name = norm(t.name), al = (TALIAS[t.tri] || '').split(' ').filter(Boolean), tri = t.tri.toLowerCase(), keys = {};
+      [tri, city, name, city + ' ' + name].concat(al).forEach(function (k) { keys[k] = 1; });
+      t._sx = { keys: keys, toks: [tri].concat(city.split(' '), name.split(' '), al) };
+    }
+    if (t._sx.keys[l]) return 0;
+    var qt = l.split(' '), worst = 0, allx = qt.length > 1, hay = t._sx.toks;
+    for (var i = 0; i < qt.length; i++) {
+      var q1 = qt[i], b = null;
+      for (var j = 0; j < hay.length; j++) {
+        var h = hay[j], x = h === q1 ? 0 : h.indexOf(q1) === 0 ? 1 : q1.length >= 3 && h.indexOf(q1) > 0 ? 3 : q1.length >= 5 && h.charAt(0) === q1.charAt(0) && fz(h, q1) != null ? 5 : null;
+        if (x != null && (b == null || x < b)) b = x;
+      }
+      if (b == null) return null;
+      if (b > 0) allx = false;
+      if (b > worst) worst = b;
+    }
+    return allx ? 0 : Math.max(1, worst);
+  }
+  /* sub-pages that are not views of their own: [label, href, section, other words, league gate] */
+  var SUBP = [['Leaders', '#/players/leaders', 'Players', 'leaderboards'], ['Shotmaking', '#/players/shotmaking', 'Players', 'shot making'], ['Shot quality', '#/players/shotmaking', 'Players', 'shot quality'],
+    ['G League standings', '#/gl/standings', 'G League', '', 'gl'], ['G League teams', '#/gl/teams', 'G League', '', 'gl'], ['G League players', '#/gl/players', 'G League', '', 'gl'], ['G League leaders', '#/gl/players/leaders', 'G League', '', 'gl'], ['G League games', '#/gl/games', 'G League', '', 'gl'],
+    ['College rankings', '#/cbb/rankings', 'College', 'rankings ncaa', 'cbb'], ['Conferences', '#/cbb/conf', 'College', 'college conferences', 'cbb'], ['College players', '#/cbb/players', 'College', '', 'cbb'], ['Prospects', '#/cbb/draft', 'College', 'draft board college prospects', 'cbb'], ['College games', '#/cbb/games', 'College', '', 'cbb']];
+  function pageScore(label, alt, l) {
+    var a = fz(label.toLowerCase(), l), b = alt ? fz(alt, l) : null, sc = a == null ? b : b == null ? a : Math.min(a, b + 0.2);
+    if (sc == null && l.indexOf(' ') > 0 && anyOrder(label.toLowerCase() + ' ' + (alt || ''), l.split(' '))) sc = 2.5;
+    return sc;
+  }
   function bestPlayer(s) { var r = searchPlayers(s, 1); return r.length ? r[0].id : null; }
   function searchPlayers(s, n) {
     var l = fold(String(s).toLowerCase()).replace(/[.']/g, '').trim(), out = [];
     if (!l) return out;
     if (/^\d{4,}$/.test(l)) return T.P[l] || T.ALL[l] ? [{ id: +l, s: 0 }] : [];
     if (T.isHP(l)) { var w = T.who(l); return w && T.known(w.nba[0]) ? [{ id: +w.nba[0], s: 0 }] : []; }
+    var qt = l.split(/[\s\-]+/).filter(Boolean);
     H.players.forEach(function (p) {
       var sc = fz(p.fn, l); if (p.ini === l && l.length >= 2) sc = Math.min(sc == null ? 9 : sc, 1.5);
       var last = p.fn.split(' ').slice(-1)[0]; if (sc == null) { var s2 = fz(last, l); if (s2 != null && s2 < 4) sc = s2 + 0.5; }
+      if (sc == null && qt.length > 1 && anyOrder(p.fn, qt)) sc = 2.2;   // 'james lebron'
       if (sc != null) out.push({ id: p.id, s: sc - Math.min(p.poss || 0, 3000) / 2500, cur: true });
     });
-    if (out.length < (n || 8) && l.length >= 3) Object.keys(T.ALL).forEach(function (id) { if (T.P[id]) return; var sc = fz(fold(T.ALL[id][1].toLowerCase()), l); if (sc != null && sc < 4) out.push({ id: +id, s: sc + 2 }); });
+    if (out.length < (n || 8) && l.length >= 3) Object.keys(T.ALL).forEach(function (id) { if (T.P[id]) return; var fn = fold(T.ALL[id][1].toLowerCase()), sc = fz(fn, l); if (sc == null && qt.length > 1 && anyOrder(fn.replace(/[.']/g, '').replace(/-/g, ' '), qt)) sc = 2.2; if (sc != null && sc < 4) out.push({ id: +id, s: sc + 2 }); });
     return out.sort(function (a, b) { return a.s - b.s; }).slice(0, n || 8);
   }
   T.searchPlayers = function (s, n) { return searchPlayers(s, n).map(function (x) { return x.id; }); };
@@ -806,19 +910,35 @@
     var vs = raw.split(/\s+(?:vs\.?|v|cmp|and|,)\s+|\s*,\s*/i);
     if (vs.length >= 2) { var ids = vs.map(bestPlayer).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 3); if (ids.length >= 2) out.push({ g: 'Compare', t: ids.map(function (id) { return T.esc(T.pname(id)); }).join(' <span class="mu">vs</span> '), d: 'compare', h: T.href('compare', ids), ic: '<span class="mono am">⇄</span>' }); }
     if (/^screen\b/i.test(raw) || /[<>=]/.test(raw)) { var ex = raw.replace(/^screen(er)?\s*/i, ''); out.push({ g: 'Screener', t: 'Screen players where <b>' + T.esc(ex || '…') + '</b>', d: 'screener', h: T.href('screener', ex ? [ex] : []), ic: '<span class="mono am">≡</span>' }); }
-    pages.forEach(function (v) { var sc = fz(String(v.title || v.code).toLowerCase(), l); if (sc != null && sc < 4) out.push({ g: 'Pages', t: T.esc(v.title || v.code), d: '', h: T.href(v.code), s: sc, ic: '<span class="mono mu">›</span>' }); });
-    var tm = [];
-    H.teams.forEach(function (t) {
-      var sc = t.tri.toLowerCase() === l ? 0 : Math.min(fz((t.city + ' ' + t.name).toLowerCase(), l) == null ? 99 : fz((t.city + ' ' + t.name).toLowerCase(), l), fz(t.name.toLowerCase(), l) == null ? 99 : fz(t.name.toLowerCase(), l));
-      if (sc < 4) tm.push({ t: t, s: sc });
+    var nl = norm(raw), top = [], topAt = out.length, pg = [], seenP = {};
+    pages.forEach(function (v) { var sc = fz(String(v.title || v.code).toLowerCase(), l); if (sc != null && sc < 4) pg.push({ g: 'Pages', t: T.esc(v.title || v.code), d: '', h: T.href(v.code), s: sc, ic: '<span class="mono mu">›</span>' }); });
+    SUBP.forEach(function (x) {
+      if ((x[4] === 'gl' && !T.glLive()) || (x[4] === 'cbb' && !(T.cbbLive && T.cbbLive()))) return;
+      var sc = pageScore(x[0], x[3], nl); if (sc != null && sc < 4) pg.push({ g: 'Pages', t: T.esc(x[0]), d: x[2], h: x[1], s: sc + 0.1, ic: '<span class="mono mu">›</span>' });
     });
-    tm.sort(function (a, b) { return a.s - b.s; }).slice(0, 4).forEach(function (x) { var t = x.t; out.push({ g: 'Teams', t: T.esc(t.city + ' ' + t.name), d: t.w + '–' + t.l + (t.r ? ' · net ' + T.sg(t.r[0], 1) : ''), h: T.href('team', [t.tri]), ic: T.logo(t.tri), s: x.s }); });
+    pg.sort(function (a, b) { return a.s - b.s; }).forEach(function (x) { if (seenP[x.h] || out.length - topAt >= 5) return; seenP[x.h] = 1; out.push(x); });
+    var tm = [];
+    H.teams.forEach(function (t) { var sc = nl ? teamScore(t, nl) : null; if (sc != null && sc < 6) tm.push({ t: t, s: sc }); });
+    tm.sort(function (a, b) { return a.s - b.s; });
+    var hard = tm.filter(function (x) { return x.s < 4; }); if (hard.length) tm = hard;   // typo matches only when nothing better
+    tm.slice(0, 4).forEach(function (x, i) {
+      var t = x.t, hit = { g: 'Teams', t: T.esc(t.city + ' ' + t.name), d: t.w + '–' + t.l + (t.r ? ' · net ' + T.sg(t.r[0], 1) : ''), h: T.href('team', [t.tri]), ic: T.logo(t.tri), s: x.s };
+      if (i === 0 && x.s === 0 && !(tm[1] && tm[1].s === 0)) { hit.g = 'Top hit'; top.push(hit); } else out.push(hit);   // the one exact team leads the list
+    });
     searchPlayers(raw, 10).forEach(function (x) {
       var p = T.P[x.id], a = T.ALL[x.id];
       out.push({ g: 'Players', t: T.esc(T.pname(x.id)) + (p && p.t ? ' ' + T.logo(p.t, 'rl') : ''), d: p ? (p.t || 'free agent') + (p.bk || p.pos ? ' · ' + (p.bk || p.pos) : '') : a ? a[2] + '–' + a[3] + ' · former' : '', h: T.href('player', [x.id]), ic: window.UI ? UI.face(x.id, 28) : '' });
     });
     glSearch(l, out);
+    var c0 = out.length;
     if (T.cbbSearch) T.cbbSearch(l, out, fz, fold);   // College group (views/cbb.js), once its index is loaded
+    /* a school named exactly ('duke', 'duke blue devils') leads the list too, above fuzzy player matches */
+    var CBX = T.statsCBBNow && T.statsCBBNow();
+    if (CBX && CBX.teams) for (var ci = c0; ci < out.length; ci++) {
+      var mm = /^#\/cbb\/team\/([^\/]+)/.exec(out[ci].h || ''), ct = mm && CBX.teams[dec(mm[1])];
+      if (ct && (norm(ct.n) === nl || norm(ct.full) === nl)) { var ch = out.splice(ci, 1)[0]; ch.g = 'Top hit'; top.push(ch); break; }
+    }
+    if (top.length) Array.prototype.splice.apply(out, [topAt, 0].concat(top));
     return out.slice(0, 30);
   }
   /* G League group (once the G League is live): teams and G League-only players (NBA players are already listed above) */
@@ -918,7 +1038,7 @@
     }
     el.innerHTML = '<div class="ss">' + html + '<a class="sall" href="#/games">All games ›</a></div><span class="sarw"><button type="button" class="sarr" data-d="-1" aria-label="Earlier games">‹</button><button type="button" class="sarr" data-d="1" aria-label="Later games">›</button></span>';
     var ss = el.firstChild; ss.addEventListener('scroll', stripEdges, { passive: true });
-    stripEdges();
+    stripEdges(); staleNote();
   }
   function stripEdges() {
     var el = document.getElementById('strip'), ss = el && el.querySelector('.ss'); if (!ss || !window.UI || !UI.edges) return;
@@ -927,6 +1047,21 @@
     if (b.length === 2) { b[0].disabled = e.start; b[1].disabled = e.end; }
   }
   T.strip = strip;
+  /* the Desk's finals can run a day ahead of the stats layer (box scores): T.deskAhead() -> {through, deskLast} then, else
+     null. One quiet line under the strip says so; it goes away when the stats catch up. */
+  T.deskAhead = function () {
+    var L = T.statsNow(), th = L && L.meta && L.meta.through, last = null;
+    (H && H.finals || []).forEach(function (f) { if (last == null || f[0] > last) last = f[0]; });
+    return th && last && String(last).slice(0, 10) > String(th).slice(0, 10) ? { through: th, deskLast: last } : null;
+  };
+  function staleNote() {
+    var st = document.getElementById('strip'); if (!st || !H) return;
+    var a = T.deskAhead(), el = document.getElementById('stale');
+    if (!a) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'stale'; el.setAttribute('role', 'note'); st.insertAdjacentElement('afterend', el); }
+    el.textContent = 'Box scores through ' + T.day(a.through) + '; ' + T.day(a.deskLast) + ' finals are score only';
+  }
+  T.staleNote = staleNote;
   function fmeta() {
     var m = H.meta;
     var bt = m.built ? T.day(m.built) + (T.tipET(m.built) ? ' ' + T.tipET(m.built) + ' ET' : '') : '';

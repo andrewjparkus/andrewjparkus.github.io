@@ -160,15 +160,15 @@
     var lab = f.away + ' ' + f.as + ' at ' + f.home + ' ' + f.hs + ', final' + (ot ? ' in overtime' : '') + ', box score';
     s += '<div class="gcd" style="--tca:' + col(f.away) + ';--tch:' + col(f.home) + '" data-href="#/game/' + f.gid + '"><div class="gch"><a class="ft" href="#/game/' + f.gid + '" aria-label="' + T.esc(lab) + '">Final' + ot + '</a></div>';
     if (q) s += '<div class="tr hd" style="' + grid + '"><div></div>' + q[0].map(function (_, i) { return '<div class="q">' + qh(i) + '</div>'; }).join('') + '<div class="q">T</div></div>';
-    s += teamRow(f.away, grid, hw ? 'lo' : '', qs(q && q[1], q && q[0]) + '<div class="sc">' + f.as + '</div>', recAfter(L, f.away, f.gid));
-    s += teamRow(f.home, grid, hw ? '' : 'lo', qs(q && q[0], q && q[1]) + '<div class="sc">' + f.hs + '</div>', recAfter(L, f.home, f.gid));
+    s += teamRow(f.away, grid, hw ? 'lo' : '', qs(q && q[1], q && q[0]) + '<div class="sc">' + f.as + '</div>', recAfter(L, f.away, f.gid) || (f.pend ? recNow(f.away) : ''));
+    s += teamRow(f.home, grid, hw ? '' : 'lo', qs(q && q[0], q && q[1]) + '<div class="sc">' + f.hs + '</div>', recAfter(L, f.home, f.gid) || (f.pend ? recNow(f.home) : ''));
     if (G && G.flow) s += flowSpark(G.flow);
     if (G && G.box) {
       s += '<div class="pf">' + [f.away, f.home].map(function (tri) {
         var r = boxRows(G, tri, tri === f.home ? f.away : f.home, f.gid).sort(function (a, b) { return b.gs - a.gs; })[0];
         return r ? '<div>' + UI.face({ id: r.pid, n: r.name, t: tri }, 26, { round: true, logo: false }) + T.plink(r.pid, short(r.name)) + '<span class="s">' + statLine(r) + '</span></div>' : '';
       }).join('') + '</div>';
-    } else s += '<div class="nt">No box score on file for this game.</div>';
+    } else s += '<div class="nt">' + (f.pend ? 'Box score pending.' : 'No box score on file for this game.') + '</div>';
     if (lk) s += '<div class="lk"><div><span class="lab" data-tip="Made before tip-off and kept as made; not graded here">Our pick before tip-off</span>' + T.vegas.html({ home: lk.home, away: lk.away, m: lk.m, p: lk.p, tot: lk.fx && lk.fx.tot }) + '</div></div>';
     return s + '</div>';
   }
@@ -196,14 +196,21 @@
   function finalsByDate(L) {
     var by = {};
     if (L && L.games) Object.keys(L.games).forEach(function (gid) { var r = L.games[gid]; (by[r[0]] = by[r[0]] || []).push({ gid: gid, date: r[0], home: r[1], away: r[2], hs: r[3], as: r[4] }); });
-    else (T.H.finals || []).forEach(function (f) { var gid = T.gidFor(f[0], f[1], f[2]); if (gid) (by[f[0]] = by[f[0]] || []).push({ gid: gid, date: f[0], home: f[1], away: f[2], hs: f[3], as: f[4] }); });
+    /* the Desk can be a day ahead of the box-score export: its finals after L.meta.through join as score-only cards (round 4) */
+    var has = L && L.games, thru = (has && L.meta && L.meta.through) || '';
+    (T.H.finals || []).forEach(function (f) {
+      if (has && f[0] <= thru) return;
+      var gid = T.gidFor(f[0], f[1], f[2]); if (!gid || (has && L.games[gid])) return;
+      (by[f[0]] = by[f[0]] || []).push({ gid: gid, date: f[0], home: f[1], away: f[2], hs: f[3], as: f[4], pend: !!has });
+    });
     return by;
   }
   /* upcoming games by date: the Desk's slate first, then the season simulation's schedule for later dates */
   function upcomingByDate(O, fin) {
     var by = {}, seen = {};
+    Object.keys(fin).forEach(function (d) { fin[d].forEach(function (f) { seen[f.gid] = 1; }); });   // a final is never upcoming, whichever file knows it
     T.slate().forEach(function (x) {
-      var g = x.g; seen[g.id] = 1;
+      var g = x.g; if (seen[g.id]) return; seen[g.id] = 1;
       (by[g.date] = by[g.date] || []).push({ gid: g.id, date: g.date, home: g.home, away: g.away, p: x.p, m: x.m, tot: g.fx && g.fx.tot, utc: g.utc, kind: x.locked ? 'lock' : 'open', g: g });
     });
     if (O && O.sched) Object.keys(O.sched).forEach(function (tri) {
@@ -234,6 +241,7 @@
     var n = list.length, mg = function (f) { return Math.abs(f.hs - f.as); }, win = function (f) { return f.hs > f.as ? f.home : f.away; }, los = function (f) { return f.hs > f.as ? f.away : f.home; };
     var big = list.slice().sort(function (a, b) { return mg(b) - mg(a); })[0], close = list.slice().sort(function (a, b) { return mg(a) - mg(b); })[0];
     if (n === 1) return fit(['One final: <b>' + T.esc(city(win(big))) + '</b> beat ' + T.esc(city(los(big))) + ' by ' + mg(big) + '.', 'One final: <b>' + win(big) + '</b> by ' + mg(big) + '.']);
+    if (mg(big) === mg(close)) return fit([words(n) + ' finals, ' + (n === 2 ? 'both' : 'each') + ' decided by ' + mg(big) + '; <b>' + T.esc(UI.list(list.map(function (f) { return city(win(f)); }))) + '</b> won.', words(n) + ' finals, ' + (n === 2 ? 'both' : 'each') + ' decided by ' + mg(big) + ' points.']);
     return fit([
       words(n) + ' finals; <b>' + T.esc(city(win(big))) + '</b> won by ' + mg(big) + ', the widest margin, and ' + T.esc(city(win(close))) + ' edged ' + T.esc(city(los(close))) + ' by ' + mg(close) + '.',
       words(n) + ' finals; <b>' + T.esc(city(win(big))) + '</b> won by ' + mg(big) + ' and the closest ended ' + mg(close) + ' points apart.',
@@ -302,7 +310,7 @@
         var head = T.page({ crumbs: [['Games', '#/games'], T.day(on)], title: 'Games', sub: sub, right: right }) + rail;
         root.innerHTML = head + '<div id="gm-body">' + UI.skel(300) + '</div>';
 
-        Promise.all(fl.map(function (f) { return T.statsG(f.gid); })).then(function (Gs) {
+        Promise.all(fl.map(function (f) { return f.pend ? null : T.statsG(f.gid); })).then(function (Gs) {
           if (!alive) return;
           var body = '', boxes = [];
           if (fl.length) {
@@ -314,7 +322,7 @@
               odd ? { v: pts.toFixed(1), l: 'points a game', sub: 'season ' + lgp.toFixed(1), tone: 'am' } : null,
               ots ? { v: ots, l: 'to overtime', tone: 'am' } : null
             ], { size: 'md' }) : '';
-            body += UI.section({ label: 'Results <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(L ? L.meta.through : T.H.meta.wl_thru, 'finals thru '), head: resultsHead(fl), right: UI.legend([['Home lead', 'var(--am)'], ['Away lead', 'var(--sky)']]), body: (nums ? '<div style="margin:-4px 0 14px">' + nums + '</div>' : '') + '<div class="gg' + (fl.length === 1 ? ' one' : '') + '">' + fl.map(function (f, i) { return finalCard(f, Gs[i], L); }).join('') + '</div>' });
+            body += UI.section({ label: 'Results <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(lastFin, 'finals thru ') + (fl.some(function (f) { return f.pend; }) ? ' · <span class="mu">box scores thru ' + T.esc(T.day(L.meta.through)) + '</span>' : ''), head: resultsHead(fl), right: UI.legend([['Home lead', 'var(--am)'], ['Away lead', 'var(--sky)']]), body: (nums ? '<div style="margin:-4px 0 14px">' + nums + '</div>' : '') + '<div class="gg' + (fl.length === 1 ? ' one' : '') + '">' + fl.map(function (f, i) { return finalCard(f, Gs[i], L); }).join('') + '</div>' });
             if (boxes.length) {
               var best = boxes.slice().sort(function (x, y) { return y.gs - x.gs; })[0];
               body += UI.section({ label: 'Top performances <i>· ' + T.esc(T.day(on)) + '</i>', meta: UI.asof(on, 'box scores '), head: topHead(best), body: topTable(boxes) });

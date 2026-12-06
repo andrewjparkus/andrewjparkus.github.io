@@ -3,7 +3,7 @@
    percentile for qualified players only (P1), faces and team logos (P2), and a Table/Chart switch whose Chart is a two-axis
    scatter of the qualified pool (round 3); and Leaders (boards drawn by HX.leaders from views/leaders.js).
    Uses window.HX from today.js. Adds HX.scatter({pts: [{x, y, sz, id, label, href, on, tip}], xk, yk, w, h, labels}) and
-   HX.pos3(row) (G/F/C from pos5, else the listed position; shared by Leaders and Screener). */
+   HX.pos3(row) (G/F/C from the player page's position number r.dp, else pos5; shared by Leaders, Screener and Compare). */
 (function () {
   'use strict';
   var esc = T.esc, DASH = '—';
@@ -97,9 +97,19 @@
   var PK = { pts: 'pts36', reb: 'reb36', ast: 'ast36', stl: 'stl36', blk: 'blk36', tov: 'tov36' };   // per-game columns take the per-36 percentile
   var S = { v: 'box', q: '', tm: '', pos: '', qual: 'q', min: 10, sx: 'usg', sy: 'ts', show: 't', sort: 'net' };   // module state: survives navigation; lands sorted by rating
   var TABS = [['index', 'All players'], ['leaders', 'Leaders'], ['shotmaking', 'Shot making']];
-  /* one position rule for Players, Leaders and Screener: the five-position estimate folded to G/F/C, else the listed G/F/C */
+  /* one position rule for Players, Leaders, Screener and Compare (6 Dec): the player page's source, L.dpos[id] =
+     [primary slot 0-4, eligible, x on 1.0 (point guard) to 5.0 (center), parts]; rows carry it as r.dp. G = primary 1-2,
+     F = 3-4, C = 5 (the player page's median buckets); rows without one fall back to the five-position fold, else listed. */
   var G5 = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
-  HX.pos3 = HX.pos3 || function (r) { return r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };
+  HX.pos3 = HX.pos3 || function (r) { return r.dp ? 'GGFFC'.charAt(r.dp[0]) : r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };
+  HX.dpos = HX.dpos || function (L, id) { var d = L && L.dpos && L.dpos[id]; return d && HX.num(d[2]) ? d : null; };
+  HX.POSH = 'Position on a 1 (point guard) to 5 (center) scale, as on the player page. Filter: G = 1–2, F = 3–4, C = 5';
+  /* the cell: the number with the player page's hover (HX.posTip, set by views/player.js) */
+  HX.posCell = HX.posCell || function (dp) {
+    if (!dp) return '<span class="ps">' + DASH + '</span>';
+    var tip = HX.posTip ? HX.posTip(dp) : 'Position ' + dp[2].toFixed(1) + ' on a 1 (point guard) to 5 (center) scale';
+    return '<span class="ps" data-tip="' + esc(tip) + '">' + dp[2].toFixed(1) + '</span>';
+  };
   var PHONE = '(max-width: 760px)';
   function phone() { return !!(window.matchMedia && window.matchMedia(PHONE).matches); }
   /* heat for a cell (P1/G4): the player's league percentile among qualified players; non-qualified rows stay uncoloured */
@@ -147,7 +157,7 @@
 
     function draw(L) {
       var all = HX.rows(L).filter(function (r) { return (r.stats || r.poss >= 1) && T.known(r.id); }), thru = L && L.meta ? L.meta.through : T.meta.asof;
-      all.forEach(function (r) { var lp = L && L.players[r.id]; r.p5 = lp && lp.pos5 || null; r.pos5 = r.p5; r.pg = HX.pos3(r); });
+      all.forEach(function (r) { var lp = L && L.players[r.id]; r.p5 = lp && lp.pos5 || null; r.pos5 = r.p5; r.dp = HX.dpos(L, r.id); r.pg = HX.pos3(r); });
       var nQ = all.filter(function (r) { return r.q; }).length;
       var teams = Object.keys(T.TM).sort();
       /* 7-day rating change from the gap-free daily ratings (stats/daily.js); the column fills in once it loads */
@@ -169,7 +179,7 @@
       var bar = '<div class="bar">' +
         '<span class="fld q"><input class="in" id="pq" placeholder="Filter by name" aria-label="Filter players by name" spellcheck="false" autocomplete="off" value="' + esc(S.q) + '"></span>' +
         '<span class="fld"><label class="lab" for="ptm">Team</label><select class="in" id="ptm"><option value="">All</option>' + teams.map(function (t) { return '<option' + (t === S.tm ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></span>' +
-        '<span class="fld"><span class="lab">Pos</span>' + grp(UI.seg('ppos', S.pos, [['', 'All'], ['G', 'G'], ['F', 'F'], ['C', 'C']]), 'Position') + '</span>' +
+        '<span class="fld"><span class="lab">Pos</span>' + grp(UI.seg('ppos', S.pos, [['', 'All'], ['G', 'G'], ['F', 'F'], ['C', 'C']]), 'Position').replace('<span class="seg"', '<span class="seg" data-tip="' + esc(HX.POSH) + '"') + '</span>' +
         '<span class="fld" id="pqf"' + (S.show === 'c' ? ' hidden' : '') + ' data-tip="Qualified: 10+ games and 15+ minutes a game, the same rule as Leaders and the percentiles">' + grp(UI.seg('pqual', S.qual, [['q', 'Qualified'], ['all', 'All']]), 'Which players') + '</span>' +
         '<span class="fld" id="pmnf"' + (S.qual === 'all' && S.show !== 'c' ? '' : ' hidden') + '><label class="lab" for="pmn">Min MPG</label><select class="in" id="pmn">' + [0, 10, 15, 20, 25, 30].map(function (v) { return '<option value="' + v + '"' + (v === S.min ? ' selected' : '') + '>' + (v ? v + '+' : 'any') + '</option>'; }).join('') + '</select></span>' +
         '<span class="fld" id="pvf"' + (S.show === 'c' ? ' hidden' : '') + '>' + grp(UI.seg('pv', S.v, Object.keys(VIEWS).map(function (k) { return [k, VIEWS[k].l]; })), 'Column set') + '</span>' +
@@ -195,7 +205,7 @@
         var V = VIEWS[S.v], ph = phone();
         var c = [{ k: 'n', l: 'Player', st: 1, fmt: function (v, r) { return '<span class="pnc">' + UI.face({ id: r.id, n: v, t: r.t }, ph ? 22 : 26, { logo: false }) + T.plink(r.id, ph ? HX.short(v) : v) + (ph && r.t ? UI.logo(r.t, 16) : '') + '</span>'; } }];
         if (!ph) c.push({ k: 't', l: 'Team', fmt: function (v) { return v ? UI.team(v, { px: 20, name: false }) : DASH; } },
-          { k: 'p5', l: 'Pos', get: function (r) { return r.p5 || r.bk || r.pos; }, fmt: function (v) { return '<span class="ps">' + esc(v || DASH) + '</span>'; } });
+          { k: 'p5', l: 'Pos', num: 1, tip: HX.POSH, get: function (r) { return r.dp ? r.dp[2] : null; }, fmt: function (v, r) { return HX.posCell(r.dp); } });
         /* the site's core number first (EPM/DARKO lead with their impact metric): rating with its rank, then its 7-day move */
         c.push({ k: 'net', l: 'Rating', g: 'Impact', num: true, d: 1, tip: HX.F.net.x, heat: heatFor('net'), fmt: function (v, r) { return HX.fmt('net', v) + (r.rank ? T.rk(r.rank, T.POOL.length) : ''); } },
           { k: 'd7', l: '7d', g: 'Impact', num: true, d: 1, tip: 'Rating change over the last 7 days', fmt: function (v) { return !HX.num(v) ? '' : Math.abs(v) < 0.05 ? '<span class="d7 mu">0.0</span>' : '<span class="d7 ' + (v > 0 ? 'up' : 'dn') + '">' + (v > 0 ? '▲' : '▼') + T.fx(Math.abs(v), 1) + '</span>'; } });

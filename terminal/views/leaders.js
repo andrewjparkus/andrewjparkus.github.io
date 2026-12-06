@@ -58,15 +58,22 @@
 
   var S = { mode: 'pg', pos: '', n: 5, grp: 'box' };
   var G5 = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
-  HX.pos3 = HX.pos3 || function (r) { return r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };
+  HX.pos3 = HX.pos3 || function (r) { return r.dp ? 'GGFFC'.charAt(r.dp[0]) : r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };   // players.js holds the rule (r.dp = the player page's position)
   var PHONE = '(max-width: 760px)';
   var PER36 = { pts: 'pts36', reb: 'reb36', ast: 'ast36', stl: 'stl36', blk: 'blk36', tov: 'tov36' };
   var GROUPS = [
     { key: 'box', short: 'Box', label: 'Box score', boards: [['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists'], ['stl', 'Steals'], ['blk', 'Blocks'], ['pm', 'Plus-minus']] },
     { key: 'eff', short: 'Efficiency', label: 'Efficiency', boards: [['ts', 'True shooting', 'min 8 FGA'], ['fg3', '3-point %', 'min 4 3PA'], ['ft', 'Free throw %', 'min 3 FTA'], ['usg', 'Usage rate'], ['ast_pct', 'Assist %'], ['rim_fg', 'Rim FG%', 'min 3 rim FGA']] },
     { key: 'rat', short: 'Ratings', label: 'Ratings', boards: [['net', 'Net rating', '250+ poss'], ['off', 'Offense', '250+ poss'], ['def', 'Defense', '250+ poss']] },
-    { key: 'hus', short: 'Hustle', label: 'Hustle & tracking', boards: [['deflections', 'Deflections'], ['contested', 'Contested shots'], ['loose', 'Loose balls'], ['screen_ast', 'Screen assists'], ['touches', 'Touches'], ['dist', 'Miles run']] }
+    { key: 'hus', short: 'Hustle', label: 'Hustle & tracking', boards: [['deflections', 'Deflections'], ['contested', 'Contested shots'], ['loose', 'Loose balls'], ['screen_ast', 'Screen assists'], ['touches', 'Touches'], ['dist', 'Miles run']] },
+    /* ROUND4 H4: stats/simp/board.js (export_simp.py): mean points percentile versus the pregame simulation; always ten a side */
+    { key: 'sim', short: 'Sim', label: 'Versus the simulation', boards: [] }
   ];
+  var SIMB = null, SIMBP = null;
+  function simBoard() {
+    if (SIMB) return Promise.resolve(SIMB);
+    return SIMBP || (SIMBP = T.src('stats/simp/board.js', T.rev ? T.rev() : '').then(function () { SIMB = window.HS_SIMB || null; SIMBP = null; return SIMB; }, function () { SIMBP = null; return null; }));
+  }
   function minOK(k, r) {
     if (k === 'ts') return r.fga >= 8;
     if (k === 'fg3') return r.tpa >= 4;
@@ -82,7 +89,7 @@
     draw(L);
     function draw(L) {
       var rows = HX.rows(L).filter(function (r) { return T.known(r.id); }), thru = L && L.meta ? L.meta.through : T.meta.asof, asof = T.meta.asof;
-      rows.forEach(function (r) { var lp = L && L.players && L.players[r.id]; if (lp && lp.pos5) r.pos5 = lp.pos5; });
+      rows.forEach(function (r) { var lp = L && L.players && L.players[r.id]; if (lp && lp.pos5) r.pos5 = lp.pos5; r.dp = HX.dpos ? HX.dpos(L, r.id) : null; });
       var grp = function (seg, lab, cls) { return seg.replace('<span class="seg"', '<span class="seg' + (cls ? ' ' + cls : '') + '" role="group" aria-label="' + lab + '"'); };
       var right = '<span class="ctl">' + grp(UI.seg('lgrp', S.grp, GROUPS.map(function (g) { return [g.key, g.short]; })), 'Board group', 'lph') + grp(UI.seg('lpos', S.pos, [['', 'All'], ['G', 'Guards'], ['F', 'Forwards'], ['C', 'Centers']]), 'Position') + grp(UI.seg('lmode', S.mode, [['pg', 'Per game'], ['p36', 'Per 36']]), 'Per game or per 36') + grp(UI.seg('ln', String(S.n), [['5', 'Top 5'], ['10', 'Top 10']]), 'Board length') + '</span>';
       root.innerHTML = '<div class="ctl" style="margin:0 0 6px">' + right + '</div><div id="lbd"></div>';
@@ -94,6 +101,7 @@
         var Dk = pool.filter(function (r) { return r.poss >= 250 && HX.num(r.net); });
         var html = '', lead = {}, ph = !!(mq && mq.matches);
         GROUPS.forEach(function (g) {
+          if (g.key === 'sim') { if (!ph || S.grp === 'sim') html += simSec(pool); return; }
           var cards = g.boards.map(function (b) {
             var k = S.mode === 'p36' && PER36[b[0]] ? PER36[b[0]] : b[0], src = g.key === 'rat' ? Dk : Q, inv = HX.F[k] && HX.F[k].inv;
             var elig = src.filter(function (r) { return HX.num(r[k]) && minOK(b[0], r); });
@@ -110,6 +118,23 @@
         });
         body.innerHTML = html;
       }
+      /* Versus the simulation: ten furthest above and ten furthest below, by mean points percentile (min games in the file) */
+      function simSec(pool) {
+        var B = SIMB; if (!B || !B.rows || !B.rows.length) return '';
+        var by = {}; pool.forEach(function (r) { by[r.id] = r; });
+        var all = B.rows.filter(function (x) { return by[x[0]]; }).map(function (x) { var r = by[x[0]]; return { id: r.id, n: r.n, t: r.t, v: HX.num(x[4]) ? x[4] : x[2], g: x[1], df: x[3] }; }).sort(function (a, b) { return b.v - a.v; });
+        if (!all.length) return '';
+        var k = Math.min(10, Math.floor(all.length / 2)) || 1, over = all.slice(0, k), under = all.slice(-k).reverse(), md = med(all.map(function (x) { return x.v; }));
+        var extra = function (x) { return x.g + ' games · ' + T.sg(x.df, 1) + ' pts a game'; };
+        var sub = 'min ' + (B.meta && B.meta.min_games || 10) + ' games';
+        /* one line, 90 characters at most (qa G3): the second name is dropped when two long names would run over */
+        var h1 = ' is furthest above the simulation (' + T.fx(over[0].v, 0) + ')', two = under[0] && under[0].id !== over[0].id, h2 = two ? ' below (' + T.fx(under[0].v, 0) + ').' : '';
+        if (two && (over[0].n + h1 + '; ' + under[0].n + h2).length > 90) two = false;
+        var head = '<b>' + esc(over[0].n) + '</b>' + h1 + (two ? '; <b>' + esc(under[0].n) + '</b>' + h2 : '.');
+        return UI.section({ label: 'Versus the simulation <i>· mean points percentile' + (S.pos ? ' · ' + { G: 'guards', F: 'forwards', C: 'centers' }[S.pos] : '') + '</i>', meta: B.meta && B.meta.thru ? UI.asof(B.meta.thru, 'thru ') : '', head: head,
+          body: '<div class="lbg">' + HX.board({ title: 'Above the simulation', sub: sub, rows: over, k: 'simpct', extra: extra, med: md }) + HX.board({ title: 'Below the simulation', sub: sub, rows: under, k: 'simpct', extra: extra, med: md }) + '</div>' +
+            '<p class="note">Each game’s percentile is the share of that game’s pregame simulations in which he scored fewer points than he did, with ties counted as half (the player page’s definition, so the league average sits near 50); this is the average. Box stats only.</p>' });
+      }
       function nm(x) { return x ? esc(x.n) : ''; }
       function headline(g, lead) {
         var b = g.boards, f = function (k) { var x = lead[k] && lead[k][0]; return x ? '<b>' + nm(x) + '</b> (' + HX.fmt(S.mode === 'p36' && PER36[k] ? PER36[k] : k, x.v, true) + ')' : null; };
@@ -123,6 +148,7 @@
       }
       paint();
       repaint = paint;
+      if (!SIMB) simBoard().then(function (b) { if (b && alive) paint(); });
       UI.onSeg(root, 'lmode', function (v) { S.mode = v; paint(); });
       UI.onSeg(root, 'lpos', function (v) { S.pos = v; paint(); });
       UI.onSeg(root, 'ln', function (v) { S.n = +v; paint(); });

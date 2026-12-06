@@ -92,7 +92,7 @@
   function gprep(G) {
     var c = {}; G.cols.forEach(function (k, i) { c[k] = i; });
     var nx = function (s) { s = String(s == null ? '' : s); return /^\d+$/.test(s) ? 'x' + s : s; };
-    G._g = G.rows.map(function (r) { return { gid: String(r[c.id]), date: r[c.date], tip: r[c.tip], home: nx(r[c.home]), away: nx(r[c.away]), st: r[c.status], hs: r[c.hs], as: r[c.as], p: r[c.p_home], sp: r[c.spread], n: !!r[c.neutral], cg: !!r[c.conf_game], note: r[c.note] || '' }; });
+    G._g = G.rows.map(function (r) { return { gid: String(r[c.id]), date: r[c.date], tip: r[c.tip], home: nx(r[c.home]), away: nx(r[c.away]), st: r[c.status], hs: r[c.hs], as: r[c.as], p: r[c.p_home], sp: r[c.spread], n: !!r[c.neutral], cg: !!r[c.conf_game], note: r[c.note] || '', m5: c.m5 == null ? null : r[c.m5], tot: c.tot == null ? null : r[c.tot], poss: c.poss == null ? null : r[c.poss], ot: c.ot == null ? null : r[c.ot], top: c.top == null ? null : r[c.top] }; });
     G._id = {}; G._d = {};
     G._g.forEach(function (g) { G._id[g.gid] = g; (G._d[g.date] = G._d[g.date] || []).push(g); });
     G.dates = Object.keys(G._d).sort();
@@ -102,6 +102,9 @@
 
   /* ================= helpers ================= */
   function num(v) { return v != null && !isNaN(v) && isFinite(v); }
+  /* age from a birth date: verified, or one source (Andrew, 6 Dec) = quiet dotted underline + tip; never estimated */
+  var A1 = 'One source; not yet confirmed by a second', AGE_TIP = 'From birth dates, verified or from one source (dotted underline). Blank when there is none; never estimated.';
+  function ageH(v, r) { return !num(v) ? D : r && (r.bd1 || r.a1) ? '<span class="a1" data-tip="' + A1 + '">' + T.fx(v, 1) + '</span>' : T.fx(v, 1); }
   function f1(v) { return T.fx(v, 1); }
   function pc0(p) { return num(p) ? Math.round(p * 100) + '%' : D; }
   function pg(tot, k) { return tot && tot[0] ? tot[C[k]] / tot[0] : null; }
@@ -120,7 +123,25 @@
   function scaleTag() { return '<span class="sct" data-tip="College player ratings are on the college scale: points per 100 possessions against an average D1 player. They are not comparable with NBA or G League ratings.">' + SCALE + '</span>'; }
   function eloAsof(B) { return UI.asof(String(B.meta.elo_asof || '').slice(0, 10), 'Elo as of '); }
   function boxAsof(B, pre) { return UI.asof(B.meta.through, pre == null ? 'thru ' : pre); }
-  function played(g) { return g.st === 'final' || g.date <= CB.meta.through; }
+  function todayET() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  /* played = has a final, or its day is over (before today, Eastern) or inside the box feed. A played game without a score is 'awaiting box score', never a forecast. */
+  function played(g) { return g.st === 'final' || g.date <= CB.meta.through || g.date < todayET(); }
+  function nextDay(G) { var t = todayET(); return G.dates.filter(function (d) { return d >= t && G._d[d].some(function (g) { return !played(g); }); })[0] || null; }
+  /* v5 game model (in-house): margin + total -> a score line. m5 = home margin. {txt, sc, tot, poss} or null. */
+  function model(g) {
+    if (!g || !num(g.m5) || !num(g.tot)) return null;
+    var hw = g.m5 >= 0, a = Math.abs(g.m5), w = Math.round((g.tot + a) / 2), l = Math.round((g.tot - a) / 2), fav = hw ? g.home : g.away;
+    var sc = (w === l ? 'even ' : abbr(fav) + ' ') + w + '–' + l;
+    return { fav: fav, w: w, l: l, sc: sc, tot: Math.round(g.tot), poss: num(g.poss) ? Math.round(g.poss) : null, txt: 'Model ' + sc + ' · total ' + Math.round(g.tot) + (num(g.poss) ? ' · ' + Math.round(g.poss) + ' possessions' : '') };
+  }
+  var MTIP = 'In-house game model, before tip: expected score from its margin and total, with expected possessions. Shown as made, never graded.';
+  /* table rows with data-href take keyboard focus (Tab, then Enter opens: core.js keys). Re-applied when the table sorts or filters. */
+  function rowKeys(root, stops) {
+    var tb = root && root.querySelector('table'); if (!tb) return;
+    var set = function () { tb.querySelectorAll('tr[data-href]:not([tabindex])').forEach(function (r) { r.setAttribute('tabindex', '0'); }); };
+    set();
+    if (window.MutationObserver) { var mo = new MutationObserver(set); mo.observe(tb, { childList: true, subtree: true }); if (stops) stops.push(function () { mo.disconnect(); }); }
+  }
 
   /* ---------- teams: monogram in the team's colours ---------- */
   function tm(s) { return CB && CB.teams[s] || null; }
@@ -173,6 +194,8 @@
   function top1(Gm) { var all = []; if (!Gm || !Gm.box) return null; Object.keys(Gm.box).forEach(function (s) { all = all.concat(boxRows(Gm, s)); }); return all.sort(function (a, b) { return b.gs - a.gs; })[0] || null; }
   function line3(r) { return r.pts + ' pts · ' + r.reb + ' reb · ' + r.ast + ' ast'; }
   function otTag(q) { var n = q && q[0] ? q[0].length : 0; return n > 3 ? ' · ' + (n - 2) + 'OT' : n === 3 ? ' · OT' : ''; }
+  function topOf(g) { var x = GC[g.gid]; if (x) return top1(x); var t = g.top; return t ? { s: t[0] ? g.away : g.home, h: t[1], name: t[2], pts: t[3], reb: t[4], ast: t[5], gs: t[6] } : null; }
+  function otOf(g) { var x = GC[g.gid]; return x && x.q ? otTag(x.q) : g.ot > 1 ? ' · ' + g.ot + 'OT' : g.ot === 1 ? ' · OT' : ''; }
   function score(g) { var x = GC[g.gid]; return x ? { hs: x.hs, as: x.as, G: x } : g.st === 'final' && num(g.hs) ? { hs: g.hs, as: g.as, G: null } : null; }
   function quality(g) { var a = tm(g.away), h = tm(g.home); return (a && a.adj ? a.adj.net : -60) + (h && h.adj ? h.adj.net : -60); }
   function formOf(log, n) { return (log || []).slice(-(n || 10)).map(function (r) { return { won: r[4] === 'W', href: '#/cbb/game/' + r[0], tip: r[4] + ' ' + r[5] + '–' + r[6] + (r[3] === 'H' ? ' vs ' : r[3] === 'N' ? ' vs ' : ' @ ') + abbr(r[2]) + ' · ' + T.day(r[1]) }; }); }
@@ -225,14 +248,14 @@
     X.root.querySelector('#cbtop').innerHTML = topPanel(B);
     X.root.querySelector('#cbcf').innerHTML = confPanel(B);
     games(X, function (G) {
-      var thru = B.meta.through, nd = G.dates.filter(function (d) { return d > thru; })[0], last = G.dates.filter(function (d) { return d <= thru; }).pop();
+      var thru = B.meta.through, nd = nextDay(G), last = G.dates.filter(function (d) { return d <= thru; }).pop();
       X.root.querySelector('#cbnx').innerHTML = nd ? slateSec(B, G, nd, { label: 'Next up' }) : UI.section({ label: 'Next up', meta: eloAsof(B), head: 'No more games on the schedule.', body: '' });
       if (last) resultsSec(X, G, last, X.root.querySelector('#cbrs'), 12);
     });
   }
   function slateSec(B, G, d, o) {
     var list = (G._d[d] || []).filter(function (g) { return !played(g); });
-    var rows = list.map(function (g) { var e = elo(g); return { g: g, gid: g.gid, tip: g.tip, fav: e ? e.fav : null, p: e ? e.p : null, sp: e ? e.sp : null, both: d1(g.home) && d1(g.away), note: g.note }; });
+    var rows = list.map(function (g) { var e = elo(g); return { g: g, gid: g.gid, tip: g.tip, fav: e ? e.fav : null, p: e ? e.p : null, sp: e ? e.sp : null, both: d1(g.home) && d1(g.away), note: g.note, md: model(g) }; });
     var close = rows.filter(function (r) { return r.both && num(r.p); }).sort(function (a, b) { return a.p - b.p; })[0];
     var head = !rows.length ? 'No games to play on ' + esc(T.day(d)) + '.' : fit([cap(word(rows.length)) + ' game' + (rows.length === 1 ? '' : 's') + ' on ' + esc(T.day(d)) + (close ? '; closest by Elo: <b>' + esc(tname(close.g.away)) + '</b> ' + (close.g.n ? 'vs' : 'at') + ' <b>' + esc(tname(close.g.home)) + '</b>, ' + pc0(close.p) + '.' : '.'), cap(word(rows.length)) + ' games on ' + esc(T.day(d)) + '.']);
     return UI.section({ label: (o.label || 'Schedule') + ' <i>· ' + esc(T.day(d)) + '</i>', meta: eloAsof(B), head: head, right: o.right != null ? o.right : '<a class="tag" href="#/cbb/games/' + d + '">' + esc(T.day(d)) + ' ›</a>',
@@ -242,35 +265,37 @@
         { k: 'fav', l: 'Pick', get: function (r) { return r.fav ? abbr(r.fav) : ''; }, fmt: function (v, r) { return r.fav ? tl(r.fav, { px: 16, name: false, link: false }) : D; }, g: 'Elo forecast', tip: 'Elo’s favourite' },
         { k: 'p', l: 'Win %', num: 1, fmt: function (v) { return pc0(v); }, g: 'Elo forecast', tip: 'The favourite’s chance to win, before tip' },
         { k: 'sp', l: 'Margin', num: 1, fmt: spTxt, g: 'Elo forecast', tip: 'Elo’s expected margin for the favourite (negative = favoured by that many points)' },
+        { k: 'msc', l: 'Score', num: 1, get: function (r) { return r.md ? Math.abs(r.g.m5) : null; }, fmt: function (v, r) { return r.md ? '<span data-tip="' + esc(r.md.txt) + '">' + esc(r.md.sc) + '</span>' : D; }, g: 'Game model', tip: 'In-house model’s expected score (sorts by its margin)' },
+        { k: 'mtot', l: 'Total', num: 1, get: function (r) { return r.md ? r.g.tot : null; }, fmt: function (v, r) { return r.md ? String(r.md.tot) : D; }, g: 'Game model', tip: 'In-house model’s expected combined points' },
+        { k: 'mposs', l: 'Poss', num: 1, get: function (r) { return r.md ? r.g.poss : null; }, fmt: function (v, r) { return r.md && r.md.poss ? String(r.md.poss) : D; }, g: 'Game model', tip: 'Expected possessions per team' },
         { k: 'note', l: 'Event', fmt: function (v, r) { return '<span class="mu">' + esc(v || (r.g.n ? 'Neutral site' : '')) + '</span>'; } }
-      ] }) + '<p class="note">Elo forecasts as made, never graded. No market numbers.</p>' : UI.empty('', '') });
+      ] }) + '<p class="note">Elo and in-house model forecasts as made, never graded. No market numbers.</p>' : UI.empty('', '') });
   }
-  /* finals of one day as cards (the box files hold the scores after 18 Nov); n cards first, the rest on request */
+  /* finals of one day as cards, drawn from games.js alone (score, OT, top performer); box chunks load only on a game page. n cards first, the rest on request */
   function resultsSec(X, G, d, el, n) {
     var B = X.B, fl = (G._d[d] || []).filter(played).slice().sort(function (a, b) { return quality(b) - quality(a); });
-    var first = fl.slice(0, n || fl.length);
-    el.innerHTML = UI.section({ label: 'Results <i>· ' + esc(T.day(d)) + '</i>', meta: boxAsof(B, 'box scores thru '), head: 'Loading box scores…', body: UI.skel(200) });
     function draw(list) {
       if (!X.alive()) return;
-      var tops = list.map(function (g) { return top1(GC[g.gid]); }), best = tops.filter(Boolean).sort(function (a, b) { return b.gs - a.gs; })[0];
+      var tops = list.map(topOf), best = fl.map(topOf).filter(Boolean).sort(function (a, b) { return b.gs - a.gs; })[0];
       var miss = fl.filter(function (g) { return !score(g); }).length, more = fl.length - list.length;
       var head = best ? fit(['<b>' + esc(best.name) + '</b> (' + esc(abbr(best.s)) + ') had the day\'s best line: ' + line3(best) + '.', '<b>' + esc(best.name) + '</b> had the day\'s best line: ' + best.pts + ' points.']) : fl.length ? 'Box scores for these games are not in yet.' : 'No games on ' + esc(T.day(d)) + '.';
       el.innerHTML = UI.section({ label: 'Results <i>· ' + esc(T.day(d)) + '</i>', meta: boxAsof(B, 'box scores thru '), head: head,
         right: '<a class="tag" href="#/cbb/games/' + d + '">Scoreboard ›</a>',
         body: (list.length ? '<div class="ggr">' + list.map(function (g, i) { return card(g, tops[i]); }).join('') + '</div>' : UI.empty('', 'No finals on file.')) +
           (more > 0 ? '<button type="button" class="tag cbmore" style="margin-top:12px">Show all ' + fl.length + ' games</button>' : '') +
-          (miss ? '<p class="note">' + plural(miss, 'game') + ' on the schedule for this day ' + (miss === 1 ? 'has' : 'have') + ' no result on file (postponed, or not in the box feed yet).</p>' : '') });
+          (miss ? '<p class="note">' + plural(miss, 'game') + ' on this day ' + (miss === 1 ? 'is' : 'are') + ' awaiting a box score (not in the feed yet, or postponed).</p>' : '') +
+          (list.some(model) ? '<p class="note">Model lines are the in-house forecast made before tip, shown as made and never graded.</p>' : '') });
       var b = el.querySelector('.cbmore');
-      if (b) b.addEventListener('click', function () { b.disabled = true; b.textContent = 'Loading…'; loadGs(fl.map(function (g) { return g.gid; })).then(function () { draw(fl); }); });
+      if (b) b.addEventListener('click', function () { draw(fl); });
     }
-    loadGs(first.map(function (g) { return g.gid; })).then(function () { draw(first); });
+    draw(fl.slice(0, n || fl.length));
   }
   function card(g, top) {
-    var sc = score(g), Gm = sc && sc.G, hw = sc && sc.hs > sc.as;
+    var sc = score(g), hw = sc && sc.hs > sc.as, md = model(g);
     var row = function (s, v, won) { return '<div class="tr' + (won ? '' : ' lo') + '">' + tl(s, { px: 24, link: false }) + '<span class="sc">' + (v == null ? '' : v) + '</span></div>'; };
-    return '<div class="gcd" data-href="#/cbb/game/' + g.gid + '" style="--tca:' + (tcol(g.away) || 'var(--ln2)') + ';--tch:' + (tcol(g.home) || 'var(--ln2)') + '"><div class="gch"><span>' + (sc ? 'Final' + otTag(Gm && Gm.q) : 'No result') + '</span><span class="r">' + esc(g.note || (g.n ? 'Neutral site' : '')) + '</span></div>' +
+    return '<div class="gcd" data-href="#/cbb/game/' + g.gid + '" style="--tca:' + (tcol(g.away) || 'var(--ln2)') + ';--tch:' + (tcol(g.home) || 'var(--ln2)') + '"><div class="gch"><span>' + (sc ? 'Final' + otOf(g) : 'Awaiting box score') + '</span><span class="r">' + esc(g.note || (g.n ? 'Neutral site' : '')) + '</span></div>' +
       row(g.away, sc ? sc.as : null, sc && !hw) + row(g.home, sc ? sc.hs : null, sc && hw) +
-      '<div class="tp">' + (top ? pface(top.name, top.s, 22, { round: true }) + plink(top.h, top.name) + '<span class="s">' + line3(top) + '</span>' : '<span class="s">' + (sc ? 'Box score not in yet' : 'Not in the box feed') + '</span>') + '</div></div>';
+      '<div class="tp">' + (top ? pface(top.name, top.s, 22, { round: true }) + plink(top.h, top.name) + '<span class="s">' + line3(top) + '</span>' : '<span class="s">' + (sc ? 'Box score not in yet' : 'Not in the box feed') + '</span>') + '</div>' + (md ? '<div class="mdl" data-tip="' + MTIP + '">' + esc(md.txt) + '</div>' : '') + '</div>';
   }
   function topPanel(B) {
     var top = B.slugs.map(function (s) { return B.teams[s]; }).filter(function (t) { return t.adj && t.adj.net_rk; }).sort(function (a, b) { return a.adj.net_rk - b.adj.net_rk; }).slice(0, 10);
@@ -329,7 +354,7 @@
         ].concat(rkCols(B)) }) +
         '<p class="note">Early season: the adjusted ratings use only this season\'s games and are not shrunk, so they are wide and move a lot. Ranks in parentheses are out of ' + B.nT + '. Team ratings and Elo are college-only numbers.</p>' });
     function link() { var el = X.root.querySelector('#cbrl'); if (el) el.innerHTML = ST.conf ? '<a class="tag" href="' + cHref(ST.conf) + '">' + esc(ST.conf) + ' standings ›</a>' : ''; }
-    link();
+    link(); rowKeys(X.root, X.stops);
     var sel = X.root.querySelector('#cbrc'); if (sel) sel.addEventListener('change', function () { ST.conf = sel.value; UI.tableRows('cbrank', filt()); link(); });
   }
 
@@ -398,7 +423,9 @@
         { v: T.sg(a.net, 1), l: 'adj net', rank: a.net_rk, of: n, tone: T.cls(a.net, 0.5), href: '#/cbb/rankings', tip: 'In-house adjusted net per 100 possessions; early season, unshrunk' },
         { pre: 'Off', v: f1(a.o), rank: a.o_rk, of: n }, { pre: 'Def', v: f1(a.d), rank: a.d_rk, of: n, tip: 'Adjusted points allowed per 100 (lower is better)' }, { pre: 'Tempo', v: f1(a.t), rank: a.t_rk, of: n }
       ];
-      var nums2 = [{ pre: 'Elo', v: f1(e.r), rank: e.rk, of: n, tip: 'Elo rating as of ' + String(B.meta.elo_asof || '').slice(0, 10) }, { pre: 'SOS', v: f1(e.sos), rank: e.sos_rk, of: n, tip: 'Strength of schedule (Elo)' }];
+      var nums2 = [{ pre: 'Elo', v: f1(e.r), rank: e.rk, of: n, tip: 'Elo rating as of ' + String(B.meta.elo_asof || '').slice(0, 10) }, { pre: 'SOS', v: f1(e.sos), rank: e.sos_rk, of: n, tip: 'Strength of schedule (Elo)' }]
+        .concat(a.tt ? [{ pre: 'Game tempo', v: T.sg(a.tt.v, 1), rank: a.tt.rk, of: n, tip: 'Game model, tempo part: possessions this team adds to a game against the D1 average (1st = fastest games)' }] : [])
+        .concat(a.te ? [{ pre: 'Game scoring', v: T.sg(a.te.v, 1), rank: a.te.rk, of: n, tip: 'Game model, efficiency part: points per 100 possessions this team adds to each side of its games against the D1 average (1st = highest-scoring games)' }] : []);
       return page({ crumbs: [['Rankings', '#/cbb/rankings'], [t.conf, cHref(t.conf)], t.n], title: esc(t.full), sub: sub, lead: crest(slug, 92), nums: nums, nums2: nums2, tc: tcol(slug), wash: null, tabs: TTABS, tab: tab, base: tHref(slug) });
     };
     X.root.innerHTML = head([]) + '<div id="cbtm">' + UI.skel(360) + '</div>';
@@ -468,7 +495,7 @@
   }
   function pRow(h, P, B) {
     var t = P.tot || [0], a = advOf(P).a;
-    return { h: h, P: P, n: P.n, pos: posS(P), ptip: posTip(P), ht: P.ht, yr: P.yr, age: num(P.age) ? P.age : null, gp: t[0] || 0, gs: t[1], mpg: pg(t, 'min'), pts: pg(t, 'pts'), reb: pg(t, 'reb'), ast: pg(t, 'ast'), stl: pg(t, 'stl'), blk: pg(t, 'blk'), tov: pg(t, 'tov'),
+    return { h: h, P: P, n: P.n, pos: posS(P), ptip: posTip(P), ht: P.ht, yr: P.yr, age: num(P.age) ? P.age : null, bd1: P.bd1, gp: t[0] || 0, gs: t[1], mpg: pg(t, 'min'), pts: pg(t, 'pts'), reb: pg(t, 'reb'), ast: pg(t, 'ast'), stl: pg(t, 'stl'), blk: pg(t, 'blk'), tov: pg(t, 'tov'),
       fg: t[C.fga] ? t[C.fgm] / t[C.fga] * 100 : null, fg3: t[C.tpa] ? t[C.tpm] / t[C.tpa] * 100 : null, tpa: t[C.tpa], ft: t[C.fta] ? t[C.ftm] / t[C.fta] * 100 : null, ts: a.ts, efg: a.efg, usg: a.usg,
       net: P.r ? P.r.net : null, rk: P.rk || null, sd: P.r ? P.r.sd : null, poss: P.r ? P.r.poss : null };
   }
@@ -488,7 +515,7 @@
         { k: 'pos', l: 'Pos', fmt: function (v, r) { return v ? '<span class="ps"' + (r.ptip ? ' data-tip="' + esc(r.ptip) + '"' : '') + '>' + esc(v) + '</span>' : D; } },
         { k: 'ht', l: 'Ht', num: 1, fmt: function (v) { return ht(v) || D; } },
         { k: 'yr', l: 'Yr', num: 1, d: 0, tip: yrTip() },
-        { k: 'age', l: 'Age', num: 1, d: 1, tip: 'Only from verified birth dates; blank otherwise' },
+        { k: 'age', l: 'Age', num: 1, fmt: ageH, tip: AGE_TIP },
         { k: 'gp', l: 'GP', num: 1, d: 0 }, { k: 'mpg', l: 'MPG', num: 1, d: 1 },
         { k: 'pts', l: 'PTS', num: 1, d: 1, g: 'Per game' }, { k: 'reb', l: 'REB', num: 1, d: 1, g: 'Per game' }, { k: 'ast', l: 'AST', num: 1, d: 1, g: 'Per game' },
         { k: 'net', l: 'Rating', num: 1, fmt: function (v) { return T.sg(v, 1); }, heat: { mid: 0 }, g: SCALE, tip: 'Points per 100 possessions against an average D1 player (college scale)' },
@@ -570,19 +597,19 @@
       if (!P) { el.innerHTML = UI.empty('Advanced stats are not in this build', 'stats/cbb/players.js is missing.'); return; }
       var ks = P.adv_keys || AK0, ix = {}; ks.forEach(function (k, i) { ix[k] = i; });
       var all = Object.keys(P.players).map(function (h) {
-        var q = P.players[h], a = q.adv || [], o = { h: h, n: q.n, t: q.t, gp: q.tot ? q.tot[0] : 0, mpg: a[ix.mpg], age: num(q.age) ? q.age : null, q: q.q, net: q.r ? q.r.net : null, rk: q.rk || null, sd: q.r ? q.r.sd : null, poss: q.r ? q.r.poss : null, pb: q.pb, pb5: q.pb5, pbsd: q.pbsd, pos: q.pos, ptip: posTip(q) };
+        var q = P.players[h], a = q.adv || [], o = { h: h, n: q.n, t: q.t, gp: q.tot ? q.tot[0] : 0, mpg: a[ix.mpg], age: num(q.age) ? q.age : null, bd1: q.bd1, q: q.q, net: q.r ? q.r.net : null, rk: q.rk || null, sd: q.r ? q.r.sd : null, poss: q.r ? q.r.poss : null, pb: q.pb, pb5: q.pb5, pbsd: q.pbsd, pos: q.pos, ptip: posTip(q) };
         ks.forEach(function (k, i) { if (k !== 'mpg') o[k] = a[i]; }); o.p5 = pos5(o); o.g3 = o.p5 ? G3[o.p5] : posG(o.pos); return o;
       }).filter(function (r) { return r.gp > 0; });
       var filt = function () { return all.filter(function (r) { if (!base(r)) return false; if (ST.pq && !r.q) return false; var a = r.age; if (ST.page === '20' && !(a < 20)) return false; if (ST.page === '22' && !(a >= 20 && a < 22)) return false; if (ST.page === '23' && !(a >= 22)) return false; return true; }); };
       var nA = all.filter(function (r) { return num(r.age); }).length;
-      el.innerHTML = UI.section({ label: 'Advanced <i>· rates per 40 minutes</i>', meta: boxAsof(B, 'box thru '), head: fit(['Rates for every D1 player; ages only for the ' + nA + ' with a verified birth date.']), right: scaleTag(),
+      el.innerHTML = UI.section({ label: 'Advanced <i>· rates per 40 minutes</i>', meta: boxAsof(B, 'box thru '), head: fit(['Rates for every D1 player; ages for the ' + nA + ' with a birth date on file.']), right: scaleTag(),
         body: ctl(true) + '<div style="height:12px"></div>' + UI.table({ id: 'cbpladv', rows: filt(), sort: 'net', dense: true, limit: 60, href: function (r) { return phref(r.h); }, empty: 'No players match these filters.', cols: [
           { k: 'n', l: 'Player', st: 1, fmt: who }, team(), posCol,
-          { k: 'age', l: 'Age', num: 1, d: 1, tip: 'Only from verified birth dates; blank otherwise' }, { k: 'gp', l: 'GP', num: 1, d: 0 }, { k: 'mpg', l: 'MPG', num: 1, d: 1 },
+          { k: 'age', l: 'Age', num: 1, fmt: ageH, tip: AGE_TIP }, { k: 'gp', l: 'GP', num: 1, d: 0 }, { k: 'mpg', l: 'MPG', num: 1, d: 1 },
           { k: 'usg', l: 'USG%', num: 1, d: 1, g: 'Efficiency' }, { k: 'ts', l: 'TS%', num: 1, d: 1, g: 'Efficiency', heat: 'auto' }, { k: 'efg', l: 'eFG%', num: 1, d: 1, g: 'Efficiency' }, { k: 'fg3', l: '3P%', num: 1, d: 1, g: 'Efficiency' }, { k: 'tpar', l: '3PAr', num: 1, d: 1, g: 'Efficiency', tip: 'Share of shots from three' },
           { k: 'ast_pct', l: 'AST%', num: 1, d: 1, g: 'Rates' }, { k: 'tov_pct', l: 'TOV%', num: 1, d: 1, g: 'Rates' }, { k: 'orb_pct', l: 'ORB%', num: 1, d: 1, g: 'Rates' }, { k: 'drb_pct', l: 'DRB%', num: 1, d: 1, g: 'Rates' },
           { k: 'pts40', l: 'PTS', num: 1, d: 1, g: 'Per 40' }, { k: 'reb40', l: 'REB', num: 1, d: 1, g: 'Per 40' }, { k: 'ast40', l: 'AST', num: 1, d: 1, g: 'Per 40' }, { k: 'stl40', l: 'STL', num: 1, d: 1, g: 'Per 40' }, { k: 'blk40', l: 'BLK', num: 1, d: 1, g: 'Per 40' }
-        ].concat(rating).concat([{ k: 'sd', l: '±', num: 1, d: 1, g: SCALE, tip: 'Uncertainty of the rating (one standard error)' }]) }) + '<p class="note">Qualified = ' + esc(B.meta.qual || '') + '. Age filters leave out players without a verified birth date.</p>' });
+        ].concat(rating).concat([{ k: 'sd', l: '±', num: 1, d: 1, g: SCALE, tip: 'Uncertainty of the rating (one standard error)' }]) }) + '<p class="note">Qualified = ' + esc(B.meta.qual || '') + '. Age filters include one-source dates (dotted underline) and leave out players with no birth date.</p>' });
       wire(el, function () { UI.tableRows('cbpladv', filt()); });
     });
     function wire(e2, upd) {
@@ -613,7 +640,7 @@
           { k: 'n', l: 'Player', st: 1, fmt: function (v, r) { return '<span class="pnm">' + pface(r.n, r.t, 24, { round: true }) + plink(r.h, r.n) + '</span>'; } },
           { k: 'tm', l: 'Team', get: function (r) { return abbr(r.t); }, fmt: function (v, r) { return tl(r.t, { px: 18, name: false }); } },
           { k: 'pos', l: 'Pos', fmt: function (v) { return v ? '<span class="ps">' + esc(v) + '</span>' : D; } },
-          { k: 'age', l: 'Age', num: 1, d: 1, tip: 'Only from verified birth dates; blank otherwise' },
+          { k: 'age', l: 'Age', num: 1, fmt: ageH, tip: 'Age on draft day (25 Jun 2027) from a verified or one-source birth date (dotted underline). The model itself uses verified ages only.' },
           { k: 'ht', l: 'Ht', num: 1, fmt: function (v) { return ht(v) || D; } },
           { k: 'yr', l: 'Yr', num: 1, d: 0, tip: yrTip() },
           { k: 'p', l: 'Drafted', num: 1, fmt: pc0, heat: { seq: true, domain: [0, 1] }, g: 'Chance', tip: 'P(drafted), calibrated to the class total, not validated' },
@@ -644,13 +671,13 @@
     var B = X.B;
     X.root.innerHTML = page({ crumbs: ['Games'], title: 'Games', sub: '<span>Loading…</span>' }) + UI.skel(300);
     games(X, function (G) {
-      var thru = B.meta.through, last = G.dates.filter(function (d) { return d <= thru; }).pop() || G.dates[0];
-      var on = /^\d{4}-\d{2}-\d{2}$/.test(dArg || '') ? dArg : last, list = G._d[on] || [], fl = list.filter(played), ul = list.filter(function (g) { return !played(g); });
+      var thru = B.meta.through, last = G.dates.filter(function (d) { return d <= thru; }).pop() || G.dates[0], tdy = todayET();
+      var on = /^\d{4}-\d{2}-\d{2}$/.test(dArg || '') ? dArg : nextDay(G) || last, list = G._d[on] || [], fl = list.filter(played), ul = list.filter(function (g) { return !played(g); });
       var days = [], d = G.dates[0], end = G.dates[G.dates.length - 1], n = 0;
-      while (d && d <= end && n++ < 400) { var gs = G._d[d] || []; days.push({ d: d, href: '#/cbb/games/' + d, kind: gs.length ? (d <= thru ? 'final' : 'next') : 'none', tip: gs.length ? T.day(d) + ': ' + plural(gs.length, 'game') : '' }); d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10); }
+      while (d && d <= end && n++ < 400) { var gs = G._d[d] || []; days.push({ d: d, href: '#/cbb/games/' + d, kind: gs.length ? (d <= thru || d < tdy ? 'final' : 'next') : 'none', tip: gs.length ? T.day(d) + ': ' + plural(gs.length, 'game') : '' }); d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10); }
       var prevD = G.dates.filter(function (x) { return x < on; }).pop(), nextD = G.dates.filter(function (x) { return x > on; })[0];
       var sub = '<span>' + esc(T.dayY(on)) + '</span><span class="m">' + (fl.length ? plural(fl.length, 'final') : '') + (fl.length && ul.length ? ' · ' : '') + (ul.length ? ul.length + ' to play' : '') + (!list.length ? 'no games' : '') + '</span>';
-      X.root.innerHTML = page({ crumbs: [['Games', '#/cbb/games'], T.day(on)], title: 'Games', sub: sub, right: on !== last ? '<a class="tag am" href="#/cbb/games">Latest results</a>' : '' }) +
+      X.root.innerHTML = page({ crumbs: [['Games', '#/cbb/games'], T.day(on)], title: 'Games', sub: sub, right: on !== last ? '<a class="tag am" href="#/cbb/games/' + last + '">Latest results</a>' : '' }) +
         UI.rail({ days: days, on: on, prev: prevD ? '#/cbb/games/' + prevD : null, next: nextD ? '#/cbb/games/' + nextD : null }) + '<div id="cbgm"></div><div id="cbgu"></div>';
       if (ul.length) X.root.querySelector('#cbgu').innerHTML = slateSec(B, G, on, { label: 'Schedule', right: '', limit: 60 });
       if (!list.length) X.root.querySelector('#cbgm').innerHTML = UI.section({ label: 'Games <i>· ' + esc(T.day(on)) + '</i>', meta: boxAsof(B), head: 'No D1 games on ' + esc(T.dayY(on)) + '.', body: UI.empty('Off day', nextD ? 'Next games: <a class="am" href="#/cbb/games/' + nextD + '">' + esc(T.day(nextD)) + '</a>.' : '') });
@@ -672,7 +699,7 @@
       if (!Gm && g.st !== 'final') { (played(g) ? noBox : upcoming)(X, g, title); return; }
       var tab = T.tab(tabArg, GTABS), R = { g: g, Gm: Gm, hs: Gm ? Gm.hs : g.hs, as: Gm ? Gm.as : g.as };
       X.root.innerHTML = page({ crumbs: [['Games', '#/cbb/games/' + g.date], title], title: esc(tname(g.away) + (g.n ? ' vs ' : ' at ') + tname(g.home)), sub: '<span>' + esc(T.dayY(g.date)) + '</span>' + (g.note ? '<span class="m">' + esc(g.note) + '</span>' : g.n ? '<span class="m">Neutral site</span>' : ''), tabs: Gm ? GTABS : null, tab: tab, base: '#/cbb/game/' + g.gid }) +
-        hero(R) + '<div id="cbgb"></div>';
+        hero(R) + (model(g) ? '<p class="note cbml" data-tip="' + MTIP + '">' + esc(model(g).txt) + ' <span>· before tip, as made</span></p>' : '') + '<div id="cbgb"></div>';
       var b = X.root.querySelector('#cbgb');
       if (!Gm) { b.innerHTML = UI.section({ label: 'Box score', meta: UI.asof(g.date), head: 'The box score for this game is not on file.', body: UI.empty('', 'Final score only.') }); return; }
       if (tab === 'overview') gOverview(X, b, R); else if (tab === 'box') b.innerHTML = gBox(R); else gShots(X, b, R);
@@ -758,10 +785,10 @@
   }
   function noBox(X, g, title) {
     X.root.innerHTML = page({ crumbs: [['Games', '#/cbb/games/' + g.date], title], title: esc(tname(g.away) + (g.n ? ' vs ' : ' at ') + tname(g.home)), sub: '<span>' + esc(T.dayY(g.date)) + '</span>' }) +
-      UI.section({ label: 'Result', meta: boxAsof(X.B, 'box scores thru '), head: 'No result on file for this game.', body: UI.empty('Not in the box feed', 'It may have been postponed or cancelled, or the feed has not caught up.') });
+      UI.section({ label: 'Result', meta: boxAsof(X.B, 'box scores thru '), head: 'Awaiting the box score for this game.', body: UI.empty('Awaiting box score', 'The feed has not caught up, or the game was postponed or cancelled.') + (model(g) ? '<p class="note cbml" data-tip="' + MTIP + '">' + esc(model(g).txt) + ' <span>· before tip, as made</span></p>' : '') });
   }
   function upcoming(X, g, title) {
-    var B = X.B, e = elo(g);
+    var B = X.B, e = elo(g), md = model(g);
     var side = function (s, Tf) {
       var t = tm(s);
       if (!t) return UI.card({ body: '<div class="uph">' + crest(s, 48) + '<div><h3>' + esc(tname(s)) + '</h3><div class="mu mono sm">Not a D1 team</div></div></div>' });
@@ -774,6 +801,9 @@
       '<div class="fcl mono sm mu"><span>' + esc(abbr(g.home)) + ' ' + pc0(g.p) + '</span><span>' + esc(abbr(g.away)) + ' ' + pc0(1 - g.p) + '</span></div></div>' : UI.empty('No forecast', '');
     X.root.innerHTML = page({ crumbs: [['Games', '#/cbb/games/' + g.date], title], title: esc(tname(g.away) + (g.n ? ' vs ' : ' at ') + tname(g.home)), sub: '<span>' + esc(T.dayY(g.date)) + (tip(g.tip) ? ' · ' + esc(tip(g.tip)) + ' ET' : played(g) ? '' : ' · time TBA') + '</span>' + (g.note ? '<span class="m">' + esc(g.note) + '</span>' : g.n ? '<span class="m">Neutral site</span>' : '') }) +
       UI.section({ label: 'Elo forecast', meta: eloAsof(B), head: e ? fit(['Elo gives <b>' + esc(tname(e.fav)) + '</b> a ' + pc0(e.p) + ' chance' + (num(e.sp) ? ', expected margin ' + spTxt(e.sp).replace(MIN, '') + ' points.' : '.')]) : 'No forecast for this game.', body: fc + '<p class="note">Elo forecast as made before tip; never graded. No market numbers.</p>' }) +
+      (md ? UI.section({ label: 'Game model <i>· expected score</i>', meta: UI.asof(B.meta.gm && B.meta.gm.asof, 'ratings as of '), head: esc(md.txt) + '.',
+        body: UI.inums([{ v: md.w + '–' + md.l, l: 'margin ' + f1(Math.abs(g.m5)), tip: 'Expected score from the model margin and total' }, { pre: 'Total', v: f1(g.tot), tip: 'Expected combined points' }, md.poss ? { pre: 'Possessions', v: f1(g.poss), tip: 'Expected possessions per team' } : null], { size: 'sm' }) +
+          '<p class="note">In-house model from today’s adjusted ratings' + (g.n ? '' : ', with home court') + '; it does not know about absences until the previous box score is in. Shown as made, never graded.</p>' }) : '') +
       '<div id="cbup">' + UI.skel(160) + '</div>';
     Promise.all([d1(g.away) ? T.statsCBBT(g.away) : null, d1(g.home) ? T.statsCBBT(g.home) : null]).then(function (r) {
       if (!X.alive()) return;
@@ -831,8 +861,8 @@
   function pHeader(X) {
     var B = X.B, P = X.P, tot = P.tot || [0], s = X.s, bits = [], A = advOf(P).a;
     bits.push(tl(s, { px: 22, name: 'full' }));
-    var b = [posL(P), ht(P.ht), P.wt ? P.wt + ' lb' : '', num(P.yr) ? 'Yr ' + P.yr : '', num(P.age) ? 'age ' + T.fx(P.age, 1) : '', P.home || ''].filter(Boolean);
-    bits.push('<span class="m">' + b.map(function (x) { return esc(x).replace(/ /g, '&nbsp;'); }).join(' · ') + '</span>');
+    var b = [posL(P), ht(P.ht), P.wt ? P.wt + ' lb' : '', num(P.yr) ? 'Yr ' + P.yr : '', num(P.age) ? { h: 'age&nbsp;' + ageH(P.age, P) } : '', P.home || ''].filter(Boolean);
+    bits.push('<span class="m">' + b.map(function (x) { return x.h || esc(x).replace(/ /g, '&nbsp;'); }).join(' · ') + '</span>');
     var rec = recTxt(P.rec); if (rec) bits.push('<span class="m" data-tip="Best recruiting rank (247 composite)">' + esc(rec.replace(/^(\d)-star/, '$1-star recruit')) + '</span>');
     if (P.from) bits.push('<span class="m">from&nbsp;' + (tm(P.from) ? tl(P.from, { px: 16 }) : esc(P.from)) + '</span>');
     var nums = [];
@@ -946,10 +976,14 @@
       '.v-cbb .dnotes { margin: 0 0 14px; padding-left: 18px; font: 12.5px/1.55 var(--sans); color: var(--mu); max-width: 980px; } .v-cbb .dnotes li:first-child { color: var(--tx2); }',
       '.v-cbb .dpk { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; } .v-cbb .dpk b { font: 600 12.5px var(--mono); min-width: 22px; text-align: right; } .v-cbb .dpk svg { display: block; flex: none; }',
       '.v-cbb .cbfc { display: grid; gap: 10px; max-width: 560px; } .v-cbb .cbfc .fct { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .v-cbb .cbfc .fp { font: 600 30px/1 var(--mono); letter-spacing: -.03em; }',
+      '.a1 { text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 3px; cursor: help; }',
       '.v-cbb .cbpb { height: 8px; } .v-cbb .cbfc .fcl { display: flex; justify-content: space-between; }',
       '.v-cbb .gh .sd > .crest { flex: none; }',
+      '.v-cbb .gcd .mdl { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--ln); font: 10.5px/1.3 var(--mono); color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+      '.v-cbb .cbml { margin: 10px 0 0; font-family: var(--mono); } .v-cbb .cbml span { color: var(--dim); }',
+      '.v-cbb tr[data-href]:focus-visible { outline: 1px solid var(--am); outline-offset: -1px; }',
       '@media (max-width: 760px) {',
-      '  .v-cbb table.grid :is(th, td):is([data-k="note"], [data-k="te"], [data-k="pw"], [data-k="ncaa"], [data-k="from"], [data-k="rec"], [data-k="yr"], [data-k="stl"], [data-k="blk"], [data-k="tov"], [data-k="efg"], [data-k="sd"], [data-k="pace"], [data-k="p_lot"], [data-k="val3_d"], [data-k="gs"], [data-k="elo"], [data-k="pcw"], [data-k="creg"]) { display: none; }',
+      '  .v-cbb table.grid :is(th, td):is([data-k="note"], [data-k="mposs"], [data-k="te"], [data-k="pw"], [data-k="ncaa"], [data-k="from"], [data-k="rec"], [data-k="yr"], [data-k="stl"], [data-k="blk"], [data-k="tov"], [data-k="efg"], [data-k="sd"], [data-k="pace"], [data-k="p_lot"], [data-k="val3_d"], [data-k="gs"], [data-k="elo"], [data-k="pcw"], [data-k="creg"]) { display: none; }',
       '  .v-cbb .dpk svg { width: 64px; }',
       '}'
     ].join('\n');

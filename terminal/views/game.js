@@ -81,6 +81,11 @@
     '.v-game .bxt tfoot td { border-top: 1px solid var(--ln2); border-bottom: 0; color: var(--tx); font-weight: 600; height: 34px; }',
     '.v-game .bxt td.up { color: var(--up); } .v-game .bxt td.dn { color: var(--dn); }',
     '.v-game .bxs + .bxs { margin-top: 34px; }',
+    /* pregame simulation (round 4): expected values under the actual ones, the margin strip, surprises */
+    '.v-game .bxt td .xp { display: block; font: 10.5px/1.15 var(--mono); font-weight: 400; color: var(--mu); }',
+    '.v-game .bxt td.sp .tag { vertical-align: 0; }',
+    '.v-game .sms svg { display: block; width: 100%; } .v-game .sms text { font: 10px var(--mono); fill: var(--mu); } .v-game .sms text.fm { font-weight: 600; fill: var(--tx); }',
+    '.v-game .pfr .gsc.up { color: var(--up); } .v-game .pfr .gsc.dn { color: var(--dn); }',
     /* matchup paired bars (M5) */
     '.v-game .mx { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr) 128px minmax(0, 1fr) minmax(96px, auto); align-items: center; gap: 7px 12px; font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }',
     '.v-game .mx .gl { grid-column: 1 / -1; font: 700 9.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mu); border-bottom: 1px solid var(--ln); padding: 14px 0 5px; text-align: center; }',
@@ -474,12 +479,100 @@
       return '<div class="pfr"' + (T.phref(p.pid) ? ' data-href="' + T.phref(p.pid) + '"' : '') + '>' + UI.face({ id: p.pid, n: p.name, t: tri }, 40, { round: true, logo: false }) + '<div style="min-width:0"><div class="nm">' + T.plink(p.pid, p.name) + '</div><div class="sl">' + p.pts + ' PTS · ' + p.reb + ' REB · ' + p.ast + ' AST' + (p.stl >= 2 ? ' · ' + p.stl + ' STL' : '') + (p.blk >= 2 ? ' · ' + p.blk + ' BLK' : '') + '</div><div class="sl">' + p.fgm + '/' + p.fga + ' FG · ' + p.tpm + '/' + p.tpa + ' 3P · ' + Math.round(p.min) + ' min · ' + T.sg(p.pm, 0) + '</div></div><div class="gsc">' + p.gs.toFixed(1) + '<small>GMSC</small></div></div>';
     }).join('') + '</div>';
   }
+  /* ---------- pregame simulation (round 4; stats/sim/, schema in stats/sim/SCHEMA.md) ----------
+     Loaded only when a finished game's page opens: games.js once (index + margin distributions), then the game's chunk.
+     A game with no simulation resolves null and the page renders exactly as before. Described, never graded. */
+  var SIMC = {}, SIMX = null, SIML = {}, BXE = /[?&]exp=1\b/.test(location.search);   // BXE: the Box tab's Expected toggle (kept for the session; ?exp=1 opens with it on)
+  window.HS_SIMC = function (k, obj) { Object.keys(obj).forEach(function (id) { SIMC[id] = obj[id]; }); };
+  function simLoad(gid) {
+    var n = parseInt(gid, 10); if (isNaN(n) || !T.src) return Promise.resolve(null);
+    var rev = T.rev ? T.rev() : '';
+    SIMX = SIMX || T.src('stats/sim/games.js', rev).then(function () { return window.HS_SIM || null; }, function () { SIMX = null; return null; });
+    return SIMX.then(function (X) {
+      var g = X && X.games && X.games[gid]; if (!g) return null;
+      var path = 'stats/sim/c' + ('0' + n % 32).slice(-2) + '.js';
+      SIML[path] = SIML[path] || T.src(path, rev).then(function () { return true; }, function () { delete SIML[path]; return false; });
+      return SIML[path].then(function () { var p = SIMC[gid]; return p ? { g: g, p: p, meta: X.meta || {} } : null; });
+    }).catch(function () { return null; });
+  }
+  /* compact cumulative histogram -> c[i] (0..S); see SCHEMA.md */
+  function simCdf(str) {
+    var out = [], c = 0, i = 0, v, k = function (ch) { var x = ch.charCodeAt(0); return x - 40 - (x > 92 ? 1 : 0); };
+    while (i < str.length) { if (str.charAt(i) === '~') { v = 85 * k(str.charAt(i + 1)) + k(str.charAt(i + 2)); i += 3; } else { v = k(str.charAt(i)); i++; } c += v; out.push(c); }
+    return out;
+  }
+  /* share of simulations (0-100) at or below value v; first = the value of the first step */
+  function simPct(str, S, v, first) { var c = simCdf(str || ''); if (!c.length || v == null) return null; var i = Math.round(v) - (first || 0); return i < 0 ? 0 : i >= c.length ? 100 : 100 * c[i] / S; }
+  function pctTxt(p) { return p == null ? D : p > 99.5 ? '>99th' : p < 0.5 ? '<1st' : ord(Math.round(p)); }
+  function simLabel(S) { return (S && S.meta && S.meta.label) || 'pregame simulation, 50,000 runs, box stats only'; }
+  function simRuns(S) { var n = S && S.meta && S.meta.nsim; return n ? n.toLocaleString('en-US') : '50,000'; }
+  /* rotation players of both teams with a simulation row and >= 10 expected minutes: actual points against the simulation */
+  function simRows(r, S) {
+    var out = [];
+    [r.away, r.home].forEach(function (tri) {
+      boxRows(r.G, tri).forEach(function (x) {
+        var s = S.p[x.pid]; if (!s || !(x.min > 0) || s[0] < 100) return;
+        var hi = simPct(s[13], 1000, x.pts), lo = x.pts > 0 ? simPct(s[13], 1000, x.pts - 1) : 0; if (hi == null) return;
+        out.push({ x: x, s: s, pct: hi, lo: lo, mid: (hi + lo) / 2 });
+      });
+    });
+    return out;
+  }
+  function simSurprises(r, S) {
+    var all = simRows(r, S), over = all.slice().sort(function (a, b) { return b.mid - a.mid || b.x.pts - a.x.pts; }).slice(0, 3);
+    var under = all.filter(function (a) { return over.indexOf(a) < 0; }).sort(function (a, b) { return a.mid - b.mid || a.x.pts - b.x.pts; }).slice(0, 3);
+    return { over: over, under: under };
+  }
+  function simSurpList(title, list, tone) {
+    return '<div><h3 class="pfh">' + title + '</h3><div class="pfl">' + list.map(function (a) {
+      var p = a.x, href = T.phref(p.pid);
+      return '<div class="pfr"' + (href ? ' data-href="' + href + '"' : '') + '>' + UI.face({ id: p.pid, n: p.name, t: p.tri }, 40, { round: true, logo: false }) + '<div style="min-width:0"><div class="nm">' + T.plink(p.pid, p.name) + '</div><div class="sl">' + p.pts + ' PTS · expected ' + (a.s[1] / 10).toFixed(1) + '</div><div class="sl">' + Math.round(p.min) + ' min · expected ' + (a.s[0] / 10).toFixed(0) + '</div></div><div class="gsc ' + tone + '" data-tip="Share of simulations in which he scored ' + p.pts + ' or fewer: ' + a.pct.toFixed(1) + '%">' + pctTxt(a.pct) + '<small>PCTILE</small></div></div>';
+    }).join('') + '</div></div>';
+  }
+  /* simulated home-margin distribution in five-point bins, the actual final margin marked */
+  function simStrip(S, r, w) {
+    var b = S.g[7], n = b.length, am = Math.max(-72, Math.min(72, r.hs - r.as)), ab = Math.max(0, Math.min(n - 1, Math.round(am / 5) + 14)), lo = 0, hi = n - 1, k, s = '';
+    while (lo < ab && b[lo] < 15) lo++; while (hi > ab && b[hi] < 15) hi--;   /* drop empty tails (under 0.15% a bin) */
+    var Hh = 92, top = 22, base = 72, pl = 1, bw = (w - 2) / (hi - lo + 1), mx = Math.max.apply(null, b) || 1;
+    var X = function (m) { return pl + ((m + 72.5) / 5 - lo) * bw; };
+    for (k = lo; k <= hi; k++) {
+      var c = 5 * k - 70, h = Math.max(b[k] ? 1 : 0, (base - top) * b[k] / mx);
+      s += '<rect x="' + (pl + (k - lo) * bw + 0.5).toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + (c > 0 ? HC : c < 0 ? AC : 'var(--mu)') + '" opacity="' + (k === ab ? 1 : 0.5) + '"><title>' + (c === 0 ? 'Within 2 points either way' : (c > 0 ? r.home : r.away) + ' wins, margin ' + (Math.abs(c) - 2) + ' to ' + (Math.abs(c) + 2)) + ': ' + (b[k] / 100).toFixed(1) + '% of simulations</title></rect>';
+      if (c % 10 === 0 && (bw >= 14 || c % 20 === 0)) s += '<text x="' + X(c).toFixed(1) + '" y="' + (base + 13) + '" text-anchor="middle">' + Math.abs(c) + '</text>';
+    }
+    var xm = X(S.g[0] / 10), xa = X(am), right = xa > w / 2;
+    s += '<line x1="0" x2="' + w + '" y1="' + (base + 0.5) + '" y2="' + (base + 0.5) + '" stroke="var(--ln2)"/>';
+    if (xm > 0 && xm < w) s += '<line x1="' + xm.toFixed(1) + '" x2="' + xm.toFixed(1) + '" y1="' + top + '" y2="' + base + '" stroke="var(--mu)" stroke-dasharray="2 3"><title>Simulation average: ' + r.home + ' ' + T.sg(S.g[0] / 10, 1) + '</title></line>';
+    s += '<line x1="' + xa.toFixed(1) + '" x2="' + xa.toFixed(1) + '" y1="14" y2="' + base + '" stroke="var(--tx)" stroke-width="1.5"/>' +
+      '<text class="fm" x="' + (xa + (right ? -5 : 5)).toFixed(1) + '" y="11" text-anchor="' + (right ? 'end' : 'start') + '">FINAL ' + (am > 0 ? r.home : r.away) + ' +' + Math.abs(r.hs - r.as) + '</text>';
+    return '<svg viewBox="0 0 ' + w + ' ' + Hh + '" height="' + Hh + '" role="img" aria-label="Simulated margin distribution with the final margin marked">' + s + '</svg>';
+  }
+  function simSection(r, S) {
+    var out = { html: '', mount: null }; if (!S || !r.G) return out;
+    var su = simSurprises(r, S), am = r.hs - r.as, mp = simPct(S.g[8], 1000, Math.max(-70, Math.min(70, am)), -70), q = r.G.q && r.G.q[0] && r.G.q[0].length >= 2 && r.G.q[1] && r.G.q[1].length >= 2 ? r.G.q : null;
+    var wentOT = q && q[0].length > 4, h1 = q ? q[0][0] + q[0][1] - q[1][0] - q[1][1] : null;
+    var stats = '<div class="fstats"><span>Simulation average <b>' + r.home + ' ' + T.sg(S.g[0] / 10, 1) + '</b></span><span>Overtime chance <b>' + (S.g[4] / 10).toFixed(1) + '%</b>' + (wentOT ? ' (it went to overtime)' : '') + '</span>' +
+      (h1 != null ? '<span>First half: expected <b>' + r.home + ' ' + T.sg(S.g[5] / 10, 1) + '</b>, actual <b>' + r.home + ' ' + T.sg(h1, 0) + '</b></span>' : '') + '</div>';
+    var mcard = UI.card({ title: 'Simulated margin', meta: simRuns(S) + ' runs', cls: 'simc', body: '<div class="sms"></div>' +
+      '<p class="cap"><b>' + r.home + '\'s final margin ' + T.sg(am, 0) + ': ' + pctTxt(mp) + ' percentile of simulations</b> (the share that ended at or below it). Bars are five-point bins; the dashed line is the simulation average.</p>' + stats +
+      '<div style="margin-top:10px">' + UI.legend([[r.home + ' wins', HC], [r.away + ' wins', AC]]) + '</div>' });
+    var scard = su.over.length ? UI.card({ title: 'Biggest surprises', meta: 'points · 10+ expected minutes', cls: 'simc', body: '<div class="pf2">' + simSurpList('Over', su.over, 'up') + simSurpList('Under', su.under, 'dn') + '</div>' }) : '';
+    var o = su.over[0], u = su.under[0], head;
+    var ot = (o && o.lo > 99.5 ? 'over 99' : o ? Math.round(o.lo) : 0) + '% of simulations';
+    head = o ? fit('<b>' + T.esc(o.x.name) + '</b>\'s ' + o.x.pts + ' points topped ' + ot + '; the margin sat at the ' + pctTxt(mp) + ' percentile.', '<b>' + T.esc(short(o.x.name)) + '</b>\'s ' + o.x.pts + ' points topped ' + ot + '; the margin sat at the ' + pctTxt(mp) + ' percentile.', '<b>' + T.esc(o.x.name) + '</b>\'s ' + o.x.pts + ' points topped ' + ot + '.') : 'The final margin landed at the ' + pctTxt(mp) + ' percentile of simulations.';
+    out.html = UI.section({ label: 'Pregame simulation <i>· ' + simRuns(S) + ' runs, box stats only</i>', meta: UI.asof(r.date, 'before tip-off '), head: head,
+      body: '<div class="ov2">' + scard + mcard + '</div><p class="cap">From the ' + T.esc(simLabel(S)) + ': each run plays the game out from the ratings and expected minutes as they stood before tip-off. Percentile = share of runs at or below what happened. A description of the night, not a grade.</p>' });
+    out.mount = function (root) { var el = root.querySelector('.sms'); return el ? UI.mount(el, function (w) { return simStrip(S, r, w); }) : null; };
+    return out;
+  }
+
   /* ---------- box score (M4): faces, starters / bench, minutes bars, team bests, sortable, team colour ---------- */
   var BXC = [
     ['min', 'Min'], ['pts', 'Pts', 1], ['reb', 'Reb', 1], ['ast', 'Ast', 1], ['stl', 'Stl'], ['blk', 'Blk'], ['tov', 'Tov'],
     ['fgm', 'FG'], ['tpm', '3P'], ['ftm', 'FT'], ['ts', 'TS%'], ['pm', '+/−'], ['gs', 'GmSc', 1]   /* third field: underline the team's single best (round 3: four columns, no ties) */
   ];
   var BXS = {};   // sort state per team: {k, asc}
+  var BXX = { min: 0, pts: 1, reb: 2, ast: 3, tpm: 4 }, BXP = ['sp', 'Pts pct'];   // Expected mode: sim row index per column; the points-percentile column
   function bxVal(k, x) { return k === 'fgm' ? x.fgm + x.fga / 1000 : k === 'ftm' ? x.ftm + x.fta / 1000 : k === 'tpm' ? x.tpm + x.tpa / 1000 : x[k]; }
   function bxCell(k, x, best) {
     var v = x[k], cls = [k === 'pts' ? 'pts' : ''], t;
@@ -491,32 +584,36 @@
     else if (k === 'ts') t = v == null ? '<span class="dim">' + D + '</span>' : v.toFixed(0);
     else if (k === 'pm') { t = v == null ? '' : T.sg(v, 0); cls.push(T.cls(v)); }
     else if (k === 'gs') t = v == null ? '' : v.toFixed(1);
+    else if (k === 'sp') { t = v == null ? '<span class="dim">' + D + '</span>' : '<span class="tag' + (v >= 90 ? ' up' : v <= 10 ? ' dn' : '') + '">' + pctTxt(v) + '</span>'; cls.push('sp'); }
     else t = v == null ? '' : String(v);
+    if (x.sx !== undefined && BXX[k] != null) t += '<span class="xp">' + (x.sx ? (x.sx[BXX[k]] / 10).toFixed(1) : D) + '</span>';   /* Expected: the simulation's pregame mean under the actual */
     cls = cls.filter(Boolean);
     return '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + t + '</td>';
   }
-  function boxRowHtml(x, best, pos) {
+  function boxRowHtml(x, best, pos, cols) {
     var dd = ['pts', 'reb', 'ast', 'stl', 'blk'].filter(function (k) { return x[k] >= 10; }).length;
     var badge = dd >= 3 ? '<span class="dd" data-tip="Triple-double">TD</span>' : dd === 2 ? '<span class="dd" data-tip="Double-double">DD</span>' : '';
     var href = T.phref(x.pid);
     return '<tr' + (href ? ' data-href="' + href + '"' : '') + '><td class="pl"><span>' + UI.face({ id: x.pid, n: x.name, t: x.tri }, 30, { round: true, logo: false }) + T.plink(x.pid, x.name) + (pos ? '<small>' + pos + '</small>' : '') + badge + '</span></td>' +
-      BXC.map(function (c) { return bxCell(c[0], x, best); }).join('') + '</tr>';
+      (cols || BXC).map(function (c) { return bxCell(c[0], x, best); }).join('') + '</tr>';
   }
   function boxTable(r, tri, rows) {
     var played = rows.filter(function (x) { return x.min > 0; }), dnp = rows.filter(function (x) { return !(x.min > 0); }), tot = teamTot(played);
     var L = T.statsNow(), pos = function (x) { var p = L && L.players && L.players[x.pid]; return p ? p.pos5 || p.pos || '' : ''; };
     var best = {}; BXC.forEach(function (c) { if (!c[2]) return; var k = c[0]; played.forEach(function (x) { var v = x[k]; if (v == null) return; if (best[k] == null || v > best[k]) { best[k] = v; best['n_' + k] = 1; } else if (v === best[k]) best['n_' + k]++; }); });
-    var st = BXS[r.gid + tri], body = '';
+    var S = BXE && r.S ? r.S : null, cols = S ? BXC.slice(0, 2).concat([BXP], BXC.slice(2)) : BXC;
+    if (S) played.forEach(function (x) { x.sx = S.p[x.pid] || null; x.sp = x.sx ? simPct(x.sx[13], 1000, x.pts) : null; });
+    var st = BXS[r.gid + tri], body = ''; if (st && st.k === 'sp' && !S) st = null;
     if (st) {
       var srt = played.slice().sort(function (a, b) { var va = bxVal(st.k, a), vb = bxVal(st.k, b); va = va == null ? -1e9 : va; vb = vb == null ? -1e9 : vb; return st.asc ? va - vb : vb - va; });
-      body = srt.map(function (x) { return boxRowHtml(x, best, pos(x)); }).join('');
+      body = srt.map(function (x) { return boxRowHtml(x, best, pos(x), cols); }).join('');
     } else {
-      var grp = function (lab, list) { return list.length ? '<tr class="grp"><td class="pl">' + lab + '</td><td colspan="' + BXC.length + '"></td></tr>' + list.map(function (x) { return boxRowHtml(x, best, pos(x)); }).join('') : ''; };
+      var grp = function (lab, list) { return list.length ? '<tr class="grp"><td class="pl">' + lab + '</td><td colspan="' + cols.length + '"></td></tr>' + list.map(function (x) { return boxRowHtml(x, best, pos(x), cols); }).join('') : ''; };
       body = grp('Starters', played.filter(function (x) { return x.starter; })) + grp('Bench', played.filter(function (x) { return !x.starter; }).sort(function (a, b) { return b.min - a.min; }));
     }
     /* sortable headers are buttons (keyboard + aria-sort); Player restores starters / bench */
-    var head = '<tr><th scope="col" class="pl' + (st ? '' : ' on') + '" data-tip="Starters, then bench by minutes"><button type="button" class="thb" data-bk="" data-tri="' + tri + '">Player</button></th>' + BXC.map(function (c) { var on = st && st.k === c[0]; return '<th scope="col" aria-sort="' + (on ? (st.asc ? 'ascending' : 'descending') : 'none') + '"' + (on ? ' class="on' + (st.asc ? ' asc' : '') + '"' : '') + (c[0] === 'gs' ? ' data-tip="Game score (Hollinger), simplified: no offensive-rebound or foul terms"' : c[0] === 'ts' ? ' data-tip="True shooting %"' : '') + '><button type="button" class="thb" data-bk="' + c[0] + '" data-tri="' + tri + '">' + c[1] + '</button></th>'; }).join('') + '</tr>';
-    var foot = '<tr><td class="pl">Team</td>' + BXC.map(function (c) { var k = c[0]; return '<td>' + (k === 'min' ? Math.round(tot.min) : k === 'fgm' ? tot.fgm + '-' + tot.fga : k === 'tpm' ? tot.tpm + '-' + tot.tpa : k === 'ftm' ? tot.ftm + '-' + tot.fta : k === 'ts' ? (tot.ts == null ? D : tot.ts.toFixed(1)) : k === 'pm' || k === 'gs' ? '' : tot[k]) + '</td>'; }).join('') + '</tr>';
+    var head = '<tr><th scope="col" class="pl' + (st ? '' : ' on') + '" data-tip="Starters, then bench by minutes"><button type="button" class="thb" data-bk="" data-tri="' + tri + '">Player</button></th>' + cols.map(function (c) { var on = st && st.k === c[0]; return '<th scope="col" aria-sort="' + (on ? (st.asc ? 'ascending' : 'descending') : 'none') + '"' + (on ? ' class="on' + (st.asc ? ' asc' : '') + '"' : '') + (c[0] === 'sp' ? ' data-tip="Share of the pregame simulations in which he scored this many points or fewer"' : c[0] === 'gs' ? ' data-tip="Game score (Hollinger), simplified: no offensive-rebound or foul terms"' : c[0] === 'ts' ? ' data-tip="True shooting %"' : '') + '><button type="button" class="thb" data-bk="' + c[0] + '" data-tri="' + tri + '">' + c[1] + '</button></th>'; }).join('') + '</tr>';
+    var foot = '<tr><td class="pl">Team</td>' + cols.map(function (c) { var k = c[0]; return '<td>' + (k === 'min' ? Math.round(tot.min) : k === 'fgm' ? tot.fgm + '-' + tot.fga : k === 'tpm' ? tot.tpm + '-' + tot.tpa : k === 'ftm' ? tot.ftm + '-' + tot.fta : k === 'ts' ? (tot.ts == null ? D : tot.ts.toFixed(1)) : k === 'pm' || k === 'gs' || k === 'sp' ? '' : tot[k]) + '</td>'; }).join('') + '</tr>';
     return '<div class="bxw"><table class="bxt"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
       (dnp.length ? '<p class="note">Did not play: ' + dnp.map(function (x) { return T.plink(x.pid, x.name); }).join(', ') + '.</p>' : '');
   }
@@ -794,7 +891,7 @@
   /* ---------- tabs ---------- */
   function tabOverview(r, L, fmode) {
     var G = r.G, out = { html: '', mount: [] };
-    if (!G) { out.html = UI.section({ label: 'Box score', meta: UI.asof(r.date), head: 'Final: ' + T.esc(city(r.away)) + ' ' + r.as + ', ' + T.esc(city(r.home)) + ' ' + r.hs + '.', body: UI.empty('No box score on file', 'Play-by-play and box data are not in stats/ for this game.') }); return out; }
+    if (!G) { out.html = UI.section({ label: 'Box score', meta: UI.asof(r.date), head: 'Final: ' + T.esc(city(r.away)) + ' ' + r.as + ', ' + T.esc(city(r.home)) + ' ' + r.hs + '.', body: UI.empty('Box score pending', 'The final score is in. The box score, game flow and shot chart arrive with the next stats refresh.' + (r.dk && r.locked ? ' Our pick before tip-off is shown above as made.' : '')) }); return out; }
     var end = G.flow && G.flow.length ? G.flow[G.flow.length - 1][0] : 2880;
     if (G.flow && G.flow.length > 1) {
       var st = flowStats(G.flow, end);
@@ -809,6 +906,7 @@
     var za = zoneOf((G.sh || []).filter(function (s) { return s[5] === 'A'; })), zh = zoneOf((G.sh || []).filter(function (s) { return s[5] === 'H'; }));
     out.html += '<div class="ov2">' + UI.section({ label: 'Team stats', meta: UI.asof(r.date, 'box '), head: statsHead(r, A, Hm), body: vsBars(r, teamStatRows(r, A, Hm, za, zh, L)) }) +
       UI.section({ label: 'Top performers <i>· by game score</i>', meta: UI.asof(r.date, 'box '), head: topHead(r, ra, rh), body: '<div class="pf2">' + '<div>' + performers(r, r.away, ra) + '</div><div>' + performers(r, r.home, rh) + '</div></div>' }) + '</div>';
+    var sm = simSection(r, r.S); if (sm.html) { out.html += sm.html; out.mount.push(sm.mount); }
     return out;
   }
   function topHead(r, ra, rh) {
@@ -822,9 +920,10 @@
     [r.away, r.home].forEach(function (tri) {
       var rows = boxRows(r.G, tri), sc = tri === r.home ? r.hs : r.as, won = sc > (tri === r.home ? r.as : r.hs);
       var top = '<div class="bxh">' + UI.crest(tri, 44) + '<div><h3 class="bxn"><a class="nm" href="#/team/' + tri + '">' + T.esc(full(tri)) + '</a></h3><div class="rs">' + (tri === r.home ? 'home' : 'away') + ' · ' + (won ? 'won' : 'lost') + ' ' + sc + '–' + (tri === r.home ? r.as : r.hs) + ' · ' + (recAfter(T.statsNow(), tri, r.gid) || recNow(tri)) + '</div></div></div>';   /* round 3: the big score lives in the hero only */
-      html += '<div class="bxs" data-bxs="' + tri + '">' + UI.section({ label: 'Box score <i>· ' + (tri === r.home ? 'home' : 'away') + '</i>', meta: UI.asof(r.date, 'box '), head: boxHead(r, tri, rows), body: '<div class="bx" style="--tc:' + T.color(tri) + '">' + top + '<div class="bxb">' + boxTable(r, tri, rows) + '</div></div>' }) + '</div>';
+      html += '<div class="bxs" data-bxs="' + tri + '">' + UI.section({ label: 'Box score <i>· ' + (tri === r.home ? 'home' : 'away') + '</i>', meta: UI.asof(r.date, 'box '), head: boxHead(r, tri, rows), right: r.S ? UI.seg('bxe', BXE ? 'e' : 'a', [['a', 'Actual'], ['e', 'Expected']], 'Box score columns') : '', body: '<div class="bx" style="--tc:' + T.color(tri) + '">' + top + '<div class="bxb">' + boxTable(r, tri, rows) + '</div></div>' }) + '</div>';
     });
-    return { html: html + '<p class="note">Underlined = the team\'s best in points, rebounds, assists and game score. Click a column to sort; click Player for starters and bench.</p>', box: true };
+    return { html: html + '<p class="note">Underlined = the team\'s best in points, rebounds, assists and game score. Click a column to sort; click Player for starters and bench.</p>' +
+      (r.S ? '<p class="note simn"' + (BXE ? '' : ' hidden') + '>Expected: the small number under minutes, points, rebounds, assists and threes is the average from the ' + T.esc(simLabel(r.S)) + ' (over the runs in which he played). Pts pct = share of runs in which he scored that many or fewer. A dash = not in the simulation.</p>' : ''), box: true };
   }
   function tabShots(r, L, mode, pick) {
     var G = r.G, sh = (G && G.sh) || [], lg = L.lg.zone;
@@ -901,7 +1000,8 @@
           root.innerHTML = T.page({ crumbs: [['Games', '#/games'], 'Game'], title: 'Game not found' }) + UI.empty('This game is not in this build', '<a class="am" href="#/games">Back to the scoreboard</a>');
           return;
         }
-        var tabs = r.final ? [['overview', 'Overview'], ['box', 'Box score'], ['shots', 'Shot chart'], ['matchup', 'Matchup']].concat(r.dk ? [['forecast', 'Forecast']] : []) : [['preview', 'Preview'], ['matchup', 'Matchup']];
+        /* a final the Desk has but stats/ does not yet (score in T.H.finals, no box): score + the locked pick as made, 'box score pending' */
+        var tabs = r.final ? [['overview', 'Overview']].concat(G ? [['box', 'Box score'], ['shots', 'Shot chart']] : [], [['matchup', 'Matchup']], r.dk ? [['forecast', 'Forecast']] : []) : [['preview', 'Preview'], ['matchup', 'Matchup']];
         var tab = T.tab(args[1], tabs), name = r.away + ' @ ' + r.home;
         ctx.title(name + (r.final ? ' ' + r.as + '–' + r.hs : ''));
         var sub = '<span>' + T.esc(T.dayY(r.date)) + '</span><span class="m">' + (r.final ? 'Final' + otLabel(r) : r.utc ? 'Tip ' + T.tipET(r.utc) + ' ET' : 'Scheduled') + '</span>';
@@ -915,7 +1015,10 @@
           (out.mount || []).forEach(function (f) { stops.push(f(root)); });
         }
         draw();
+        /* pregame simulation: fetched only for a final with a box, only on the tabs that show it; no data -> nothing changes */
+        if (r.final && G && (tab === 'overview' || tab === 'box')) simLoad(gid).then(function (S) { if (!alive || !S) return; r.S = S; draw(); });
         if (tab === 'box') {
+          UI.onSeg(root, 'bxe', function (v) { if (!alive) return; BXE = v === 'e'; draw(); var fb = root.querySelector('[data-seg="bxe"] button.on'); if (fb) fb.focus(); });
           onClick = function (e) {
             var th = alive && e.target.closest && e.target.closest('button[data-bk]'); if (!th) return;
             var tri = th.dataset.tri, k = th.dataset.bk, key = gid + tri, cur = BXS[key];

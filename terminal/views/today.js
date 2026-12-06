@@ -254,6 +254,13 @@
     '@media (max-width: 1100px) { .v-today .two { grid-template-columns: 1fr; } }',
     '@media (max-width: 900px) { .v-today .boards { grid-template-columns: 1fr 1fr; } }',
     '@media (max-width: 760px) { .v-today .slate, .v-today .fins { grid-template-columns: 1fr; } }',
+    /* round 4: a long slate over a short results day takes the full width, four across (two on phones) */
+    '.v-today .slate.w4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }',
+    '@media (max-width: 1100px) { .v-today .slate.w4 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }',
+    '@media (max-width: 760px) { .v-today .slate.w4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .v-today .fins.w4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } ' +
+      '.v-today .w4 .gch { padding: 8px 8px 6px; } .v-today .w4 .tmr { grid-template-columns: 28px 36px minmax(0, 1fr) auto; gap: 0 6px; padding: 0 8px; } .v-today .w4 .tmr .rec { display: none; } ' +
+      '.v-today .w4 .gc .wpb { margin: 7px 8px 0; } .v-today .w4 .ln { grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; padding: 8px 8px 9px; } .v-today .w4 .ln b { text-align: right; } ' +
+      '.v-today .w4 .avl { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 6px 8px 7px; } }',
     '@media (max-width: 480px) { .v-today .boards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 16px; padding-bottom: 6px; scrollbar-width: thin; } .v-today .boards > .bd { flex: 0 0 84%; scroll-snap-align: start; } .v-today .bfr .nm span { display: none; } .v-today .bfr { height: 36px; } .v-today .bfr.l { grid-template-columns: 26px minmax(0, 1fr) minmax(30px, .6fr); } .v-today .bfr.r { grid-template-columns: minmax(30px, .6fr) minmax(0, 1fr) 26px; } }'
   ].join('\n');
   function css() { if (document.getElementById('css-today')) return; var s = document.createElement('style'); s.id = 'css-today'; s.textContent = CSS; document.head.appendChild(s); }
@@ -319,19 +326,24 @@
 
   /* ---------- league ladder (H1): every team on one net-rating line, West above, East below ---------- */
   function ladder(teams, rk, W) {
-    var s = W < 560 ? 18 : W < 1000 ? 22 : 26, step = s + 3, lv = 4, ml = W < 560 ? 30 : 44, mr = 12, band = 16, uid = String(Math.random()).slice(2, 8), i;
+    var s = W < 500 ? 16 : W < 560 ? 18 : W < 1000 ? 22 : 26, step = s + 3, ml = W < 560 ? 30 : 44, mr = 12, band = 16, uid = String(Math.random()).slice(2, 8), i;
     var xr = Math.ceil(Math.max.apply(null, teams.map(function (t) { return Math.abs(t.r[0]); })) + 0.6);
     var X = function (v) { return ml + (v + xr) / (2 * xr) * (W - ml - mr); };
-    /* place logos first: each conference stacks outward from the band only where logos would touch */
-    var place = {}, used = { W: 0, E: 0 };
+    /* place logos (round 4): one row per conference; where two would touch, a minimum-gap pass nudges them outward in order,
+       and each leader runs from the logo back to the team's true spot on the band */
+    var place = {}, used = { W: 0, E: 0 }, lo = ml + s / 2 + 1, hi = W - mr - s / 2 - 1;
     ['W', 'E'].forEach(function (cf) {
-      var last = []; for (i = 0; i < lv; i++) last.push(-1e9);
-      teams.filter(function (t) { return t.conf === cf; }).sort(function (a, b) { return b.r[0] - a.r[0]; }).forEach(function (t) {
-        var x = X(t.r[0]), L = -1, best = -1, j;
-        for (j = 0; j < lv; j++) if (Math.abs(last[j] - x) >= s + 1) { L = j; break; }
-        if (L < 0) for (j = 0; j < lv; j++) if (Math.abs(last[j] - x) > best) { best = Math.abs(last[j] - x); L = j; }
-        last[L] = x; place[t.tri] = [x, L]; used[cf] = Math.max(used[cf], L);
+      var ts = teams.filter(function (t) { return t.conf === cf; }).sort(function (a, b) { return a.r[0] - b.r[0]; });
+      if (!ts.length) return;
+      var gap = Math.min(s + 4, ts.length > 1 ? (hi - lo) / (ts.length - 1) : s + 3), cl = [];
+      var mid = function (c) { var h = (c.n - 1) * gap / 2; return clamp(c.sum / c.n, lo + h, hi - h); };   // centre of a run of touching logos, kept on the band
+      ts.forEach(function (t) {
+        var c = { sum: X(t.r[0]), n: 1 }, p;
+        while (cl.length && (p = cl[cl.length - 1], mid(p) + (p.n - 1) * gap / 2 + gap > mid(c) - (c.n - 1) * gap / 2)) { cl.pop(); c = { sum: p.sum + c.sum, n: p.n + c.n }; }
+        cl.push(c);
       });
+      var k = 0;
+      cl.forEach(function (c) { var x0 = mid(c) - (c.n - 1) * gap / 2; for (var j = 0; j < c.n; j++) { place[ts[k].tri] = [x0 + j * gap, 0, X(ts[k].r[0])]; k++; } });
     });
     var laneW = 6 + s + used.W * step, laneE = 6 + s + used.E * step, ay = laneW + 2, Hh = Math.round(ay + band + laneE + 4);
     var stops = [];
@@ -348,7 +360,7 @@
       var cy = cf === 'W' ? ay - 6 - s / 2 - L * step : ay + band + 6 + s / 2 + L * step;
       var tip = '<b>' + t.tri + '</b> ' + esc(t.city + ' ' + t.name) + ' · ' + t.w + '–' + t.l + '<br>net ' + T.sg(t.r[0], 1) + ' ' + T.rank(rk.net[t.tri]) + ' · off ' + T.sg(t.r[1], 1) + ' ' + T.rank(rk.off[t.tri]) + ' · def ' + T.sg(t.r[2], 1) + ' ' + T.rank(rk.def[t.tri]);
       svg += '<g class="mk" role="link" aria-label="' + esc(t.tri + ' ' + t.city + ' ' + t.name + ', net ' + T.sg(t.r[0], 1)) + '" data-href="' + T.href('team', [t.tri]) + '" data-tip="' + esc(tip) + '">' +
-        '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (cf === 'W' ? cy + s / 2 : cy - s / 2).toFixed(1) + '" y2="' + (cf === 'W' ? ay : ay + band) + '" stroke="' + col + '" stroke-opacity=".9" stroke-width="1.5"/>' +
+        '<line x1="' + x.toFixed(1) + '" x2="' + place[t.tri][2].toFixed(1) + '" y1="' + (cf === 'W' ? cy + s / 2 : cy - s / 2).toFixed(1) + '" y2="' + (cf === 'W' ? ay : ay + band) + '" stroke="' + col + '" stroke-opacity=".9" stroke-width="1.5"/>' +
         '<circle cx="' + x.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (s / 2 + 1) + '" fill="var(--pn)" stroke="' + col + '" stroke-opacity=".6"/>' +
         (T.LOGO[t.tri] ? '<image href="' + T.lsrc(t.tri) + '" x="' + (x - s / 2 + 3).toFixed(1) + '" y="' + (cy - s / 2 + 3).toFixed(1) + '" width="' + (s - 6) + '" height="' + (s - 6) + '"/>' : '') + '</g>';
     });
@@ -511,7 +523,8 @@
       html += UI.section({ label: 'League <i>· net rating, every team</i>', meta: UI.asof(asof) + env, head: ixHead, body: '<div class="lad" id="td-lad"></div>' });
 
       /* ---------- tonight + last night ---------- */
-      var slHead = '', slBody = '';
+      var slHead = '', slBody = '', nLock = 0, comLock = true;
+      var wide = tonight.length > 4 && ln.length < 3;   // round 4: long slate, short results day -> slate full width, results as a row beneath
       if (d0) {
         var close = tonight.filter(function (x) { return x.p != null; }).sort(function (a, b) { return Math.abs(a.p - 0.5) - Math.abs(b.p - 0.5); })[0];
         var big = tonight.filter(function (x) { return x.m != null; }).sort(function (a, b) { return Math.abs(b.m) - Math.abs(a.m); })[0];
@@ -519,7 +532,8 @@
         if (tonight.length > 1 && close && big && close !== big) slHead = nG + '; tightest <b>' + close.g.away + ' at ' + close.g.home + '</b>, biggest favourite <b>' + esc(V.spread(big.g.home, big.g.away, big.m)) + '</b>.';
         else if (big) slHead = nG + '; ' + (tonight.length > 1 ? 'biggest favourite ' : '') + '<b>' + esc(V.spread(big.g.home, big.g.away, big.m)) + '</b>' + (tonight.length === 1 ? ' at ' + big.g.home : '') + '.';
         else slHead = nG + '.';
-        slBody = '<div class="slate">' + tonight.map(function (x) {
+        nLock = tonight.filter(function (x) { return x.locked; }).length; comLock = nLock * 2 >= tonight.length;
+        slBody = '<div class="slate' + (wide ? ' w4' : '') + '">' + tonight.map(function (x) {
           var g = x.g, p = x.p, fav = p == null ? (x.m == null ? null : x.m >= 0 ? g.home : g.away) : p >= 0.5 ? g.home : g.away;
           var row = function (tri, pv, isFav) {
             var tm = T.TM[tri], pc = pv == null ? DASH : von ? V.american(pv) : T.pct(pv);
@@ -539,7 +553,8 @@
             av += '<i>Watch</i><span class="who" data-tip="' + esc('If ' + mv.p.name + ' plays, the line moves ' + mv.sw.toFixed(1) + ' points (our model: ' + T.pct(mv.p.pi) + ' chance he plays)') + '">' + UI.logo(mv.p.tri, 13) + T.plink(mv.p.pid, HX.short(mv.p.name)) +
               '<em>' + T.pct(mv.p.pi) + ' to play · moves the line ' + mv.sw.toFixed(1) + '</em></span>';
           }
-          var tag = x.locked ? '<span class="tag am" data-tip="Our pick, saved before tip-off">Our pick</span>' : '<span class="tag" data-tip="An early number: it can still move before tip-off">Early</span>';
+          /* the kind most cards share is stated once in the section meta; only the odd ones out carry a tag (round 4) */
+          var tag = x.locked === comLock ? '' : x.locked ? '<span class="tag am" data-tip="Our pick, saved before tip-off">Our pick</span>' : '<span class="tag" data-tip="An early number: it can still move before tip-off">Early</span>';
           var pb = p != null ? '<span class="wpb"><i style="flex:' + (1 - p).toFixed(3) + ';background:' + T.color(g.away) + '"></i><i style="flex:' + p.toFixed(3) + ';background:' + T.color(g.home) + '"></i></span>' : '';
           return '<div class="gc" data-href="' + T.href('game', [g.id]) + '"><div class="gch"><span>' + esc(T.tipET(g.utc)) + ' ET</span><span class="sp1"></span>' + tag + '</div>' +
             row(g.away, p == null ? null : 1 - p, fav === g.away) + row(g.home, p, fav === g.home) + pb + line + (av ? '<div class="avl">' + av + '</div>' : '') + '</div>';
@@ -547,7 +562,7 @@
       } else { slHead = 'No games on the schedule.'; slBody = UI.empty('No games scheduled', ''); }
       var homeW = ln.filter(function (f) { return f[3] > f[4]; }).length;
       var lnHead = ln.length ? '<b>' + ln.length + '</b> final' + (ln.length === 1 ? '' : 's') + '; home teams went ' + homeW + '–' + (ln.length - homeW) + '.' : 'No results yet this season.';
-      var lnBody = ln.length ? '<div class="fins">' + ln.map(function (f) {
+      var lnBody = ln.length ? '<div class="fins' + (wide ? ' w4' : '') + '">' + ln.map(function (f) {
         var id = f[5] || T.gidFor(f[0], f[1], f[2]), hw = f[3] > f[4];
         var row = function (tri, sc, w) { var tm = T.TM[tri]; return '<div class="tmr' + (w ? ' w' : '') + '" style="--tc:' + T.color(tri) + '">' + UI.logo(tri, 28) + '<span class="tri">' + tri + '</span><span class="rec">' + (tm ? tm.w + '–' + tm.l : '') + '</span><span class="sc">' + sc + '</span></div>'; };
         return '<div class="gc fin"' + (id ? ' data-href="' + T.href('game', [id]) + '" data-gid="' + esc(id) + '"' : '') + '><div class="gch"><span class="st">Final</span><span class="sp1"></span></div>' +
@@ -555,8 +570,9 @@
       }).join('') + '</div>' : UI.empty('No finals yet', '');
       /* section labels carry the day: "Tonight · Sat 5 Dec", "Last night · Fri 4 Dec" (both relative to ref) */
       var dayLab = function (d, word) { var r = rel(d, ref); return (r === T.day(d) ? word : r) + ' <i>· ' + esc(T.day(d)) + '</i>'; };
-      html += '<div class="two">' + UI.section({ label: d0 ? dayLab(d0, 'Next games') : 'Tonight', meta: UI.asof(asof, 'forecasts ') + ' · ' + (von ? 'fair odds, our model' : 'our model'), head: slHead, body: slBody, id: 'td-slate' }) +
-        UI.section({ label: lastDay ? dayLab(lastDay, 'Latest results') : 'Last night', meta: UI.asof(lastDay, 'final '), head: lnHead, body: lnBody, id: 'td-last' }) + '</div>';
+      var kindNote = !d0 ? 'our model' : comLock ? 'our picks before tip-off' : 'our model, early numbers';
+      html += (wide ? '' : '<div class="two">') + UI.section({ label: d0 ? dayLab(d0, 'Next games') : 'Tonight', meta: UI.asof(asof, 'forecasts ') + ' · ' + (von ? 'fair odds, our model' : kindNote), head: slHead, body: slBody, id: 'td-slate' }) +
+        UI.section({ label: lastDay ? dayLab(lastDay, 'Latest results') : 'Last night', meta: UI.asof(lastDay, 'final '), head: lnHead, body: lnBody, id: 'td-last' }) + (wide ? '' : '</div>');
 
       /* ---------- offense × defense map + movers ---------- */
       var mapPts = function (mode) {

@@ -65,7 +65,8 @@
     ['Table setters', 'ast_pct>30 tov_pct<14'], ['Glass cleaners', 'orb_pct>10'], ['Hustle', 'deflections>3 loose>0.8'], ['Elite shooters', 'p.fg3>85 tpa>5'], ['Bench sparks', 'mpg<24 pts36>22']];
   var S = { q: '', pos: '', min: 10, ex: '' };
   var G5 = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
-  HX.pos3 = HX.pos3 || function (r) { return r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };   // same G/F/C as Players and Leaders
+  HX.pos3 = HX.pos3 || function (r) { return r.dp ? 'GGFFC'.charAt(r.dp[0]) : r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };   // same G/F/C as Players and Leaders (players.js holds the rule)
+  var P5 = ['PG', 'SG', 'SF', 'PF', 'C'];
   var PHONE = '(max-width: 760px)';
 
   /* parse "ts>60 usg>25 pos=G p.stl36>90" -> {cl: [{f, op, v, fn, p (percentile), s (string)}], bad: [tokens]} */
@@ -88,7 +89,7 @@
   }
   function test(c, r) {
     if (c.str) {
-      var have = c.f === 'team' ? String(r.t || '') : String(c.s.length > 1 ? r.pos5 || r.bk || '' : HX.pos3(r) || '');
+      var have = c.f === 'team' ? String(r.t || '') : String(c.s.length > 1 ? (r.dp ? P5[r.dp[0]] : r.pos5 || r.bk || '') : HX.pos3(r) || '');
       var eq = have.toUpperCase() === c.s; return c.op === '!=' ? !eq : eq;
     }
     var v = c.p ? (r.pct ? r.pct[PK[c.f] || c.f] : null) : r[c.f];
@@ -136,7 +137,7 @@
 
     function draw(L) {
       ROWS = HX.rows(L).filter(function (r) { return (r.stats || r.poss >= 1) && T.known(r.id); }).map(function (r) {
-        var lp = L && L.players && L.players[r.id]; if (lp && lp.pos5) r.pos5 = lp.pos5; return r;
+        var lp = L && L.players && L.players[r.id]; if (lp && lp.pos5) r.pos5 = lp.pos5; r.dp = HX.dpos ? HX.dpos(L, r.id) : null; return r;
       });
       var thru = L && L.meta ? L.meta.through : T.meta.asof;
       var groups = {}, nF = 0; HX.FIELDS.forEach(function (f) { if (!HIDE[f.k]) { (groups[f.g] = groups[f.g] || []).push(f); nF++; } });
@@ -144,12 +145,12 @@
         UI.section({ label: 'Screen <i>· NBA ' + T.esc((L && L.meta && L.meta.season) || '') + '</i>', meta: UI.asof(thru, 'thru '), head: '<span id="shead"></span>', body:
           '<div class="bar"><span class="fld w"><label class="lab" for="sx">Filter</label><input class="in" id="sx" placeholder="ts>60 usg>25 age<26" aria-describedby="shelp" spellcheck="false" autocomplete="off" value="' + esc(S.ex) + '"></span>' +
           '<span class="fld w"><input class="in" id="sq" placeholder="Name or team" aria-label="Filter by name or team" spellcheck="false" autocomplete="off" value="' + esc(S.q) + '"></span>' +
-          '<span class="fld"><span class="lab">Pos</span>' + UI.seg('spos', S.pos, [['', 'All'], ['G', 'G'], ['F', 'F'], ['C', 'C']]).replace('<span class="seg"', '<span class="seg" role="group" aria-label="Position"') + '</span>' +
+          '<span class="fld"><span class="lab">Pos</span>' + UI.seg('spos', S.pos, [['', 'All'], ['G', 'G'], ['F', 'F'], ['C', 'C']]).replace('<span class="seg"', '<span class="seg" role="group" aria-label="Position"' + (HX.POSH ? ' data-tip="' + esc(HX.POSH) + '"' : '')) + '</span>' +
           '<span class="fld"><label class="lab" for="smn">Min MPG</label><select class="in" id="smn">' + [0, 10, 15, 20, 25, 30].map(function (v) { return '<option value="' + v + '"' + (v === S.min ? ' selected' : '') + '>' + (v ? v + '+' : 'any') + '</option>'; }).join('') + '</select></span>' +
           '<span class="cnt" id="scnt"></span></div>' +
           '<div class="pre"><span class="lab">Presets</span>' + PRESETS.map(function (p) { return '<button type="button" data-ex="' + esc(p[1]) + '" data-tip="' + esc('<code>' + esc(p[1]) + '</code>') + '" aria-label="' + esc(p[0] + ': ' + p[1]) + '"' + (p[1] === S.ex ? ' class="on"' : '') + '>' + esc(p[0]) + '</button>'; }).join('') + '</div>' +
           '<details class="ref" id="sref"><summary>Field reference <span>' + nF + ' fields · click one to add it</span></summary>' +
-          '<p class="help" id="shelp">Write <code>field op number</code> clauses joined by spaces. Operators <code>&gt; &lt; &gt;= &lt;= = !=</code>; <code>pos=G</code>, <code>pos=PG</code>, <code>team=DAL</code>; <code>p.ts&gt;80</code> = top 20% in true shooting (league percentile). Percentages are 0–100.</p>' +
+          '<p class="help" id="shelp">Write <code>field op number</code> clauses joined by spaces. Operators <code>&gt; &lt; &gt;= &lt;= = !=</code>; <code>pos=G</code> (position 1–2; F = 3–4, C = 5), <code>pos=PG</code> (rounded to 1), <code>team=DAL</code>; <code>p.ts&gt;80</code> = top 20% in true shooting (league percentile). Percentages are 0–100.</p>' +
           '<div class="flds">' + Object.keys(groups).map(function (g) { return '<div><h4>' + esc(g) + '</h4><div>' + groups[g].map(function (f) { return '<button type="button" data-f="' + f.k + '" data-tip="' + esc('<b>' + f.k + '</b> · ' + esc(f.x)) + '">' + esc(f.k) + '</button>'; }).join('') + '</div></div>'; }).join('') + '</div></details>' +
           '<div id="snote"></div><div class="sstw" id="sstrip"></div><div id="stab"></div>' });
       var ex = root.querySelector('#sx'), tabEl = root.querySelector('#stab');
@@ -176,7 +177,7 @@
         var ph = !!(mq && mq.matches);
         var c = [{ k: 'n', l: 'Player', st: 1, fmt: function (v, r) { return '<span class="pnm">' + UI.face({ id: r.id, n: v, t: r.t }, ph ? 22 : 26, { round: true, logo: false }) + T.plink(r.id, ph ? HX.short(v) : v) + (ph && r.t ? UI.logo(r.t, 16) : '') + '</span>'; } }];
         if (!ph) c.push({ k: 't', l: 'Team', fmt: function (v) { return v ? '<a class="ps tm" href="' + T.href('team', [v]) + '">' + UI.logo(v, 20) + esc(v) + '</a>' : DASH; } },
-          { k: 'pos', l: 'Pos', get: function (r) { return r.pos5 || r.bk || r.pos; }, fmt: function (v) { return '<span class="ps">' + esc(v || DASH) + '</span>'; } });
+          { k: 'pos', l: 'Pos', num: 1, tip: HX.POSH, get: function (r) { return r.dp ? r.dp[2] : null; }, fmt: function (v, r) { return HX.posCell ? HX.posCell(r.dp) : '<span class="ps">' + (r.dp ? r.dp[2].toFixed(1) : DASH) + '</span>'; } });
         /* the screen's own fields first, then the standing columns; on phones the bio columns go so the sorted stat sits next to the name */
         var keys = ph ? [] : ['age', 'gp', 'mpg'], tail = ['net', 'pts', 'ts', 'usg', 'off', 'def'];
         used.forEach(function (k) { if (keys.indexOf(k) < 0 && tail.indexOf(k) < 0 && !HIDE[k]) keys.push(k); });
