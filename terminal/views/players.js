@@ -96,7 +96,7 @@
     touches: 'Tracking', passes: 'Tracking', sec_ast: 'Tracking', dist: 'Tracking', speed: 'Tracking', deflections: 'Hustle', contested: 'Hustle', screen_ast: 'Hustle', loose: 'Hustle', boxouts: 'Hustle', rim_dfga: 'Rim defence', rim_dfg_pct: 'Rim defence' };
   var PK = { pts: 'pts36', reb: 'reb36', ast: 'ast36', stl: 'stl36', blk: 'blk36', tov: 'tov36' };   // per-game columns take the per-36 percentile
   var S = { v: 'box', q: '', tm: '', pos: '', qual: 'q', min: 10, sx: 'usg', sy: 'ts', show: 't', sort: 'net' };   // module state: survives navigation; lands sorted by rating
-  var TABS = [['index', 'All players'], ['leaders', 'Leaders']];
+  var TABS = [['index', 'All players'], ['leaders', 'Leaders'], ['shotmaking', 'Shot making']];
   /* one position rule for Players, Leaders and Screener: the five-position estimate folded to G/F/C, else the listed G/F/C */
   var G5 = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
   HX.pos3 = HX.pos3 || function (r) { return r.pos5 && G5[r.pos5] ? G5[r.pos5] : r.pos; };
@@ -125,10 +125,16 @@
   function render(root, args, ctx) {
     css();
     var alive = true, stops = [], tab = T.tab(args[0], TABS);
-    var pg = function (sub) { return T.page({ crumbs: tab === 'leaders' ? [['Players', '#/players'], 'Leaders'] : ['Players'], title: tab === 'leaders' ? 'Leaders' : 'Players', sub: sub, tabs: TABS, tab: tab, base: '#/players' }); };
+    var pg = function (sub) { return T.page({ crumbs: tab === 'leaders' ? [['Players', '#/players'], 'Leaders'] : tab === 'shotmaking' ? [['Players', '#/players'], 'Shot making'] : ['Players'], title: tab === 'leaders' ? 'Leaders' : tab === 'shotmaking' ? 'Shot making' : 'Players', sub: sub, tabs: TABS, tab: tab, base: '#/players' }); };
     root.innerHTML = pg('<span>Loading…</span>') + UI.skel(400);
     T.stats().catch(function () { return null; }).then(function (L) {
       if (!alive || !root.isConnected) return;
+      if (tab === 'shotmaking') {   // views/shotq.js
+        if (!HX.sq) { root.innerHTML = pg('') + UI.empty('Shot making unavailable', 'views/shotq.js did not load.'); return; }
+        root.innerHTML = pg('<span>2025-26 player tracking · expected FG% from shot location, defenders and touch</span>') + '<div id="sqbody"></div>';
+        stops.push(HX.sq.board(root.querySelector('#sqbody'), stops));
+        return;
+      }
       if (tab === 'leaders') {
         if (!HX.leaders) { root.innerHTML = pg('') + UI.empty('Leaders unavailable', 'views/leaders.js did not load.'); return; }
         root.innerHTML = pg('<span>Qualified players: 10+ games, 15+ min a game</span>') + '<div class="v-leaders" id="lbody"></div>';

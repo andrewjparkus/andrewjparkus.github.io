@@ -8,14 +8,16 @@
   'use strict';
   var D = T.DASH, esc = T.esc, MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  var TABS = [['overview', 'Overview'], ['log', 'Game log'], ['shooting', 'Shooting'], ['rating', 'Rating'], ['tracking', 'Tracking']];
+  var TABS = [['overview', 'Overview'], ['log', 'Game log'], ['shooting', 'Shooting'], ['rating', 'Rating'], ['tracking', 'Tracking'], ['quality', 'Shot quality'], ['career', 'Career']];
   var RANGES = [['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['3Y', 1095], ['MAX', 1e9]];
   var PM = '±', NS = 'http://www.w3.org/2000/svg';
   /* view state that survives tab switches and player changes (not in the URL) */
   var ST = { gstat: 'pts', gloc: 'all', gres: 'all', glast: 'all', groll: '5', ssea: '26', smode: 'dots', slast: 'all', range: '1Y', mode: 'net', season: null, tstat: 'deflections' };
 
   css();
-  T.view('player', { title: 'Player', nav: 'players', render: render });
+  /* a G League-only player (on the G League board, not an NBA player) gets the G League page from views/gl.js (T.glPlayer) */
+  function glOnly(id) { return !!(T.glPlayer && id != null && !T.known(id) && T.glp(id)); }
+  T.view('player', { title: 'Player', league: function (a) { return glOnly(a[0]) ? 'gl' : 'nba'; }, nav: function (a) { return glOnly(a[0]) ? 'gl/players' : 'players'; }, render: render });
 
   /* ================= helpers ================= */
   function num(v) { return v != null && !isNaN(v) && isFinite(v); }
@@ -196,6 +198,7 @@
       root.innerHTML = T.page({ crumbs: [['Players', '#/players'], 'Player'], title: 'Player' }) + UI.empty('No player chosen', 'Search above, or browse <a class="am" href="#/players">Players</a>.');
       return;
     }
+    if (glOnly(id)) return T.glPlayer(root, id, args[1], ctx);
     var tab = T.tab(args[1], TABS), stops = [];
     var X = { id: id, tab: tab, root: root, ctx: ctx, stops: stops, p: T.P[id] || null, h: T.ALL[id] || null, g: T.GL[id] || null };
     root.innerHTML = header(X) + '<div class="lay"><aside class="side">' + UI.skel(560) + '</aside><div class="pmain">' + UI.skel(110) + '<div style="height:18px"></div>' + UI.skel(320) + '</div></div>';
@@ -212,21 +215,21 @@
         return;
       }
       root.innerHTML = header(X) + '<div class="lay"><aside class="side">' + side(X) + '</aside><div class="pmain" id="pm"></div></div>';
-      offTabs(X);
+      offTabs(X); if (window.HX && HX.sq) HX.sq.markTab(root, id);
       ctx.title(nm(X));
       var main = root.querySelector('#pm');
-      try { ({ overview: overview, log: gamelog, shooting: shooting, rating: rating, tracking: tracking })[tab](main, X); }
+      try { ({ overview: overview, log: gamelog, shooting: shooting, rating: rating, tracking: tracking, career: career, quality: function (m, x) { return HX.sq ? HX.sq.player(m, x) : (m.innerHTML = UI.empty('Shot quality unavailable', 'views/shotq.js did not load.')); } })[tab](main, X); }   // quality: views/shotq.js
       catch (e) { main.innerHTML = UI.empty('This tab failed', esc(e.message)); console.error(e); }
     });
     return function () { stops.forEach(function (f) { try { f(); } catch (e) { } }); };
   }
   /* tabs with nothing behind them (no 2026-27 games, shots or tracking) are shown but not clickable; the open tab never is */
   function offTabs(X) {
-    var S = X.S, off = { log: !X.gl.length, shooting: !(S && ((S.sh && S.sh.length) || (S.sh0 && S.sh0.length))), tracking: !(X.lp && X.lp.trk) };
+    var S = X.S, off = { log: !X.gl.length, shooting: !(S && ((S.sh && S.sh.length) || (S.sh0 && S.sh0.length))), tracking: !(X.lp && X.lp.trk), career: !T.hpid(X.id) };
     X.root.querySelectorAll('.ptabs a[data-tab]').forEach(function (a) {
       var k = a.getAttribute('data-tab'); if (!off[k] || k === X.tab) return;
       a.classList.add('off'); a.setAttribute('aria-disabled', 'true'); a.setAttribute('tabindex', '-1');   /* href kept: the URL still answers with an empty state */
-      a.setAttribute('title', k === 'log' ? 'No games this season' : k === 'shooting' ? 'No shots on record' : 'No tracking data this season');
+      a.setAttribute('title', k === 'log' ? 'No games this season' : k === 'shooting' ? 'No shots on record' : k === 'career' ? 'No career record yet' : 'No tracking data this season');
     });
   }
   function nm(X) { var n = T.pname(X.id); return n === String(X.id) && X.lp ? X.lp.n : n; }
@@ -254,7 +257,7 @@
       var s = X.seasons[X.seasons.length - 1];
       out.push({ v: f1(s[4]), l: 'pts', sub: s[0] }, { v: f1(s[5]), l: 'reb' }, { v: f1(s[6]), l: 'ast' }, { v: f1(s[7]), l: 'stl' }, { v: f1(s[8]), l: 'blk' });
     }
-    if (p) { var n = T.net(p); out.push({ v: T.sg(n, 1), l: 'rating', rank: p.rank || null, of: T.POOL.length, tone: T.cls(n, 0.05), href: '#/player/' + X.id + '/rating', tip: 'Points per 100 possessions above an average player' + (p.rank ? '; ' + T.ordinal(p.rank) + ' of ' + T.POOL.length + ' rated players' : '') }); }
+    if (p) { var n = T.net(p); out.push({ v: T.sg(n, 1), l: 'rating', rank: p.rank || null, of: T.POOL.length, tone: T.cls(n, 0.05), href: T.purl(X.id, 'rating'), tip: 'Points per 100 possessions above an average player' + (p.rank ? '; ' + T.ordinal(p.rank) + ' of ' + T.POOL.length + ' rated players' : '') }); }
     return out;
   }
   /* Round 3: shooting line under the main numbers: FG / 3P / FT with makes-attempts a game, then TS */
@@ -282,12 +285,12 @@
     var st = status(p);
     if (st) bits.push('<span class="tag ' + st.cls + '" data-tip="' + esc((st.ret ? 'Estimated return ' + T.day(st.ret) + '. ' : '') + (st.pr != null ? 'Chance he plays next game: ' + T.pct(st.pr) : '')) + '">' + esc(st.s) + '</span>');
     var sim = p && p.sim ? p.sim.filter(function (i) { return T.P[i]; }) : [];
-    var right = '<a class="tag" href="#/compare/' + X.id + (sim[0] ? '/' + sim[0] : '') + '" data-tip="Compare with ' + esc(sim[0] ? T.pname(sim[0]) + ', the most similar player' : 'another player') + '">Compare</a>' +
+    var right = '<a class="tag" href="' + T.href('compare', [X.id].concat(sim[0] ? [sim[0]] : [])) + '" data-tip="Compare with ' + esc(sim[0] ? T.pname(sim[0]) + ', the most similar player' : 'another player') + '">Compare</a>' +
       (tri && t ? '<a class="tag" href="#/team/' + tri + '/roster">' + esc(tri) + ' roster</a>' : '');
     return T.page({
       crumbs: [['Players', '#/players'], name], title: esc(name), sub: bits.join(''), right: right, wash: t ? tri : null,
       nums: X.L || X.p ? heroNums(X) : null, nums2: X.L ? shootNums(X) : null,
-      lead: UI.face({ id: X.id, n: name, t: tri }, 104), tabs: TABS, tab: X.tab, base: '#/player/' + X.id
+      lead: UI.face({ id: X.id, n: name, t: tri }, 104), tabs: TABS, tab: X.tab, base: T.purl(X.id)
     });
   }
 
@@ -299,7 +302,7 @@
     var sl = st ? [st.ret ? 'est. return <b>' + T.day(st.ret) + '</b>' : '', st.pr != null ? 'plays next <b>' + T.pct(st.pr) + '</b>' : ''].filter(Boolean) : [];
     if (sl.length) h += '<div class="pst mono sm">' + sl.join(' · ') + '</div>';
     if (lp) h += '<div class="pst mono sm"><b>' + lp.tot[0] + '</b> games · <b>' + lp.tot[1] + '</b> starts · <b>' + f1(lp.adv.mpg) + '</b> min</div>';
-    var P = p ? pools() : null, rt = '#/player/' + X.id + '/rating', sh = '#/player/' + X.id + '/shooting', tr = '#/player/' + X.id + '/tracking';
+    var P = p ? pools() : null, rt = T.purl(X.id, 'rating'), sh = T.purl(X.id, 'shooting'), tr = T.purl(X.id, 'tracking');
     var netRow = p ? { label: 'Net rating', short: 'Rating', value: T.sg(T.net(p), 1), pct: pctIn(P.net, T.net(p)), tip: 'Points per 100 possessions above average; percentile among ' + T.POOL.length + ' rated players', href: rt } : null;
     var key = [];
     if (netRow) key.push(netRow);
@@ -345,7 +348,7 @@
     rows.forEach(function (r, i) {
       var q = ps[i], e = pt(i, 1.2), anc = Math.abs(e[0] - cx) < 8 ? 'middle' : e[0] > cx ? 'start' : 'end', tone = UI.tone(r.pct);
       s += '<circle class="pd ' + tone + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.2"><title>' + esc(r.label + ' · ' + r.value + ' · ' + (num(r.pct) ? Math.round(r.pct) + ' pct' : 'no percentile')) + '</title></circle>';
-      s += '<a href="' + esc(r.href || '#/player/' + location.hash.split('/')[2]) + '"><text class="rl" x="' + e[0].toFixed(1) + '" y="' + (e[1] - 2).toFixed(1) + '" text-anchor="' + anc + '">' + esc(r.short || r.label) + '</text>' +
+      s += '<a href="' + esc(r.href || T.purl(location.hash.split('/')[2])) + '"><text class="rl" x="' + e[0].toFixed(1) + '" y="' + (e[1] - 2).toFixed(1) + '" text-anchor="' + anc + '">' + esc(r.short || r.label) + '</text>' +
         '<text class="rv" x="' + e[0].toFixed(1) + '" y="' + (e[1] + 11).toFixed(1) + '" text-anchor="' + anc + '">' + esc(String(r.value)) + (num(r.pct) ? ' <tspan class="rp ' + tone + '">' + Math.round(r.pct) + 'p</tspan>' : '') + '</text></a>';
     });
     return s + '</svg>';
@@ -358,7 +361,7 @@
     if (p) s += impactSec(X);
     else if (X.h) s += UI.section({ label: 'Career <i>· daily rating</i>', meta: T.H.pd ? UI.asof(T.H.pd.last, 'thru ') : '',
       head: 'His last daily rating, in ' + X.h[3] + '–' + String(X.h[3] + 1).slice(2) + ', was <b>' + T.sg(X.h[4] / 10, 1) + '</b> per 100.',
-      body: '<div class="pdc" style="margin-top:0;border-top:0;padding-top:0"><div class="row"><span class="lab2">Daily rating · his last 12 months on record</span><span class="sp1"></span><a class="am mono sm" href="#/player/' + X.id + '/rating">Full history →</a></div><div id="pdmini">' + UI.skel(190) + '</div></div>' });
+      body: '<div class="pdc" style="margin-top:0;border-top:0;padding-top:0"><div class="row"><span class="lab2">Daily rating · his last 12 months on record</span><span class="sp1"></span><a class="am mono sm" href="' + T.purl(X.id, 'rating') + '">Full history →</a></div><div id="pdmini">' + UI.skel(190) + '</div></div>' });
     /* skills + shot diet */
     if (lp) s += skillsSec(X);
     /* recent games */
@@ -429,11 +432,11 @@
     var left = '<div class="impl">' +
       UI.hbars({ rows: [{ label: 'Offense', v: p.o, txt: T.sg(p.o, 1) + ' <span class="mu">' + T.ordinal(po) + ' pct</span>' }, { label: 'Defense', v: p.d, txt: T.sg(p.d, 1) + ' <span class="mu">' + T.ordinal(pd2) + ' pct</span>' }], tone: 'sign', min: -mx, max: mx }) + kv + '</div>';
     var body = '<div class="imp">' + left + '<div class="impr"><div id="pbee"></div></div></div>' +
-      (!(p.poss > 0) && !(T.H && T.H.pd) ? '' : '<div class="pdc"><div class="row"><span class="lab2">Rating this season, day by day</span><span class="pdcap mono sm mu"></span><span class="sp1"></span><a class="am mono sm" href="#/player/' + X.id + '/rating">Full history →</a></div><div id="pdmini">' + UI.skel(190) + '</div></div>');
+      (!(p.poss > 0) && !(T.H && T.H.pd) ? '' : '<div class="pdc"><div class="row"><span class="lab2">Rating this season, day by day</span><span class="pdcap mono sm mu"></span><span class="sp1"></span><a class="am mono sm" href="' + T.purl(X.id, 'rating') + '">Full history →</a></div><div id="pdmini">' + UI.skel(190) + '</div></div>');
     return UI.section({ label: 'Impact <i>· rating</i>', meta: UI.asof(T.meta.asof), head: head, body: body });
   }
   function beeswarm(X, w) {
-    var p = X.p, vals = T.POOL.map(function (q) { return { v: T.net(q), id: q.id, label: q.n, href: '#/player/' + q.id }; });
+    var p = X.p, vals = T.POOL.map(function (q) { return { v: T.net(q), id: q.id, label: q.n, href: T.purl(q.id) }; });
     if (!p.rank) vals.push({ v: T.net(p), id: p.id, label: p.n });
     var bk = bucket(p.bk), med = bk ? median(T.POOL.filter(function (q) { return bucket(q.bk) === bk; }).map(T.net)) : null;
     return UI.beeswarm({ values: vals, hi: p.id, marks: med != null ? [{ v: med, label: BKN[bk] + ' median' }] : [], fmt: function (v) { return T.sg(v, 1); }, w: w, r: w < 500 ? 2.4 : 3.1 });
@@ -449,7 +452,7 @@
     var rows = function (a) { return a.map(function (e) { return mrow(X, e.k); }); };
     var z = UI.zones(lp.zone, L.lg.zone), fga = sum(z, function (x) { return x.fga; }), inside = fga ? (z[0].fga + z[1].fga) / fga : null, three = fga ? (z[3].fga + z[4].fga) / fga : null;
     var dietHead = fga ? 'Takes <b>' + T.pct(inside) + '</b> of his shots at the rim or in the paint and <b>' + T.pct(three) + '</b> from three.' : '';
-    var right = UI.card({ title: 'Shot diet', meta: fga + ' FGA', body: (dietHead ? '<p class="cdhl">' + dietHead + '</p>' : '') + UI.diet({ zone: lp.zone, lg: L.lg.zone }) + '<a class="am mono sm" href="#/player/' + X.id + '/shooting">Shot map →</a>' });
+    var right = UI.card({ title: 'Shot diet', meta: fga + ' FGA', body: (dietHead ? '<p class="cdhl">' + dietHead + '</p>' : '') + UI.diet({ zone: lp.zone, lg: L.lg.zone }) + '<a class="am mono sm" href="' + T.purl(X.id, 'shooting') + '">Shot map →</a>' });
     /* unqualified: no empty percentile box, the shot diet takes the row */
     if (!ent.length) return UI.section({ label: 'Skills <i>· 2026-27</i>', meta: UI.asof(X.thru, 'thru '), head: head, body: right });
     var left = UI.card({ title: 'Percentile profile', body: pctRows([{ name: 'Strengths', rows: rows(top.length ? top : ent.slice(0, 3)) }, { name: 'Weak spots', rows: rows(low) }]) });
@@ -467,7 +470,7 @@
     var lab = function (r) { var m = r.date.slice(5, 7), out = narrow ? (m !== pm ? sd(r.date) : String(+r.date.slice(8, 10))) : sd(r.date); pm = m; return out; };
     var dev = UI.devbars({ rows: l10.map(function (r) { return { label: lab(r), sub: narrow ? '' : oppTxt(r.ha, r.opp), v: r.pts - sAvg, txt: String(r.pts), href: '#/game/' + r.gid, tip: sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.pts + ' pts (' + T.sg(r.pts - sAvg, 1) + ' vs avg) · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') }; }), h: 120 });
     var tbl = UI.table({ cols: logCols(true, X), rows: l10.slice().reverse(), href: function (r) { return r.gid ? '#/game/' + r.gid : null; }, foot: [agg(l10, 'Last ' + l10.length), agg(gl, 'Season')], dense: true });
-    return UI.section({ label: 'Recent games <i>· points vs season average</i>', meta: UI.asof(X.thru, 'thru '), head: head, right: '<a class="am mono sm" href="#/player/' + X.id + '/log">Full game log →</a>',
+    return UI.section({ label: 'Recent games <i>· points vs season average</i>', meta: UI.asof(X.thru, 'thru '), head: head, right: '<a class="am mono sm" href="' + T.purl(X.id, 'log') + '">Full game log →</a>',
       body: UI.card({ body: dev, cls: 'devc' }) + '<div style="height:14px"></div>' + UI.card({ body: tbl, flush: true }) });
   }
 
@@ -951,9 +954,9 @@
     var simH = sim.length ? '<div class="tw"><table class="grid dense"><thead><tr><th>Player</th><th>Team</th><th class="n">Off</th><th class="n">Def</th><th class="n">Net</th><th class="n">Δ</th><th>Season</th></tr></thead><tbody>' +
       [p].concat(sim).map(function (q, k) {
         var qn = T.net(q), dv = qn - n;
-        return '<tr' + (k ? ' data-href="#/player/' + q.id + '"' : ' class="hi"') + ' data-tip="' + esc((q.bk || '') + ' · age ' + T.fx(q.age, 1)) + '"><td><span class="simp">' + UI.face(q.id, 24) + (k ? T.plink(q.id, q.n) : '<b class="am">' + esc(q.n) + '</b>') + '</span></td><td>' + UI.team(q.t, { px: 18, name: false }) + '</td>' +
+        return '<tr' + (k ? ' data-href="' + T.purl(q.id) + '"' : ' class="hi"') + ' data-tip="' + esc((q.bk || '') + ' · age ' + T.fx(q.age, 1)) + '"><td><span class="simp">' + UI.face(q.id, 24) + (k ? T.plink(q.id, q.n) : '<b class="am">' + esc(q.n) + '</b>') + '</span></td><td>' + UI.team(q.t, { px: 18, name: false }) + '</td>' +
           '<td class="n ht" style="' + UI.heat(q.o, [-7, 0, 7]) + '">' + T.sg(q.o, 1) + '</td><td class="n ht" style="' + UI.heat(q.d, [-7, 0, 7]) + '">' + T.sg(q.d, 1) + '</td><td class="n b">' + T.sg(qn, 1) + '</td><td class="n ' + (k ? T.cls(dv, 0.05) : 'mu') + '">' + (k ? T.sg(dv, 1) : D) + '</td><td>' + (q.sp ? T.spark(q.sp, { w: 70, h: 15, base: 0 }) : '') + '</td></tr>';
-      }).join('') + '</tbody></table></div><p class="note" style="padding:0 14px 6px">Nearest by offense, defense, position and role. Descriptive, not a projection. <a class="am" href="#/compare/' + [p.id].concat(sim.slice(0, 2).map(function (q) { return q.id; })).join('/') + '">Compare with the top two →</a></p>' : UI.empty('', 'No similar players listed.');
+      }).join('') + '</tbody></table></div><p class="note" style="padding:0 14px 6px">Nearest by offense, defense, position and role. Descriptive, not a projection. <a class="am" href="' + T.href('compare', [p.id].concat(sim.slice(0, 2).map(function (q) { return q.id; }))) + '">Compare with the top two →</a></p>' : UI.empty('', 'No similar players listed.');
     var pj = p.po == null ? null : n - p.po - p.pd;
     var head = 'Rated <b>' + T.sg(n, 1) + '</b>' + (p.rank ? ' (' + T.ordinal(p.rank) + ')' : '') + (pj != null ? ', ' + T.sg(pj, 1) + ' against his preseason projection' : '') + (sim[0] ? '; most like <b>' + esc(sim[0].n) + '</b>.' : '.');
     return UI.section({ label: 'Rating by window <i>· and similar players</i>', meta: UI.asof(T.meta.asof), head: head, body: '<div class="g2 rbg">' + UI.card({ title: 'Windows', meta: 'per 100 possessions', flush: true, body: build }) + UI.card({ title: 'Similar players', meta: 'nearest ' + sim.length, flush: true, body: simH }) + '</div>' });
@@ -1039,7 +1042,7 @@
     function draw() {
       var k = ST.tstat, m = MET[k], Q = X.E.Q.map(function (id) { return { id: id, q: L.players[id] }; }).filter(function (o) { return num(per36(o.q, k)) && num(o.q.pct[k]); });
       var inv = k === 'rim_dfg_pct', unit = k === 'speed' ? 'mph' : inv ? 'opp FG%' : 'per 36';
-      var vals = Q.map(function (o) { return { v: per36(o.q, k), id: o.id, label: o.q.n, href: '#/player/' + o.id + '/tracking' }; });
+      var vals = Q.map(function (o) { return { v: per36(o.q, k), id: o.id, label: o.q.n, href: T.purl(o.id, 'tracking') }; });
       var mine = per36(lp, k), inPool = Q.some(function (o) { return String(o.id) === String(X.id); });
       if (!inPool && num(mine)) vals.push({ v: mine, id: X.id, label: lp.n });
       var lead = Q.slice().sort(function (a, b) { return inv ? per36(a.q, k) - per36(b.q, k) : per36(b.q, k) - per36(a.q, k); }), rk = 0;
@@ -1049,7 +1052,7 @@
       var h2 = inv ? (num(tr[k]) ? 'Opponents shoot <b>' + pc(tr[k]) + '</b> at the rim when he defends' + rkTxt + '; lower is better.' : 'Too few defended rim attempts for a rate.')
         : k === 'speed' ? 'Moves at <b>' + f2(tr[k]) + ' mph</b> on average' + rkTxt + '.'
         : '<b>' + m[1](tr[k]) + '</b> ' + m[0].toLowerCase() + ' a game, ' + fmtv(mine) + ' per 36' + rkTxt + '.';
-      var top10 = lead.slice(0, 10), hb = UI.hbars({ rows: top10.map(function (o) { return { label: o.q.n, lead: UI.face({ id: +o.id, n: o.q.n, t: o.q.t }, 20, { logo: false }), v: per36(o.q, k), txt: fmtv(per36(o.q, k)), href: '#/player/' + o.id + '/tracking', hi: String(o.id) === String(X.id) }; }), fmt: fmtv, min: inv ? 0 : undefined });
+      var top10 = lead.slice(0, 10), hb = UI.hbars({ rows: top10.map(function (o) { return { label: o.q.n, lead: UI.face({ id: +o.id, n: o.q.n, t: o.q.t }, 20, { logo: false }), v: per36(o.q, k), txt: fmtv(per36(o.q, k)), href: T.purl(o.id, 'tracking'), hi: String(o.id) === String(X.id) }; }), fmt: fmtv, min: inv ? 0 : undefined });
       var box = el.querySelector('#tex');
       var vv = vals.map(function (o) { return o.v; }), z0 = vv.filter(function (v) { return v <= 0.005; }).length / Math.max(1, vv.length);
       box.innerHTML = UI.section({ label: 'Explorer <i>· ' + esc(m[0]) + ', ' + unit + '</i>', meta: UI.asof(X.thru, 'thru '), head: h2,
@@ -1068,6 +1071,9 @@
   }
 
   /* ================= styles (scoped) ================= */
+  /* ---------- Career (phase 2): league-by-league seasons + rating panels, shared with the G League page (views/career.js) ---------- */
+  function career(el, X) { T.careerTab(el, { id: X.id, stops: X.stops }); }
+
   function css() {
     if (document.getElementById('css-player')) return;
     var s = document.createElement('style'); s.id = 'css-player';

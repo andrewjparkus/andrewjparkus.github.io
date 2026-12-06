@@ -113,7 +113,7 @@
       pool.forEach(function (r) {
         var v = get(r); if (!HX.num(v)) return;
         var on = pass[r.id], cy = y0 + 6 + hash(r.id) * 24;
-        dots[on ? 'on' : 'off'] += '<circle cx="' + X(v).toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (on ? 3.1 : 2.4) + '" class="' + (on ? 'on' : 'of') + '"' + (on ? ' data-href="#/player/' + r.id + '" data-tip="' + T.esc('<b>' + T.esc(r.n) + '</b> · ' + f.l + ' ' + HX.fmt(c.f, v, true)) + '"' : '') + '/>';
+        dots[on ? 'on' : 'off'] += '<circle cx="' + X(v).toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (on ? 3.1 : 2.4) + '" class="' + (on ? 'on' : 'of') + '"' + (on ? ' data-href="' + T.purl(r.id) + '" data-tip="' + T.esc('<b>' + T.esc(r.n) + '</b> · ' + f.l + ' ' + HX.fmt(c.f, v, true)) + '"' : '') + '/>';
       });
       s += dots.off + dots.on;
       if (medMark) { var mv = vs[Math.floor(vs.length / 2)], mx = X(mv); s += '<line x1="' + mx.toFixed(1) + '" x2="' + mx.toFixed(1) + '" y1="' + (y0 + 2) + '" y2="' + (base + 4) + '" class="md"/><text x="' + (mx + 5).toFixed(1) + '" y="' + (base + 13) + '" class="mdl">median ' + T.esc(HX.fmt(c.f, mv, true)) + '</text>'; }

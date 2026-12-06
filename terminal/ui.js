@@ -634,7 +634,7 @@
   function nameMap() {
     if (NM) return NM;
     NM = {}; var dup = {}, cities = {};
-    Object.keys(T.P || {}).forEach(function (id) { var n = T.P[id].n; if (!n) return; if (NM[n]) dup[n] = 1; NM[n] = '#/player/' + id; });
+    Object.keys(T.P || {}).forEach(function (id) { var n = T.P[id].n; if (!n) return; if (NM[n]) dup[n] = 1; NM[n] = T.purl(id); });
     Object.keys(dup).forEach(function (n) { delete NM[n]; });
     Object.keys(T.TM || {}).forEach(function (k) { var t = T.TM[k]; if (!t || !t.name) return; var h = '#/team/' + k; NM[k] = h; NM[t.city + ' ' + t.name] = h; NM[t.name] = h; cities[t.city] = cities[t.city] ? 0 : h; });
     NM['LA Clippers'] = '#/team/LAC'; NM['LA Lakers'] = '#/team/LAL';

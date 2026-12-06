@@ -625,7 +625,7 @@
     var rows = L.pl.map(function (x) { return { pid: x[0], name: x[1], tri: x[2] === 0 ? r.home : r.away, min: x[3], pts: x[4], reb: x[5], ast: x[6], tpm: x[7], pra: x[8] }; });
     var top = rows.slice().sort(function (a, b) { return (b.pts ? b.pts[0] : 0) - (a.pts ? a.pts[0] : 0); })[0];
     var cell = function (k) { return { k: k, l: k === 'tpm' ? '3PM' : k.toUpperCase(), num: 1, get: function (x) { return x[k] ? x[k][0] : null; }, fmt: function (v, x) { var c = x[k]; return c ? '<span data-tip="Median ' + c[0] + '; chance of more than ' + c[1] + ' if he plays: ' + T.pct(c[2]) + '">' + c[0] + '</span>' : D; } }; };
-    var tbl = UI.table({ dense: true, rows: rows, sort: 'min', href: function (x) { return T.P[x.pid] ? '#/player/' + x.pid : null; }, cols: [
+    var tbl = UI.table({ dense: true, rows: rows, sort: 'min', href: function (x) { return T.P[x.pid] ? T.phref(x.pid) : null; }, cols: [
       { k: 'name', l: 'Player', st: 1, fmt: function (v, x) { return UI.face({ id: x.pid, n: v, t: x.tri }, 26, { round: true, logo: false }) + ' ' + T.plink(x.pid, v); } },
       { k: 'min', l: 'Min', num: 1, d: 0 }, cell('pts'), cell('reb'), cell('ast'), cell('tpm'), cell('pra')
     ] });
@@ -674,7 +674,7 @@
     var rs = t.roster.filter(function (x) { return x[1] > 0.02; }).slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 9);
     var outs = Object.keys(t.inj || {}).filter(function (k) { return /out/i.test(t.inj[k][0]); }).map(function (k) { return T.pname(k); });
     var rows = rs.map(function (x) { var p = T.P[x[0]], inj = t.inj && t.inj[x[0]]; return { pid: x[0], name: x[8] || T.pname(x[0]), min: x[1] * 48, plays: x[3], st: inj ? inj[0] : (x[5] && x[5] < 5 ? STATUS[x[5]] : ''), net: p ? T.net(p) : null, has: !!p }; });
-    var tbl = UI.table({ dense: true, rows: rows, href: function (x) { return x.has ? '#/player/' + x.pid : null; }, cols: [
+    var tbl = UI.table({ dense: true, rows: rows, href: function (x) { return x.has ? T.phref(x.pid) : null; }, cols: [
       { k: 'name', l: 'Player', fmt: function (v, x) { return UI.face({ id: x.pid, n: v, t: tri }, 26, { round: true, logo: false }) + ' ' + T.plink(x.pid, v) + (x.st ? ' <span class="tag ' + (/out/i.test(x.st) ? 'dn' : '') + '">' + T.esc(x.st) + '</span>' : ''); } },
       { k: 'min', l: 'Min', num: 1, d: 0, tip: 'Expected minutes at the next game' },
       { k: 'plays', l: 'Plays', num: 1, fmt: function (v) { return '<span class="mu">' + T.pct(v) + '</span>'; } },

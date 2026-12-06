@@ -216,7 +216,7 @@
 
   var DIVS = { Atlantic: ['BOS', 'BKN', 'NYK', 'PHI', 'TOR'], Central: ['CHI', 'CLE', 'DET', 'IND', 'MIL'], Southeast: ['ATL', 'CHA', 'MIA', 'ORL', 'WAS'],
     Northwest: ['DEN', 'MIN', 'OKC', 'POR', 'UTA'], Pacific: ['GSW', 'LAC', 'LAL', 'PHX', 'SAC'], Southwest: ['DAL', 'HOU', 'MEM', 'NOP', 'SAS'] };
-  var TABS = [['overview', 'Overview'], ['roster', 'Roster'], ['log', 'Game log'], ['shooting', 'Shooting'], ['projections', 'Projections']];
+  var TABS = [['overview', 'Overview'], ['roster', 'Roster'], ['log', 'Game log'], ['shooting', 'Shooting'], ['quality', 'Shot quality'], ['projections', 'Projections']];
   var STATUS = { 1: 'Out', 2: 'Doubtful', 3: 'Questionable', 4: 'Probable' };
   var C = { gp: 0, gs: 1, min: 2, pts: 3, reb: 4, oreb: 5, dreb: 6, ast: 7, stl: 8, blk: 9, tov: 10, pf: 11, fgm: 12, fga: 13, tpm: 14, tpa: 15, ftm: 16, fta: 17, pm: 18 };
   var POS = ['PG', 'SG', 'SF', 'PF', 'C'], POSN = { PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward', C: 'Center' }, HT = [75, 77, 79, 81, 83];
@@ -948,7 +948,8 @@
     nx.wire(el);
   }
 
-  var RENDER = { overview: overview, roster: roster, log: gamelog, shooting: shooting, projections: projections };
+  var RENDER = { overview: overview, roster: roster, log: gamelog, shooting: shooting, projections: projections,
+    quality: function (el, t, L, stops) { return HX.sq ? HX.sq.team(el, t, L, stops) : (el.innerHTML = UI.empty('Shot quality unavailable', 'views/shotq.js did not load.')); } };   // quality: views/shotq.js
 
   T.view('team', {
     title: 'Team', nav: 'teams',

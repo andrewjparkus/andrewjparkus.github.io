@@ -183,6 +183,7 @@
   window.HOOPS_PD = function (k, obj) { Object.keys(obj).forEach(function (id) { PDR[id] = obj[id]; }); };
   window.HOOPS_PRE = function (k, obj) { Object.keys(obj).forEach(function (id) { PRER[id] = obj[id]; }); };
   window.HOOPS_COLLEGE = function (rows, teams) { COL = teams ? rows.map(function (r) { var x = r.slice(); x[2] = r[2] == null ? null : teams[r[2]]; return x; }) : rows; };
+  T.rev = function () { return REV; };   // current cache-buster, for view-owned loaders (views/cbb.js)
   T.load = function (f) {
     return LOADS[f] || (LOADS[f] = T.src('data/' + f, REV).catch(function (e) { delete LOADS[f]; throw e; }));
   };
@@ -283,8 +284,29 @@
   T.known = function (id) { var L = T.statsNow && T.statsNow(); return !!(id != null && (T.P[id] || (T.ALL && T.ALL[id]) || (L && (L.players[id] || (L.seasons && L.seasons[id]))))); };
   T.nba = T.known;
   T.glOnly = function (id) { return !!(id != null && T.GL && T.GL[id] && !T.known(id)); };
-  T.phref = function (id, tab) { return T.known(id) ? '#/player/' + id + (tab ? '/' + tab : '') : null; };
-  T.plink = function (id, name, tab) { return T.known(id) ? '<a class="pl" href="#/player/' + id + (tab ? '/' + tab : '') + '">' + T.esc(name || T.pname(id)) + '</a>' : '<span class="pl">' + T.esc(name || T.pname(id)) + '</span>'; };
+  /* HPIDs (PLAN_GL_COLLEGE.md D2): player URLs use the internal id in every league, '#/player/HP0RK0389KZ[/tab]'. Data stays
+     keyed by NBA person ids; stats/id.js (loaded at boot) maps them: HS_ID = {n: {NBA/G League person id: HPID},
+     a: {retired HPID: live HPID}}. T.hpid(id) -> HPID or null · T.isHP(s) · T.who(hpid) -> {hpid (live), nba: [person ids,
+     NBA players first]} or null · T.purl(id, tab) -> the player URL (HPID, else the digits: ~3% of G League players have no
+     HPID until the identity build is refreshed). */
+  var IDN = {}, IDR = {}, IDA = {};
+  T.idIndex = function (o) {
+    IDN = (o && o.n) || {}; IDA = (o && o.a) || {}; IDR = {};
+    Object.keys(IDN).forEach(function (k) { var h = IDN[k]; (IDR[h] = IDR[h] || []).push(k); });
+  };
+  T.hpid = function (id) { return id == null ? null : IDN[String(id)] || null; };
+  T.isHP = function (s) { return /^HP[0-9A-Z]{9}$/i.test(String(s == null ? '' : s)); };
+  T.who = function (h) {
+    h = String(h == null ? '' : h).toUpperCase(); if (IDA[h]) h = IDA[h];
+    var n = IDR[h]; if (!n) return null;
+    return { hpid: h, nba: n.slice().sort(function (a, b) { return (T.known(b) ? 1 : 0) - (T.known(a) ? 1 : 0); }) };
+  };
+  T.purl = function (id, tab) { return '#/player/' + encodeURIComponent(String(T.hpid(id) || id)) + (tab ? '/' + tab : ''); };
+  /* T.glp(id): a G League player the site has a page for (HS_GL board once loaded, else the Desk's G League list) */
+  T.glp = function (id) { var G = T.statsGLNow && T.statsGLNow(); return !!(id != null && ((G && G.players[id]) || (T.GL && T.GL[id]))); };
+  T.hasPage = function (id) { return T.known(id) || (T.GLPAGES && T.glp(id)); };
+  T.phref = function (id, tab) { return T.hasPage(id) ? T.purl(id, tab) : null; };
+  T.plink = function (id, name, tab) { return T.hasPage(id) ? '<a class="pl" href="' + T.purl(id, tab) + '">' + T.esc(name || T.pname(id)) + '</a>' : '<span class="pl">' + T.esc(name || T.pname(id)) + '</span>'; };
   /* T.glink(gid, html) -> link to a game page */
   T.glink = function (gid, html) { return '<a href="#/game/' + T.esc(gid) + '">' + html + '</a>'; };
   T.panel = function (o) {   // {title, code, right, body, cls, flush, style}
@@ -459,10 +481,48 @@
     return (XP[name] = stLoad(path).then(function (ok) {
       delete XP[name];
       var v = window[name];
-      if (v == null && ok) Object.keys(window).forEach(function (k) { if (v == null && /^HS_/.test(k) && window[k] && before[k] !== window[k] && typeof window[k] === 'object' && !/^HS_(LEAGUE|P|G|DAILY|ODDS)$/.test(k)) v = window[k]; });   // tolerate another HS_* name
+      if (v == null && ok) Object.keys(window).forEach(function (k) { if (v == null && /^HS_/.test(k) && window[k] && before[k] !== window[k] && typeof window[k] === 'object' && !/^HS_(LEAGUE|P|G|DAILY|ODDS|GL|GLP|GLG|CAR|ID|IDC|CBB|CBBP|CBBGAMES|CBBT|CBBG|DRAFT)$/.test(k)) v = window[k]; });   // tolerate another HS_* name
       XD[name] = v || null; return XD[name];
     }));
   }
+  /* G League (stats/gl/, export_gl.py; SCHEMA.md "gl/"), all lazy through T.src:
+     T.statsGL() -> Promise of window.HS_GL (index: teams, players, seasons, schedule, transactions) or null · T.statsGLNow()
+     T.statsGLP(pid) -> {gl, sh} or null (chunk stats/gl/p/cNN.js, NN = pid % 32, callback HS_GLP)
+     T.statsGLG(gid) -> game record or null (chunk stats/gl/g/cNN.js, NN = Number(gid) % 32, callback HS_GLG)
+     Career (stats/career/, export_career.py; SCHEMA.md "career/"): T.career(hpid) -> Promise of {meta, p: person or null}
+     (chunk stats/career/cNN.js, NN = index of the HPID's second-to-last character in the base-32 alphabet, callback HS_CAR) */
+  var GLX = null, GLXP = null, GLPL = {}, GLGM = {}, CARP = {}, CARM = null;
+  window.HS_GLP = function (k, obj) { Object.keys(obj).forEach(function (id) { GLPL[id] = obj[id]; }); };
+  window.HS_GLG = function (k, obj) { Object.keys(obj).forEach(function (id) { GLGM[id] = obj[id]; }); };
+  window.HS_CAR = function (k, obj) { if (obj.meta) CARM = obj.meta; Object.keys(obj.p || {}).forEach(function (h) { CARP[h] = obj.p[h]; }); };
+  T.statsGL = function () {
+    if (GLX) return Promise.resolve(GLX);
+    return GLXP || (GLXP = stLoad('stats/gl/index.js').then(function () { GLXP = null; GLX = window.HS_GL || null; if (GLX) glIndex(GLX); return GLX; }));
+  };
+  T.statsGLNow = function () { return GLX; };
+  function glIndex(G) {   // abbr -> team id, and each team's tid on the record (views look teams up by abbr from the URL)
+    /* the export carries a few historical parent tricodes (LIN NJN, VAL PHO, LTN NOH, 6 Dec): map them to today's NBA codes */
+    var OLD = { NJN: 'BKN', PHO: 'PHX', NOH: 'NOP', NOK: 'NOP', SEA: 'OKC', CHH: 'CHA', VAN: 'MEM', GOS: 'GSW', SAN: 'SAS', UTH: 'UTA', NYN: 'NYK', BRK: 'BKN' };
+    G.byA = {}; Object.keys(G.teams).forEach(function (tid) { var t = G.teams[tid]; t.tid = tid; G.byA[t.a] = tid; t.par = (t.par || []).map(function (x) { return OLD[x] || x; }); });
+    Object.keys(G.players).forEach(function (pid) { G.players[pid].id = pid; });
+  }
+  T.statsGLP = function (pid) {
+    pid = parseInt(pid, 10); if (isNaN(pid)) return Promise.resolve(null);
+    if (GLPL[pid]) return Promise.resolve(GLPL[pid]);
+    return stLoad('stats/gl/p/c' + two(pid % 32) + '.js').then(function () { return GLPL[pid] || null; });
+  };
+  T.statsGLG = function (gid) {
+    var n = Number(gid); if (!gid || isNaN(n)) return Promise.resolve(null);
+    if (GLGM[gid]) return Promise.resolve(GLGM[gid]);
+    return stLoad('stats/gl/g/c' + two(n % 32) + '.js').then(function () { return GLGM[gid] || GLGM[String(gid)] || null; });
+  };
+  var B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  T.career = function (h) {
+    h = String(h || '').toUpperCase(); var k = h.length > 2 ? B32.indexOf(h.charAt(h.length - 2)) : -1;
+    if (k < 0) return Promise.resolve({ meta: CARM, p: null });
+    if (CARP[h]) return Promise.resolve({ meta: CARM, p: CARP[h] });
+    return stLoad('stats/career/c' + two(k) + '.js').then(function () { return { meta: CARM, p: CARP[h] || null }; });
+  };
   T.daily = function () { return extra('stats/daily.js', 'HS_DAILY'); };
   T.odds = function () { return extra('stats/odds.js', 'HS_ODDS'); };
   T.dailyNow = function () { return XD.HS_DAILY || null; };
@@ -508,7 +568,12 @@
   T.route = function () { return T.parse(location.hash); };
   /* T.href('player', [123, 'shooting']) -> '#/player/123/shooting'; T.href('today') -> '#/' */
   T.href = function (code, args) {
-    var a = (args || []).filter(function (x) { return x != null && x !== ''; }).map(function (x) { return encodeURIComponent(String(x)); });
+    var a = (args || []).filter(function (x) { return x != null && x !== ''; });
+    /* players and compare: person ids become HPIDs (the player's first arg, every compare arg) */
+    var hp = function (x) { return /^\d+$/.test(String(x)) && T.hpid(x) || x; };
+    if (code === 'player' && a.length) a[0] = hp(a[0]);
+    else if (code === 'compare') a = a.map(hp);
+    a = a.map(function (x) { return encodeURIComponent(String(x)); });
     return code === 'today' && !a.length ? '#/' : '#/' + [code].concat(a).join('/');
   };
   T.go = function (code) { location.hash = T.href(code, Array.prototype.slice.call(arguments, 1)); };
@@ -539,7 +604,9 @@
   /* Leagues drive the crumb-root switch and the top nav: each entry's `nav` is its list of [code, label, href?] (round 3:
      G League / College add theirs when their pages ship; PLAN_GL_COLLEGE.md). T.navFor(k) -> that league's nav, else NBA's. */
   T.LEAGUES = [{ k: 'nba', l: 'NBA', href: '#/', nav: [['today', 'Today', '#/'], ['standings', 'Standings'], ['teams', 'Teams'], ['players', 'Players'], ['games', 'Games'], ['screener', 'Screener'], ['compare', 'Compare']] },
-    { k: 'gl', l: 'G League', soon: true }, { k: 'cbb', l: 'College', soon: true }];
+    { k: 'gl', l: 'G League', href: '#/gl', nav: [['gl', 'Today', '#/gl'], ['gl/standings', 'Standings', '#/gl/standings'], ['gl/teams', 'Teams', '#/gl/teams'], ['gl/players', 'Players', '#/gl/players'], ['gl/games', 'Games', '#/gl/games']] },
+    { k: 'cbb', l: 'College', href: '#/cbb', nav: [['cbb', 'Today', '#/cbb'], ['cbb/rankings', 'Rankings', '#/cbb/rankings'], ['cbb/conf', 'Conferences', '#/cbb/conf'], ['cbb/players', 'Players', '#/cbb/players'], ['cbb/draft', 'Prospects', '#/cbb/draft'], ['cbb/games', 'Games', '#/cbb/games']] }];
+  T.glLive = function () { var g = T.LEAGUES.filter(function (l) { return l.k === 'gl'; })[0]; return !!(g && g.href && !g.soon); };
   T.navFor = function (k) { var x = T.LEAGUES.filter(function (l) { return l.k === k && l.nav; })[0] || T.LEAGUES[0]; return x.nav; };
   T.leagueSwitch = function (cur) {
     var L = T.LEAGUES, c = L.filter(function (x) { return x.k === cur; })[0] || L[0];
@@ -564,7 +631,7 @@
         return '<a href="' + T.esc(href) + '" data-tab="' + T.esc(k) + '"' + (k === o.tab ? ' class="on" aria-current="page"' : '') + '>' + l + '</a>';
       }).join('') + '</nav>';
     }
-    var wash = o.wash && T.TM[o.wash] ? ' wash" style="--tc:' + T.color(o.wash) : '';
+    var wash = o.wash && T.TM[o.wash] ? ' wash" style="--tc:' + T.color(o.wash) : o.tc ? ' wash" style="--tc:' + T.esc(o.tc) : '';   // tc: any colour (college teams, views/cbb.js)
     return '<header class="ph' + wash + '">' + crumbs + '<div class="phr"><div class="phl">' + (o.lead || '') + '<div style="min-width:0"><h1>' + (o.title || '') + '</h1>' + (o.sub ? '<div class="sub">' + o.sub + '</div>' : '') + nums + '</div></div>' + (o.right ? '<div class="phx">' + o.right + '</div>' : '') + '</div>' + tabs + '</header>';
   };
   /* T.tab(args[i], tabs) -> the tab key in the URL if it is one of tabs, else the first tab's key */
@@ -579,6 +646,16 @@
   T.active = function (root) { return !!(root && root.isConnected); };
   var NAV = T.navFor('nba');   // Leaders lives in Players (P10); per-league lists live on T.LEAGUES
   T.NAV = NAV;
+  /* the top nav shows the current league's items (T.navFor): views name their league with def.league ('gl', or fn(args)) and
+     their lit item with def.nav (a code, or fn(args)); a view that learns its league late (a G League-only player) calls
+     T.setNav(league, code) */
+  var NAVK = null;
+  function drawNav(k) {
+    var el = document.getElementById('nav'); if (!el || NAVK === k) return;
+    NAVK = k; el.setAttribute('aria-label', (T.LEAGUES.filter(function (l) { return l.k === k; })[0] || T.LEAGUES[0]).l + ' pages');
+    el.innerHTML = T.navFor(k).map(function (n) { return '<a href="' + (n[2] || '#/' + n[0]) + '" data-code="' + n[0] + '">' + n[1] + '</a>'; }).join('');
+  }
+  T.setNav = function (k, code) { drawNav(k || 'nba'); setNav(code); };
   function setNav(code) {
     var cur = null;
     document.querySelectorAll('#nav a').forEach(function (a) { var on = a.dataset.code === code; a.classList.toggle('on', on); if (on) { a.setAttribute('aria-current', 'page'); cur = a; } else a.removeAttribute('aria-current'); });
@@ -589,14 +666,37 @@
   T.pageName = function (code, args) {
     args = args || [];
     if (code === 'team') return T.TM[args[0]] ? T.TM[args[0]].city + ' ' + T.TM[args[0]].name : args[0] || '';
-    if (code === 'player' || code === 'compare') return args.filter(function (a) { return /^\d+$/.test(a); }).map(T.pname).join(' · ');
+    if (code === 'player' || code === 'compare') return args.map(function (a) { var w = T.isHP(a) && T.who(a); return w ? w.nba[0] : a; }).filter(function (a) { return /^\d+$/.test(a); }).map(T.pname).join(' · ');
     if (code === 'game' && T.GID[args[0]]) { var g = T.GID[args[0]]; return g.away + ' @ ' + g.home; }
     return '';
   };
+  /* HPID routing: '#/player/<digits>' and '#/compare/<digits>/…' move to the HPID URL (tab kept) when one exists; a retired
+     HPID moves to the live one; an HPID resolves to its NBA / G League person id, which is what views receive in args.
+     Returns {r (route with resolved args), url (replacement hash or null), lost (an HPID nobody holds)}. */
+  function resolve(r) {
+    var out = { r: { code: r.code, args: r.args.slice() }, url: null, lost: false }, a = out.r.args, moved = false;
+    function one(x) {
+      if (/^\d+$/.test(x)) { var h = T.hpid(x), w = h && T.who(h); if (h) moved = true; return { id: w ? w.nba[0] : x, url: h || x }; }
+      if (T.isHP(x)) { var w2 = T.who(x); if (!w2) return T.cbbPlayer ? { id: String(x).toUpperCase(), url: x, cbb: true } : { id: null, url: x }; if (w2.hpid !== x) moved = true; return { id: w2.nba[0], url: w2.hpid }; }
+      return { id: x, url: x };
+    }
+    if (r.code === 'player' && a.length) {
+      var o = one(a[0]); if (o.id == null) { out.lost = true; return out; } if (o.cbb) out.cbb = true;   // college-only HPID (views/cbb.js)
+      a[0] = o.id; if (moved) out.url = T.href('player', [o.url].concat(r.args.slice(1)));
+    } else if (r.code === 'compare' && a.length) {
+      var us = [];
+      out.r.args = a.map(function (x) { var o2 = one(x); us.push(o2.url); return o2.id == null ? x : o2.id; });
+      if (moved) out.url = '#/' + ['compare'].concat(us.map(encodeURIComponent)).join('/');
+    }
+    return out;
+  }
+  T.resolve = resolve;
   function render(keep) {
     var lg = legacy(location.hash);
     if (lg) { try { history.replaceState(null, '', lg); } catch (e) { location.hash = lg; return; } }
-    var r = T.route(), v = VIEWS[r.code], sy = window.scrollY;
+    var rs = resolve(T.route());
+    if (rs.url && rs.url !== location.hash) { try { history.replaceState(null, '', rs.url); } catch (e) { } }
+    var r = rs.r, v = VIEWS[r.code], sy = window.scrollY;
     if (typeof cleanup === 'function') try { cleanup(); } catch (e) { }
     cleanup = null; T.tip(null); closeRes();
     if (window.UI && UI.gc) UI.gc();
@@ -606,14 +706,17 @@
       root: root, route: r,
       go: function (h) { location.hash = h; },
       replace: function (h) { if (root.isConnected) try { history.replaceState(null, '', h); } catch (e) { } },
-      title: function (s) { document.title = s + ' · Hoops Terminal'; }
+      title: function (s) { document.title = s + ' · Hoops Terminal'; },
+      nav: function (k, c) { ctx.navSet = true; T.setNav(k, c); }   // league + lit item, for a view that learns them late
     };
     document.title = (v ? (T.pageName(r.code, r.args) || v.title || r.code) : 'Not found') + ' · Hoops Terminal';
     if (!v) root.innerHTML = T.page({ crumbs: ['Not found'], title: 'Page not found' }) + '<div class="empty"><b>No page at ' + T.esc(location.hash || '#/') + '</b>Try the search box, or go <a class="am" href="#/">Today</a>.</div>';
-    else if (r.code === 'player' && unsupported(r.args[0], root)) { }
+    else if (r.code === 'player' && rs.cbb) { try { cleanup = T.cbbPlayer(root, r.args[0], r.args[1], ctx) || null; } catch (e) { root.innerHTML = '<div class="empty"><b>This page failed</b>' + T.esc(e.message) + '</div>'; console.error(e); } }
+    else if (r.code === 'player' && (rs.lost ? notFound(r.args[0], root) : unsupported(r.args[0], root, r, ctx))) { }
     else try { cleanup = v.render(root, r.args, ctx) || null; }
     catch (e) { root.innerHTML = '<div class="empty"><b>This page failed</b>' + T.esc(e.message) + '</div>'; console.error(e); }
-    setNav(v ? v.nav || v.code : '');
+    var nk = v && (typeof v.league === 'function' ? v.league(r.args) : v.league) || 'nba';
+    if (!ctx.navSet) { drawNav(nk); setNav(v ? (typeof v.nav === 'function' ? v.nav(r.args) : v.nav) || v.code : ''); }
     /* scroll: same page + other tab keeps the reader near the tabs; a new page starts at the top; refresh keeps place */
     var same = LAST && LAST.code === r.code && LAST.args[0] === r.args[0] && r.code !== 'today';
     if (keep) window.scrollTo(0, sy);
@@ -638,21 +741,35 @@
   function rerenderAll() { render(true); }
   /* G11: G League-only, college and unknown player ids get a polite page from the shell (no view runs). Before deciding, a
      player not in the Desk waits once for stats/league.js (it may hold him). Returns true when it rendered the page. */
-  var statsTried = false;
-  function unsupported(id, root) {
+  var statsTried = false, glTried = false;
+  function unsupported(id, root, r, ctx) {
     if (id == null || T.P[id] || T.ALL[id]) return false;
-    if (!T.statsNow() && !statsTried) { root.innerHTML = '<div class="skel" style="margin-top:40px"></div>'; T.stats().then(function () { statsTried = true; if (root.isConnected) render(true); }); return true; }
-    if (T.known(id)) return false;
-    var gl = T.GL[id], col = !/^\d+$/.test(String(id)), nm = gl ? gl[1] : null;
-    var kind = gl ? 'G League' : col ? 'college' : null;
-    document.title = (nm || 'Player') + ' · Hoops Terminal';
-    root.innerHTML = T.page({ crumbs: [['Players', '#/players'], nm || 'Not supported yet'], title: nm ? T.esc(nm) : 'Player not found', lead: window.UI ? UI.face(nm ? { n: nm } : null, 64) : '' }) +
-      '<div class="nsup"><p class="sxhl">' + (kind ? T.esc(kind) + ' player pages are not supported yet.' : 'There is no NBA player with this id.') + '</p>' +
-      '<p class="note">' + (gl ? T.esc(nm) + ' plays for the ' + T.esc(gl[2] || 'G League') + '. This site covers NBA players for now; G League and college pages are planned.' : kind ? 'This site covers NBA players for now; G League and college pages are planned.' : 'The link may be out of date.') +
+    var needS = !statsTried && !T.statsNow(), needG = !glTried && T.GLPAGES && !T.statsGLNow();
+    if (needS || needG) {   // a player not in the Desk: wait once for stats/league.js (and the G League board, which may hold him)
+      root.innerHTML = '<div class="skel" style="margin-top:40px"></div>';
+      Promise.all([needS ? T.stats().catch(function () { }) : null, needG ? T.statsGL().catch(function () { }) : null]).then(function () { if (needS) statsTried = true; if (needG) glTried = true; if (root.isConnected) render(true); });
+      return true;
+    }
+    if (T.known(id) || (T.GLPAGES && T.glp(id))) return false;
+    var gl = T.GL[id], nm = gl ? gl[1] : null;
+    if (!gl) { var hp = T.hpid(id); if (hp && T.cbbPlayer && ctx) { cleanup = T.cbbPlayer(root, hp, r.args[1], ctx) || null; return true; } return notFound(id, root); }   // a college player whose NBA / G League id has no page
+    document.title = nm + ' · Hoops Terminal';
+    root.innerHTML = T.page({ crumbs: [['Players', '#/players'], nm], title: T.esc(nm), lead: window.UI ? UI.face({ n: nm }, 64) : '' }) +
+      '<div class="nsup"><p class="sxhl">G League player pages are not supported yet.</p>' +
+      '<p class="note">' + T.esc(nm) + ' plays for the ' + T.esc(gl[2] || 'G League') + '. This site covers NBA players for now; G League and college pages are planned.' +
+      ' Try the search box, the <a class="am" href="#/players">players list</a> or <a class="am" href="#/">Today</a>.</p></div>';
+    return true;
+  }
+  /* an id no player holds (unknown digits, an HPID outside stats/id.js, any other string): the polite not-found page */
+  function notFound(id, root) {
+    document.title = 'Player not found · Hoops Terminal';
+    root.innerHTML = T.page({ crumbs: [['Players', '#/players'], 'Not found'], title: 'Player not found', lead: window.UI ? UI.face(null, 64) : '' }) +
+      '<div class="nsup"><p class="sxhl">There is no player with this id.</p><p class="note">The link may be out of date.' +
       ' Try the search box, the <a class="am" href="#/players">players list</a> or <a class="am" href="#/">Today</a>.</p></div>';
     return true;
   }
   T.rerender = rerenderAll;
+  T.notFound = notFound;
 
   /* ---------- search: fuzzy players (current + historical), teams and pages; '/' and ⌘K ----------
      extras: 'jokic vs tatum' -> compare; 'screen net>3' or an expression with > < = -> screener. */
@@ -672,6 +789,7 @@
     var l = fold(String(s).toLowerCase()).replace(/[.']/g, '').trim(), out = [];
     if (!l) return out;
     if (/^\d{4,}$/.test(l)) return T.P[l] || T.ALL[l] ? [{ id: +l, s: 0 }] : [];
+    if (T.isHP(l)) { var w = T.who(l); return w && T.known(w.nba[0]) ? [{ id: +w.nba[0], s: 0 }] : []; }
     H.players.forEach(function (p) {
       var sc = fz(p.fn, l); if (p.ini === l && l.length >= 2) sc = Math.min(sc == null ? 9 : sc, 1.5);
       var last = p.fn.split(' ').slice(-1)[0]; if (sc == null) { var s2 = fz(last, l); if (s2 != null && s2 < 4) sc = s2 + 0.5; }
@@ -699,10 +817,35 @@
       var p = T.P[x.id], a = T.ALL[x.id];
       out.push({ g: 'Players', t: T.esc(T.pname(x.id)) + (p && p.t ? ' ' + T.logo(p.t, 'rl') : ''), d: p ? (p.t || 'free agent') + (p.bk || p.pos ? ' · ' + (p.bk || p.pos) : '') : a ? a[2] + '–' + a[3] + ' · former' : '', h: T.href('player', [x.id]), ic: window.UI ? UI.face(x.id, 28) : '' });
     });
-    return out.slice(0, 24);
+    glSearch(l, out);
+    if (T.cbbSearch) T.cbbSearch(l, out, fz, fold);   // College group (views/cbb.js), once its index is loaded
+    return out.slice(0, 30);
+  }
+  /* G League group (once the G League is live): teams and G League-only players (NBA players are already listed above) */
+  function glSearch(l, out) {
+    var G = T.glLive() && T.statsGLNow(); if (!G || l.length < 2) return;
+    var tm = [], pl = [];
+    Object.keys(G.teams).forEach(function (tid) {
+      var t = G.teams[tid], sc = t.a.toLowerCase() === l ? 0 : fz(fold(t.n.toLowerCase()), l);
+      if (sc != null && sc < 4) tm.push({ t: t, s: sc });
+    });
+    tm.sort(function (a, b) { return a.s - b.s; }).slice(0, 3).forEach(function (x) { var t = x.t, gp = t.par && t.par[0]; out.push({ g: 'G League', t: T.esc(t.n), d: t.w + '–' + t.l + (gp ? ' · ' + gp + ' affiliate' : ''), h: '#/gl/team/' + encodeURIComponent(t.a), ic: gp ? T.logo(gp, '', '') : '<span class="mono mu">G</span>' }); });
+    Object.keys(G.players).forEach(function (pid) {
+      if (T.known(pid)) return;
+      var p = G.players[pid]; if (p._fn == null) p._fn = fold(String(p.n || '').toLowerCase()).replace(/[.']/g, '');
+      var sc = fz(p._fn, l); if (sc == null) { var s2 = fz(p._fn.split(' ').slice(-1)[0], l); if (s2 != null && s2 < 4) sc = s2 + 0.5; }
+      if (sc != null && sc < 4) pl.push({ id: pid, p: p, s: sc - Math.min(p.tot ? p.tot[2] : 0, 400) / 400 });
+    });
+    pl.sort(function (a, b) { return a.s - b.s; }).slice(0, 6).forEach(function (x) {
+      var t = G.teams[x.p.t], gp = t && t.par && t.par[0];
+      out.push({ g: 'G League', t: T.esc(x.p.n), d: (t ? t.a : 'G League') + (x.p.tot && x.p.tot[0] ? ' · ' + x.p.tot[0] + ' GP' : ''), h: T.purl(x.id), ic: window.UI ? UI.face({ n: x.p.n, t: gp }, 28) : '' });
+    });
   }
   T.search = search;
+  var glAsked = false, cbbAsked = false;
   function showRes() {
+    if (!glAsked && T.glLive() && !T.statsGLNow() && q.value.trim().length >= 2) { glAsked = true; T.statsGL().then(function (G) { if (G && res && !res.hidden) showRes(); }, function () { }); }   // lazy: first real search loads the board
+    if (!cbbAsked && T.statsCBB && T.cbbLive && T.cbbLive() && !T.statsCBBNow() && q.value.trim().length >= 3) { cbbAsked = true; T.statsCBB().then(function (B) { if (B && res && !res.hidden) showRes(); }, function () { }); }   // lazy: College index on the first 3-letter search
     hits = search(q.value); hi = 0;
     var g = null, html = '';
     hits.forEach(function (h, i) { if (h.g !== g) { g = h.g; html += '<div class="rg" role="presentation">' + g + '</div>'; } html += '<a href="' + T.esc(h.h) + '" data-i="' + i + '" id="hit-' + i + '" role="option" aria-selected="' + (i === hi) + '"' + (i === hi ? ' class="on"' : '') + '><span class="ri">' + (h.ic || '') + '</span><span class="t">' + h.t + '</span><span class="d">' + T.esc(h.d || '') + '</span></a>'; });
@@ -825,6 +968,7 @@
       if (!window.HOOPS || !window.HOOPS.teams) throw new Error('data.js did not define HOOPS');
       REV = rev; LOADS = {}; PDR = {}; PRER = {}; PD = {}; PRE = {}; COL = null;
       SL = null; SLP = null; SP = {}; SG = {}; SPL = {}; window.HS_LEAGUE = null; XD = {}; XP = {}; window.HS_DAILY = null; window.HS_ODDS = null;
+      GLX = null; GLXP = null; GLPL = {}; GLGM = {}; CARP = {}; CARM = null; window.HS_GL = null; if (T.cbbReset) T.cbbReset();
       init(window.HOOPS); gindex(); since(); strip(); fmeta(); rerenderAll();
       T.toast('<b>Data updated</b> · built ' + T.esc((T.meta.built || '').replace('T', ' ')));
     }).catch(function (e) { if (!window.HOOPS) window.HOOPS = old; T.toast('Data refresh failed · ' + T.esc(e.message), 'dn'); throw e; });
@@ -836,11 +980,12 @@
     var need = [];
     if (!window.HOOPS) { main.innerHTML = '<div class="skel" style="margin-top:40px"></div>'; need.push(T.src('data/data.js')); }
     if (!window.HOOPS_LOGOS) need.push(T.src('data/logos.js').catch(function () { }));
+    if (!window.HS_ID) need.push(T.src('stats/id.js').catch(function () { }));   // HPID map (player URLs); without it links keep person ids
     return Promise.all(need).then(start, function (e) { main.innerHTML = '<div class="empty"><b>Data failed to load</b>' + T.esc(e.message) + '</div>'; });
   };
   function start() {
-    init(window.HOOPS); gindex();
-    document.getElementById('nav').innerHTML = NAV.map(function (n) { return '<a href="' + (n[2] || '#/' + n[0]) + '" data-code="' + n[0] + '">' + n[1] + '</a>'; }).join('');
+    init(window.HOOPS); gindex(); T.idIndex(window.HS_ID);
+    drawNav('nba');
     var tb = document.getElementById('theme');
     tb.innerHTML = '<i aria-hidden="true"></i><span>' + (T.theme() === 'paper' ? 'Paper' : 'Terminal') + '</span>'; themeName(tb);
     tb.addEventListener('click', function () { T.setTheme(T.theme() === 'paper' ? 'terminal' : 'paper'); });
