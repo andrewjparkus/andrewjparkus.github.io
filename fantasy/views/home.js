@@ -6,6 +6,10 @@
    3. Injury minute shifts (side): players at risk of sitting and the teammates who gain (links to INJR).
    4. Sim vs ESPN: dumbbells of sim per-game vs ESPN season projection for the largest gaps.
    5. Biggest moves: arrows from 0 to the projection change vs the moves basis.
+   0. My team (R4, only when T.myRoster() is non-null): his players on the slate by expected points + an idle line; without a
+      roster, one quiet 'Set your roster in Matchup' link under Slate leaders.
+   Market columns (Mkt/g, Mkt−Sim) appear only when the forward export carries fpm and a slate row has a ladder. Forward rows
+   re-centre the latest run's quantiles and ridge on the forward mean. A sim 3+ days old says so in the honesty line.
    One quiet honesty line under the header; the old honesty strip lives in the Method fold.
    Projections are the latest sim run through meta.sim_thru (a forward run only when meta.fwd is set), never a forecast. */
 (function () {
@@ -27,6 +31,16 @@
     '.v-HOME td.xp { font-weight: 700; color: var(--tx); }',
     '.v-HOME td.lowp { color: var(--tx); font-weight: 700; }',
     '.v-HOME td[data-k="dist"] { padding-top: 3px; padding-bottom: 3px; }',
+    /* market column: the n/4 marker sits in a fixed slot so the decimals line up whether or not a row has one */
+    '.v-HOME .mk4 { display: inline-block; width: 3.2ch; margin-left: 4px; text-align: left; font: var(--t-meta) var(--mono); color: var(--mu); }',
+    /* my team */
+    '.v-HOME .my-idle { margin: 10px 0 0; font-size: 13px; color: var(--tx2); line-height: 1.6; }',
+    '.v-HOME .my-idle .lb { font: 600 var(--t-lab)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mu); margin-right: 8px; }',
+    '.v-HOME .my-idle .st { font: var(--t-meta) var(--mono); color: var(--mu); }',
+    '.v-HOME .my-set { margin: 10px 0 0; }',
+    '.v-HOME .my-ed { font: var(--t-meta) var(--mono); color: var(--mu); white-space: nowrap; }',
+    '.v-HOME .my-ed:hover { color: var(--amt); }',
+    '.v-HOME .stale { color: var(--sun); }',
     /* games */
     '.v-HOME .gm td { height: 40px; }',
     '.v-HOME .gm .tt { font: var(--t-meta) var(--mono); color: var(--mu); width: 64px; }',
@@ -69,13 +83,13 @@
     '@container pane (max-width: 900px) {',
     '  .v-HOME .hm-a, .v-HOME .hm-b { grid-template-columns: minmax(0, 1fr); }',
     '  .v-HOME .hm-note { margin-top: -4px; }',
-    '  .v-HOME .ut [data-k="fp"], .v-HOME .ut [data-k="espn"] { display: none; }',
+    '  .v-HOME .ut [data-k="fp"], .v-HOME .ut [data-k="espn"], .v-HOME .ut [data-k="mks"] { display: none; }',
     '  .v-HOME .ut tr.tgrp { display: none; }',
     '  .v-HOME .nm .ps { display: none; }',
     '  .v-HOME .meth { grid-template-columns: minmax(0, 1fr); }',
     '}',
     '@container pane (max-width: 640px) {',
-    '  .v-HOME .ut [data-k="g"], .v-HOME .ut [data-k="bust"], .v-HOME .ut [data-k="boom"] { display: none; }',
+    '  .v-HOME .ut [data-k="g"], .v-HOME .ut [data-k="bust"], .v-HOME .ut [data-k="boom"], .v-HOME .ut [data-k="fpm"] { display: none; }',
     '  .v-HOME table.dv .own, .v-HOME table.mvr .wnc { display: none; }',
     '}'
   ].join('\n');
@@ -142,7 +156,9 @@
       var j = -1, k; for (k = 0; k < p.games.length; k++) if (p.games[k].d === D) { j = k; break; }
       if (j < 0) return;
       var pg = p.games[j], pr = T.proj(p, pg.i), pp = pg.pp == null ? 1 : pg.pp;
-      rows.push({ p: p, pg: pg, pr: pr, pp: pp, fp: pr.fp, exp: pr.fp * pp });
+      /* dx: with a forward run the Sim/g number is the forward mean, so the latest run's shape (quantiles, ridge) is re-centred on it */
+      var dx = pr.src === 'fwd' && pr.fp != null ? pr.fp - p.fp : 0;
+      rows.push({ p: p, pg: pg, pr: pr, pp: pp, fp: pr.fp, exp: pr.fp * pp, dx: dx, q: dx ? p.q.map(function (v) { return Math.round(v + dx); }) : p.q });
     });
     var lrows = rows.filter(function (r) { return r.pp >= 0.05; });
 
@@ -155,8 +171,12 @@
       if (cup) return [d, lab + '<span class="tn">Cup</span>', null, cup.l + ' ' + T.day(d, false) + ': ' + cup.n + ' games with teams not set yet, so they are in no slate or week count here. Candidates: Schedule.'];
       return [d, lab + '<span class="tn">' + n + '</span>', '#/HOME/' + d, false, n + ' game' + (n === 1 ? '' : 's') + ' on ' + T.day(d, false)];
     });
-    var basis = m.fwd ? 'Forward run <b>' + E(m.fwd.tag || m.fwd.run) + '</b> covers ' + m.fwd.games + ' upcoming games; everyone else uses the projection from the latest sim run (through ' + T.day(m.sim_thru) + ').' :
-      'Projection from the latest sim run (through <b>' + T.day(m.sim_thru) + '</b>' + (age != null && age > 0 ? ', ' + age + ' day' + (age === 1 ? '' : 's') + ' old' : '') + ') times P(plays); not a forward run for this slate.';
+    /* stale sim (3+ days): say how old and how many games have been played that the projections have not seen */
+    var since = m.sim_thru ? T.G.filter(function (g) { return g.d > m.sim_thru && (g.f || g.d < today); }).length : 0;
+    var ageTxt = age != null && age >= 3 ? ', <span class="stale" data-tip="' + E('The latest sim run ends ' + T.day(m.sim_thru) + '; ' + since + ' game' + (since === 1 ? ' has' : 's have') + ' been played since (schedule dates before today, or final in the Desk) and are not in these projections.') + '">' + age + ' days old · ' + since + ' game' + (since === 1 ? '' : 's') + ' played since</span>' :
+      age != null && age > 0 ? ', ' + age + ' day' + (age === 1 ? '' : 's') + ' old' : '';
+    var basis = m.fwd ? 'Forward run <b>' + E(m.fwd.tag || m.fwd.run) + '</b> covers ' + m.fwd.games + ' upcoming games; everyone else uses the projection from the latest sim run (through ' + T.day(m.sim_thru) + ageTxt + ').' :
+      'Projection from the latest sim run (through <b>' + T.day(m.sim_thru) + '</b>' + ageTxt + ') times P(plays); not a forward run for this slate.';
     var track = ' <span class="retro">RETRO</span> 2025-26: the sim beat ESPN on ESPN points (RMSE ' + T.fx(h.rmse_sim, 2) + ' vs ' + T.fx(h.rmse_espn, 2) + '), but <b>books beat the sim on points</b>.';
     var head = T.page({
       crumbs: ['Today'], title: 'Today',
@@ -166,7 +186,7 @@
 
     /* ---------- 1. slate leaders ---------- */
     var lo = Infinity, hi = -Infinity;
-    lrows.forEach(function (r) { lo = Math.min(lo, r.p.q[0]); hi = Math.max(hi, r.p.q[6], r.p.espn && r.p.espn.fp != null ? r.p.espn.fp : -Infinity); });
+    lrows.forEach(function (r) { lo = Math.min(lo, r.q[0]); hi = Math.max(hi, r.q[6], r.p.espn && r.p.espn.fp != null ? r.p.espn.fp : -Infinity); });
     lo = Math.max(-10, Math.floor((isFinite(lo) ? lo : 0) / 10) * 10); hi = Math.ceil((isFinite(hi) ? hi : 60) / 10) * 10; if (hi <= lo) hi = lo + 10;
     var byExp = lrows.slice().sort(function (a, b) { return b.exp - a.exp; }), top20 = byExp.slice(0, 20);
     var risky = top20.filter(function (r) { return r.pp < 0.85; }).length;
@@ -174,34 +194,72 @@
       (risky ? risky + ' of the top ' + top20.length + ' are under 85% to play.' : 'all of the top ' + top20.length + ' are 85%+ to play.') :
       'No projected players on ' + T.day(D) + '.';
     var legend = UI.ridgeKey();
+    /* market column only when the forward export carries it and a row on this slate has a ladder (else 20 blank cells) */
+    var fw = m.fwd, mk = (fw && fw.market) || {};
+    var hasMkt = !!(fw && fw.k && fw.k.indexOf('fpm') >= 0 && rows.some(function (r) { return r.pr && r.pr.nmk > 0 && r.pr.fpm != null; }));
+    var anyFwd = rows.some(function (r) { return r.dx !== 0 || (r.pr && r.pr.src === 'fwd'); });
+    var mkAsof = mk.at ? T.day(String(mk.at).slice(0, 10)) + (!isNaN(Date.parse(mk.at)) && String(mk.at).length > 10 ? ' ' + T.tipET(mk.at) + ' ET' : '') : 'the export (' + T.day(m.built) + ')';
+    var GS = 'If he plays · sim, ESPN pts', GM = 'Market-adjusted';
+    function mkv(r) { return r.pr && r.pr.nmk > 0 && r.pr.fpm != null ? r.pr.fpm : null; }
+    function slateCols(o) {
+      var c = [
+        { k: 'n', l: 'Player', get: function (r) { return r.p.n; }, fmt: function (v, r) { return name(r.p, true); } },
+        { k: 'g', l: 'Game', get: function (r) { return r.pg.opp; }, fmt: function (v, r) { return '<span class="opp"><i>' + (r.pg.home ? 'vs' : '@') + '</i>' + T.logo(r.pg.opp, '', '') + E(r.pg.opp) + (r.pg.b2b ? '<span class="b2" data-tip="Second night of a back-to-back">B2B</span>' : '') + '</span>'; } },
+        { k: 'pp', l: 'Plays', num: true, g: 'Expected', tip: 'P(he plays this game): availability from the injury feed / roster model', fmt: function (v) { return Math.round(v * 100) + '%'; }, cls: function (v) { return v < 0.5 ? 'dn' : v < 0.85 ? 'lowp' : 'mu'; } },
+        { k: 'exp', l: 'Exp', num: true, d: 1, g: 'Expected', cls: 'xp', tip: 'Expected ESPN points: per-game projection times P(plays)' },
+        { k: 'fp', l: 'Sim/g', num: true, d: 1, g: GS, cls: 'mu', tip: 'ESPN points per game when he plays (sim' + (anyFwd ? ': the forward run for this game where it covers him, else his last 10 sim games' : ', last 10 sim games') + ')' },
+        { k: 'bust', l: 'Bust', num: true, g: GS, tip: 'q10 of ESPN points if he plays (sorts by q10 × P(plays))' + (anyFwd ? '. Forward-run rows: the latest run\'s q10 moved with the forward mean' : ''), get: function (r) { return r.q[1] * r.pp; }, fmt: function (v, r) { return String(r.q[1]); }, cls: 'mu' },
+        { k: 'dist', l: UI.ridgeAxis(lo, hi, RW), nosort: true, g: GS, w: RW + 20 + 'px',
+          fmt: function (v, r) { return UI.ridge(r.p, { lo: lo, hi: hi, w: RW, h: RH, dx: r.dx }); },
+          ctip: function (v, r) {
+            var p = r.p, q = r.q, tg = T.TM[r.pg.opp], soft = tg ? tg.fpar : null;
+            return p.n + ' · ' + p.pos + ' — if he plays: median ' + q[3] + ', q10 ' + q[1] + ', q90 ' + q[5] + ' (q05 ' + q[0] + ', q95 ' + q[6] + ') · min ' + T.fx(r.pr.min, 1) + ' (sd ' + T.fx(p.min[1], 1) + ') · P(plays) ' + T.pct(r.pp) +
+              ' · P(40+) ' + T.pct(T.distP(p.fh, -20, 5, 40 - r.dx)) + ' · P(50+) ' + T.pct(T.distP(p.fh, -20, 5, 50 - r.dx)) + (p.dd != null ? ' · P(double-double) ' + T.pct(p.dd) : '') +
+              (p.espn && p.espn.fp != null ? ' · ESPN season proj ' + T.fx(p.espn.fp, 1) : '') + (soft != null ? ' · ' + r.pg.opp + ' defence: opponents score ' + T.sg(soft * 100, 1) + '% vs league' : '') +
+              (r.pr.src === 'fwd' ? ' · shape from the latest run, centred on the forward run (' + T.sg(r.dx, 1) + ')' : '');
+          } },
+        { k: 'boom', l: 'Boom', num: true, g: GS, tip: 'q90 of ESPN points if he plays (sorts by q90 × P(plays))' + (anyFwd ? '. Forward-run rows: the latest run\'s q90 moved with the forward mean' : ''), get: function (r) { return r.q[5] * r.pp; }, fmt: function (v, r) { return String(r.q[5]); } }
+      ];
+      if (hasMkt) c.push(
+        { k: 'fpm', l: 'Mkt/g', num: true, g: GM, cls: 'mu', tip: 'Market-adjusted ESPN points per game: the forward run with Kalshi prop-ladder means for points, rebounds, assists and threes blended in at weight ' + (mk.w != null ? mk.w : 0.5) + ' (stl, blk, tov from the sim). Blank without a ladder; the small n/4 is how many of the four ladders exist. Source: Kalshi public prop ladders, as of ' + mkAsof + '.',
+          get: mkv, fmt: function (v, r) { return v == null ? '' : T.fx(v, 1) + '<span class="mk4">' + (r.pr.nmk < 4 ? r.pr.nmk + '/4' : '') + '</span>'; } },
+        { k: 'mks', l: 'Mkt' + T.MINUS + 'Sim', num: true, g: GM, tip: 'Market-adjusted minus the sim\'s forward number, ESPN points per game he plays; coloured only when the gap is 2 or more. Source: Kalshi public prop ladders, as of ' + mkAsof + ', against forward run ' + (fw.tag || fw.run || '') + '.',
+          get: function (r) { var v = mkv(r); return v == null || r.pr.fp == null ? null : v - r.pr.fp; },
+          fmt: function (v) { return v == null ? '' : T.sg(v, 1); }, cls: function (v) { return v != null && Math.abs(v) >= 2 ? T.cls(v) + ' b' : 'mu'; } });
+      if (!o || o.espn !== false) c.push({ k: 'espn', l: 'ESPN', num: true, d: 1, g: 'ESPN', tip: 'ESPN season projection, points per game (feed ' + T.day(m.espn_asof) + ')', get: function (r) { return r.p.espn ? r.p.espn.fp : null; } });
+      return c;
+    }
     function leadTable() {
       return UI.table({
-        cols: [
-          { k: 'n', l: 'Player', get: function (r) { return r.p.n; }, fmt: function (v, r) { return name(r.p, true); } },
-          { k: 'g', l: 'Game', get: function (r) { return r.pg.opp; }, fmt: function (v, r) { return '<span class="opp"><i>' + (r.pg.home ? 'vs' : '@') + '</i>' + T.logo(r.pg.opp, '', '') + E(r.pg.opp) + (r.pg.b2b ? '<span class="b2" data-tip="Second night of a back-to-back">B2B</span>' : '') + '</span>'; } },
-          { k: 'pp', l: 'Plays', num: true, g: 'Expected', tip: 'P(he plays this game): availability from the injury feed / roster model', fmt: function (v) { return Math.round(v * 100) + '%'; }, cls: function (v) { return v < 0.5 ? 'dn' : v < 0.85 ? 'lowp' : 'mu'; } },
-          { k: 'exp', l: 'Exp', num: true, d: 1, g: 'Expected', cls: 'xp', tip: 'Expected ESPN points: per-game projection times P(plays)' },
-          { k: 'fp', l: 'Sim/g', num: true, d: 1, g: 'If he plays · sim, ESPN pts', cls: 'mu', tip: 'ESPN points per game when he plays (sim, last 10 sim games)' },
-          { k: 'bust', l: 'Bust', num: true, g: 'If he plays · sim, ESPN pts', tip: 'q10 of ESPN points if he plays (sorts by q10 × P(plays))', get: function (r) { return r.p.q[1] * r.pp; }, fmt: function (v, r) { return String(r.p.q[1]); }, cls: 'mu' },
-          { k: 'dist', l: UI.ridgeAxis(lo, hi, RW), nosort: true, g: 'If he plays · sim, ESPN pts', w: RW + 20 + 'px',
-            fmt: function (v, r) { return UI.ridge(r.p, { lo: lo, hi: hi, w: RW, h: RH }); },
-            ctip: function (v, r) {
-              var p = r.p, q = p.q, tg = T.TM[r.pg.opp], soft = tg ? tg.fpar : null;
-              return p.n + ' · ' + p.pos + ' — if he plays: median ' + q[3] + ', q10 ' + q[1] + ', q90 ' + q[5] + ' (q05 ' + q[0] + ', q95 ' + q[6] + ') · min ' + T.fx(r.pr.min, 1) + ' (sd ' + T.fx(p.min[1], 1) + ') · P(plays) ' + T.pct(r.pp) +
-                ' · P(40+) ' + T.pct(T.distP(p.fh, -20, 5, 40)) + ' · P(50+) ' + T.pct(T.distP(p.fh, -20, 5, 50)) + (p.dd != null ? ' · P(double-double) ' + T.pct(p.dd) : '') +
-                (p.espn ? ' · ESPN season proj ' + T.fx(p.espn.fp, 1) : '') + (soft != null ? ' · ' + r.pg.opp + ' defence: opponents score ' + T.sg(soft * 100, 1) + '% vs league' : '');
-            } },
-          { k: 'boom', l: 'Boom', num: true, g: 'If he plays · sim, ESPN pts', tip: 'q90 of ESPN points if he plays (sorts by q90 × P(plays))', get: function (r) { return r.p.q[5] * r.pp; }, fmt: function (v, r) { return String(r.p.q[5]); } },
-          { k: 'espn', l: 'ESPN', num: true, d: 1, g: 'ESPN', tip: 'ESPN season projection, points per game (feed ' + T.day(m.espn_asof) + ')', get: function (r) { return r.p.espn ? r.p.espn.fp : null; } }
-        ],
-        rows: lrows, sort: SORTKEY[SORT], asc: false, limit: 20, dense: true,
+        cols: slateCols(), rows: lrows, sort: SORTKEY[SORT], asc: false, limit: 20, dense: true,
         href: function (r) { return '#/PLYR/' + r.p.id; }, empty: 'No projected players on this slate.'
       });
     }
+
+    /* ---------- 0. my team (only with a roster saved in Matchup; T.myRoster is null for none or for MTCH's demo preset) ---------- */
+    var mine = typeof T.myRoster === 'function' ? T.myRoster() : null, mySec = '', setLink = '';
+    if (mine) {
+      var onIds = {}; rows.forEach(function (r) { onIds[r.p.id] = r; });
+      var myRows = mine.filter(function (p) { return onIds[p.id]; }).map(function (p) { return onIds[p.id]; }).sort(function (a, b) { return b.exp - a.exp; });
+      var idle = mine.filter(function (p) { return !onIds[p.id]; }).sort(function (a, b) { return b.fp - a.fp; });
+      var low = myRows.slice().sort(function (a, b) { return a.pp - b.pp; })[0], when = fin ? 'played ' + relDay : nd < 0 ? 'played ' + relDay : 'play ' + relDay;
+      var myExp = myRows.reduce(function (s2, r) { return s2 + r.exp; }, 0);
+      var myHead = myRows.length ? myRows.length + ' of your ' + mine.length + ' ' + when + ' for ' + f1(myExp) + ' expected ESPN pts; lowest play chance: ' + T.plink(low.p.id) + ' (' + Math.round(low.pp * 100) + '%).' :
+        'None of your ' + mine.length + ' ' + when + '.';
+      var nextOf = function (p) { var k2, g2; for (k2 = 0; k2 < p.games.length; k2++) { g2 = p.games[k2]; if (!g2.f && g2.d > D) return g2; } return null; };
+      mySec = UI.section({
+        label: 'My team ' + (nd === 0 ? 'tonight' : relDay) + ' <i>· ESPN points</i>', meta: T.asof(m.fwd ? 'fwd' : 'proj'), head: myHead,
+        right: '<a class="my-ed" href="#/MTCH" data-tip="Your roster is side A of the saved Matchup">Edit in Matchup ›</a>',
+        body: (myRows.length ? UI.table({ cols: slateCols({ espn: false }), rows: myRows, sort: 'exp', asc: false, dense: true, href: function (r) { return '#/PLYR/' + r.p.id; } }) : '') +
+          (idle.length ? '<p class="my-idle"><span class="lb">Idle ' + (nd === 0 ? 'tonight' : relDay) + '</span>' + idle.map(function (p) {
+            var g2 = nextOf(p); return T.plink(p.id, T.short(p.n)) + (g2 ? ' <span class="st">' + E(T.day(g2.d, false)) + '</span>' : '');
+          }).join(' · ') + '</p>' : '')
+      });
+    } else setLink = '<p class="honest my-set"><a href="#/MTCH">Set your roster in Matchup</a> to see your team here.</p>';
     var sortSeg = UI.seg('sort', SORT, [['exp', 'Expected'], ['boom', 'Boom'], ['floor', 'Floor']], 'Sort leaders by');
     var leaders = UI.section({
       label: 'Slate leaders <i>· ESPN points</i>', meta: T.asof(m.fwd ? 'fwd' : 'proj'), right: sortSeg, head: leadHead,
-      body: lrows.length ? legend + '<div class="ldb">' + leadTable() + '</div>' : UI.empty('No players', 'No projected players on ' + E(T.day(D)) + '.')
+      body: (lrows.length ? legend + '<div class="ldb">' + leadTable() + '</div>' : UI.empty('No players', 'No projected players on ' + E(T.day(D)) + '.')) + setLink
     });
 
     /* ---------- 2. games ---------- */
@@ -315,10 +373,10 @@
         '<dt>RMSE sim vs ESPN <span class="retro">RETRO</span></dt><dd><span class="v">' + T.fx(h.rmse_sim, 2) + ' vs ' + T.fx(h.rmse_espn, 2) + '</span>ESPN points per game, ' + E(h.season || '2025-26') + ', retrodictive (lower is better).</dd>' +
         '<dt>80% interval cover <span class="retro">RETRO</span></dt><dd><span class="v">' + T.pct(h.cov80, 0) + '</span>share of games inside the sim\'s 10th–90th percentile band (target 80%).</dd>' +
         '<dt>Books vs sim, points <span class="retro">RETRO</span></dt><dd><span class="v">' + (bk.length ? bk[0].toFixed(1) + ' vs ' + bk[1].toFixed(1) : T.DASH) + '</span>mean squared error of closing sportsbook points props vs the sim, games through ' + T.day(m.books_thru) + ': <b>books beat the sim on points</b>. ' + T.asof('books') + '</dd>' +
-        '<dt>Distribution</dt><dd>Each ridge is the sim\'s histogram of ESPN points in games he plays (5-point bins); bust = q10, boom = q90. Expected = per-game projection × P(plays).</dd></dl>'
+        '<dt>Distribution</dt><dd>Each ridge is the sim\'s histogram of ESPN points in games he plays (5-point bins); bust = q10, boom = q90. Where a forward run covers the game the shape comes from the latest run, centred on the forward run. Expected = per-game projection × P(plays).</dd></dl>'
     });
 
-    root.innerHTML = head + '<div class="hm-a"><div>' + leaders + '</div><div>' + gamesSec + injSec + '</div></div>' +
+    root.innerHTML = head + '<div class="hm-a"><div>' + mySec + leaders + '</div><div>' + gamesSec + injSec + '</div></div>' +
       '<div class="hm-b"><div>' + disSec + '</div><div>' + mvSec + '</div></div>' + method;
 
     var ld = root.querySelector('.ldb');

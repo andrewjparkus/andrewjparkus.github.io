@@ -83,7 +83,7 @@
       return i === 0 ? (w.charAt(0).toUpperCase() + w.slice(1)) + ' season' + (n === 1 ? '' : 's') + ' ' + where : w + ' ' + where;
     });
     var oth = order.filter(function (k) { return main.indexOf(k) < 0; });
-    if (oth.length) parts.push((parts.length ? '' : 'Seasons in ') + oth.map(lgName).slice(0, 3).join(', ') + (oth.length > 3 ? ' and more' : ''));
+    if (oth.length) parts.push((parts.length ? '' : 'Seasons in ') + (oth.length === 1 ? lgName(oth[0]) : (WORD[oth.length] || oth.length) + ' leagues abroad'));   // names stay in the table; the headline keeps under 90 chars
     return parts.length ? UI.list(parts) + '.' : 'No seasons on record.';
   }
 

@@ -8,8 +8,12 @@
      #/gl/game/<gid>[/box|/shots]           line score, flow, team stats, both boxes, shot chart
    Plus T.glPlayer(root, id, tab, ctx): the page of a G League-only player, called by views/player.js for #/player/<hpid>.
    Data: T.statsGL() (stats/gl/index.js), T.statsGLP(pid), T.statsGLG(gid) (SCHEMA.md "gl/"). Player ratings are on the
-   G League scale and say so wherever they appear; G League and NBA values never share an axis. There are no G League logos
-   on disk: a team shows its parent NBA club's logo and colours (Mexico City has no parent and gets a plain mark). */
+   G League scale and say so wherever they appear; G League and NBA values never share an axis.
+   Logos and colours (round 5, W1): every team has its own logo, stored locally in stats/gl_logos.js (HS_GLLOGOS, ESPN art,
+   export_faces.py) and merged into T.LOGO as 'gl:<ABBR>' (so UI.logo / theme swap work), and its own colours from
+   stats/brand.js (HS_BRAND.gl [espn id, color, alt, ui dark, ui paper]); T.statsGL() is wrapped here to load both. The parent
+   NBA club stays as the secondary badge (pbadge); without the files a team falls back to the parent's logo and colours.
+   Faces: UI.face({id, n, t: 'gl:<ABBR>'}, …, {league: 'gl', col}) tries the G League CDN, then ESPN (stats/faces.js). */
 (function () {
   'use strict';
   var esc = T.esc, D = T.DASH, MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -18,7 +22,19 @@
   var PH = { sc: 'Tip-Off Tournament', rs: 'Regular season', po: 'Playoffs' }, PHS = { sc: 'Tip-Off', rs: 'Regular season', po: 'Playoffs' };
   var ST = { ph: null, pteam: '', pmin: '10', page: 'all', gmode: 'dots', pmode: 'dots' };   // view state kept across pages (not in the URL)
 
-  T.GLPAGES = true;   // G League player pages exist: T.phref / T.plink link G League-only players (core.js)
+  T.GLPAGES = true;
+  /* own logos + colours, loaded with the G League index (any caller of T.statsGL: views, search, player pages) */
+  var BRP = null, BRG = null;
+  function brand() {
+    if (BRP) return BRP;
+    var one = function (p) { return T.src(p, T.rev ? T.rev() : '').catch(function () { }); };
+    return (BRP = Promise.all([window.HS_BRAND ? null : one('stats/brand.js'), window.HS_GLLOGOS ? null : one('stats/gl_logos.js')]).then(function () {
+      BRG = window.HS_BRAND && window.HS_BRAND.gl || null;
+      var L = window.HS_GLLOGOS || {}; Object.keys(L).forEach(function (a) { var v = L[a]; if (v && (v[0] || v[1])) T.LOGO['gl:' + a] = [v[0] || v[1], v[1] || v[0]]; });
+    }));
+  }
+  var statsGL0 = T.statsGL;
+  if (statsGL0 && !statsGL0._br) { T.statsGL = function () { return Promise.all([statsGL0.apply(this, arguments), brand()]).then(function (r) { return r[0]; }); }; T.statsGL._br = 1; }   // G League player pages exist: T.phref / T.plink link G League-only players (core.js)
   css();
   T.view('gl', { title: 'G League', league: 'gl', hidden: !T.glLive(), nav: navOf, render: render });
 
@@ -33,16 +49,26 @@
   function par(t) { return t && t.par && t.par[0] || null; }
   function tHref(t, tab) { return '#/gl/team/' + encodeURIComponent(t.a) + (tab ? '/' + tab : ''); }
   function nick(t) { return t.nick && t.c && t.n.indexOf(t.c) === 0 ? t.n.slice(t.c.length).trim() || t.n : t.n; }
-  function mark(t, px) { var gp = par(t); return gp && T.LOGO[gp] ? UI.logo(gp, px, '') : '<i class="gnl" style="width:' + px + 'px;height:' + px + 'px">' + esc((t && t.a || 'G').charAt(0)) + '</i>'; }
+  function lk(t) { return t && T.LOGO['gl:' + t.a] ? 'gl:' + t.a : null; }
+  /* the team's colour for washes and lines on this theme: its own (HS_BRAND.gl), else the parent club's */
+  function gcol(t) { var b = t && BRG && BRG[t.a]; if (b) return (T.theme() === 'paper' ? b[4] : b[3]) || b[1]; var gp = par(t); return gp && T.TM[gp] ? T.color(gp) : null; }
+  T.glCol = gcol; T.glLogoKey = lk;
+  function mark(t, px) { var k = lk(t) || par(t); return k && T.LOGO[k] ? UI.logo(k, px, '') : '<i class="gnl" style="width:' + px + 'px;height:' + px + 'px">' + esc((t && t.a || 'G').charAt(0)) + '</i>'; }
   /* a G League team inline: parent logo + ABBR + name, one baseline (the shared .tnm look) */
   function tl(t, o) {
     o = o || {}; if (!t) return '<span class="dim">' + D + '</span>';
     var inner = mark(t, o.px || 20) + (o.code === false ? '' : '<b>' + esc(t.a) + '</b>') + (o.name === false ? '' : '<span>' + esc(o.name === 'full' ? t.n : nick(t)) + '</span>');
     return o.link === false ? '<span class="tnm">' + inner + '</span>' : '<a class="tnm" href="' + tHref(t) + '" title="' + esc(t.n) + '">' + inner + '</a>';
   }
-  function crest(t, px) { var gp = par(t); return gp ? UI.crest(gp, px) : '<span class="crest gcr" style="width:' + px + 'px;height:' + px + 'px">' + esc(t.a) + '</span>'; }
+  function crest(t, px) {
+    var k = lk(t), gp = par(t);
+    if (k) return '<span class="crest" style="width:' + px + 'px;height:' + px + 'px;--tc:' + (gcol(t) || 'var(--mu)') + '">' + UI.logo(k, Math.round(px * 0.8), '') + '</span>';
+    return gp ? UI.crest(gp, px) : '<span class="crest gcr" style="width:' + px + 'px;height:' + px + 'px">' + esc(t.a) + '</span>';
+  }
+  /* the big faint logo behind a team header (as the NBA team page) */
+  function wmark(html, t) { var k = lk(t); return k ? html.replace(/^<header class="ph wash"([^>]*)>/, function (a) { return a + '<img class="wm" src="' + T.lsrc(k) + '" alt="">'; }) : html; }
   function pbadge(t) { var gp = par(t); return gp ? '<a class="pbd" href="#/team/' + gp + '" data-tip="' + esc('NBA parent club: ' + (T.TM[gp] ? T.TM[gp].city + ' ' + T.TM[gp].name : gp)) + '">' + UI.logo(gp, 16, '') + gp + '</a>' : '<span class="pbd none" data-tip="No NBA parent club">' + D + '</span>'; }
-  function face(pid, n, t, px, o) { return UI.face({ id: pid, n: n, t: par(t) }, px, Object.assign({ logo: false }, o || {})); }
+  function face(pid, n, t, px, o) { return UI.face({ id: pid, n: n, t: lk(t) || par(t) }, px, Object.assign({ logo: false, league: 'gl', col: gcol(t) }, o || {})); }
   function gmsc(r) { return r.pts + 0.4 * r.fgm - 0.7 * r.fga - 0.4 * (r.fta - r.ftm) + 0.5 * r.reb + r.stl + 0.7 * r.ast + 0.7 * r.blk - r.tov; }
   function word(n) { return ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] || String(n); }
   function fit(list) { for (var i = 0; i < list.length; i++) if (String(list[i]).replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, 'x').length <= 90) return list[i]; return list[list.length - 1]; }
@@ -147,7 +173,7 @@
     var h = G.teams[g.home], a = G.teams[g.away], hw = g.hs > g.as;
     var row = function (t, sc, won) { return '<div class="tr' + (won ? '' : ' lo') + '">' + tl(t, { px: 24, link: false }) + '<span class="sc">' + (sc == null ? '' : sc) + '</span></div>'; };
     var ot = Gm && Gm.q && Gm.q[0] && Gm.q[0].length > 4 ? (Gm.q[0].length === 5 ? ' · OT' : ' · ' + (Gm.q[0].length - 4) + 'OT') : '';
-    return '<div class="gcd" data-href="#/gl/game/' + g.gid + '" style="--tca:' + (par(a) ? T.color(par(a)) : 'var(--ln2)') + ';--tch:' + (par(h) ? T.color(par(h)) : 'var(--ln2)') + '"><div class="gch"><span>Final' + ot + '</span><span class="r">' + esc(PHS[g.ph] || '') + '</span></div>' +
+    return '<div class="gcd" data-href="#/gl/game/' + g.gid + '" style="--tca:' + (gcol(a) || 'var(--ln2)') + ';--tch:' + (gcol(h) || 'var(--ln2)') + '"><div class="gch"><span>Final' + ot + '</span><span class="r">' + esc(PHS[g.ph] || '') + '</span></div>' +
       row(a, g.as, !hw) + row(h, g.hs, hw) +
       '<div class="tp">' + (top ? face(top.pid, top.name, G.teams[top.tid], 22) + T.plink(top.pid, top.name) + '<span class="s">' + line3(top) + '</span>' : '<span class="s">Box score not in yet</span>') + '</div></div>';
   }
@@ -222,7 +248,7 @@
     ];
     var f10 = formOf(G, t, null, 10);
     var sub = '<span>' + (gp ? 'Affiliate of ' + UI.team(gp, { px: 18, name: 'full', code: false }) : 'No NBA parent club') + '</span><span class="m">' + esc(t.conf) + 'ern Conference</span>' + (f10.length ? '<span>' + UI.form(f10, { small: true }) + '</span>' : '');
-    var html = page({ crumbs: [['Teams', '#/gl/teams'], t.n], title: esc(t.n), sub: sub, lead: crest(t, 92), nums: nums, wash: gp, tabs: TTABS, tab: tab, base: tHref(t) });
+    var html = wmark(page({ crumbs: [['Teams', '#/gl/teams'], t.n], title: esc(t.n), sub: sub, lead: crest(t, 92), nums: nums, wash: gcol(t) ? null : gp, tc: gcol(t), tabs: TTABS, tab: tab, base: tHref(t) }), t);
     X.root.innerHTML = html + '<div id="gltm"></div>';
     var el = X.root.querySelector('#gltm');
     ({ overview: teamOverview, roster: teamRoster, log: teamLog, shooting: teamShooting })[tab](X, el, t);
@@ -392,7 +418,7 @@
       ls = '<table class="lsc"><thead><tr><th></th>' + q[0].map(function (_, i) { return '<th>' + pl(i) + '</th>'; }).join('') + '<th>T</th></tr></thead><tbody>' +
         [[r.a, q[1], g.as, q[0]], [r.h, q[0], g.hs, q[1]]].map(function (x) { return '<tr><td>' + tl(x[0], { px: 16, name: false }) + '</td>' + x[1].map(function (v, i) { return '<td' + (v > x[3][i] ? ' class="hiq"' : '') + '>' + v + '</td>'; }).join('') + '<td class="t">' + x[2] + '</td></tr>'; }).join('') + '</tbody></table>';
     }
-    return '<div class="gh" style="--hca:' + (par(r.a) ? T.color(par(r.a)) : 'var(--ln2)') + ';--hch:' + (par(r.h) ? T.color(par(r.h)) : 'var(--ln2)') + '">' + side(r.a, g.as, !hw) + '<div class="mid"><div class="st">Final' + (q && q[0].length > 4 ? ' · OT' : '') + '</div>' + ls + '</div>' + side(r.h, g.hs, hw, true) + '</div>';
+    return '<div class="gh" style="--hca:' + (gcol(r.a) || 'var(--ln2)') + ';--hch:' + (gcol(r.h) || 'var(--ln2)') + '">' + side(r.a, g.as, !hw) + '<div class="mid"><div class="st">Final' + (q && q[0].length > 4 ? ' · OT' : '') + '</div>' + ls + '</div>' + side(r.h, g.hs, hw, true) + '</div>';
   }
   function gTot(rows) { var t = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, min: 0, bench: 0 }; rows.forEach(function (x) { Object.keys(t).forEach(function (k) { if (k !== 'bench' && num(x[k])) t[k] += x[k]; }); if (!x.st) t.bench += x.pts; }); return t; }
   function gOverview(X, el, r) {
@@ -487,7 +513,7 @@
   function ht(inch) { return num(inch) && inch > 50 ? Math.floor(inch / 12) + '-' + Math.round(inch % 12) : ''; }
   T.glPlayer = function (root, id, tabArg, ctx) {
     var stops = [], alive = true, tab = T.tab(tabArg, YTABS);
-    root.innerHTML = page({ crumbs: [['Players', '#/gl/players'], T.pname(id)], title: esc(T.pname(id)), lead: UI.face({ n: T.pname(id) }, 104), tabs: YTABS, tab: tab, base: T.purl(id) }) + UI.skel(400);
+    root.innerHTML = page({ crumbs: [['Players', '#/gl/players'], T.pname(id)], title: esc(T.pname(id)), lead: UI.face({ id: id, n: T.pname(id) }, 104, { league: 'gl' }), tabs: YTABS, tab: tab, base: T.purl(id) }) + UI.skel(400);
     Promise.all([T.statsGL(), T.statsGLP(id).catch(function () { return null; })]).then(function (res) {
       if (!alive || !T.active(root)) return;
       var G = res[0], S = res[1], p = G && G.players[id];
@@ -506,7 +532,7 @@
   /* a player on the Desk's G League list but not on the board: name, team and the Career tab only */
   function glMini(X) {
     var row = T.GL[X.id], nm = row ? row[1] : T.pname(X.id);
-    X.root.innerHTML = page({ crumbs: [['Players', '#/gl/players'], nm], title: esc(nm), sub: row ? '<span>' + esc(row[2] || '') + '</span>' : '', lead: UI.face({ n: nm }, 104), tabs: YTABS.filter(function (t) { return t[0] === 'career' || t[0] === 'overview'; }), tab: X.tab === 'career' ? 'career' : 'overview', base: T.purl(X.id) }) + '<div id="glpm"></div>';
+    X.root.innerHTML = page({ crumbs: [['Players', '#/gl/players'], nm], title: esc(nm), sub: row ? '<span>' + esc(row[2] || '') + '</span>' : '', lead: UI.face({ id: X.id, n: nm }, 104, { league: 'gl' }), tabs: YTABS.filter(function (t) { return t[0] === 'career' || t[0] === 'overview'; }), tab: X.tab === 'career' ? 'career' : 'overview', base: T.purl(X.id) }) + '<div id="glpm"></div>';
     var el = X.root.querySelector('#glpm');
     if (X.tab === 'career') T.careerTab(el, { id: X.id, stops: X.stops });
     else el.innerHTML = UI.empty('No G League games this season', 'He is not on this season\'s G League board yet.');
@@ -526,7 +552,7 @@
     var it = function (lab, mk, at, lg) { if (!tot[C[at]]) return { pre: lab, v: D, l: '0 att' }; var v = tot[C[mk]] / tot[C[at]] * 100; return { pre: lab, v: f1(v) + '%', l: f1(tot[C[mk]] / tot[0]) + '-' + f1(tot[C[at]] / tot[0]), tone: lg != null && tot[C[at]] >= 20 ? (v - lg >= 3 ? 'up' : v - lg <= -3 ? 'dn' : '') : '', tip: tot[C[mk]] + ' of ' + tot[C[at]] + (lg != null ? '; G League ' + f1(lg) + '%' : '') }; };
     var lgfg = null; (function () { var m = 0, a = 0; Object.keys(G.teams).forEach(function (k) { m += G.teams[k].tot[2]; a += G.teams[k].tot[3]; }); lgfg = a ? m / a * 100 : null; })();
     var nums2 = tot[0] ? [it('FG', 'fgm', 'fga', lgfg), it('3P', 'tpm', 'tpa', G.lg.fg3), it('FT', 'ftm', 'fta', G.lg.ft)] : null;
-    return page({ crumbs: [['Players', '#/gl/players'], p.n], title: esc(p.n), sub: bits.join(''), lead: UI.face({ id: X.id, n: p.n, t: gp }, 104), nums: nums, nums2: nums2, wash: gp, tabs: YTABS, tab: X.tab, base: T.purl(X.id),
+    return page({ crumbs: [['Players', '#/gl/players'], p.n], title: esc(p.n), sub: bits.join(''), lead: UI.face({ id: X.id, n: p.n, t: lk(t) || gp }, 104, { league: 'gl', col: gcol(t) }), nums: nums, nums2: nums2, wash: gcol(t) ? null : gp, tc: gcol(t), tabs: YTABS, tab: X.tab, base: T.purl(X.id),
       right: t ? '<a class="tag" href="' + tHref(t, 'roster') + '">' + esc(t.a) + ' roster</a>' : '' });
   }
   function glSide(X) {
@@ -595,6 +621,9 @@
     var V = ':is(.v-gl, .v-player)';
     s.textContent = [
       V + ' .gnl { display: inline-grid; place-items: center; border-radius: 50%; background: var(--pn2); border: 1px solid var(--ln2); font: 600 9px/1 var(--mono); color: var(--mu); font-style: normal; flex: none; box-sizing: border-box; }',
+      '.v-gl .ph.wash { position: relative; overflow: hidden; } .v-gl .ph .crumbs, .v-gl .ph .phr, .v-gl .ph .ptabs { position: relative; }',
+      '.v-gl .ph .wm { position: absolute; right: -24px; top: -56px; width: 320px; height: 320px; object-fit: contain; opacity: .075; pointer-events: none; }',
+      '@media (max-width: 700px) { .v-gl .ph .wm { width: 180px; height: 180px; right: -40px; top: -30px; } }',
       V + ' .gcr { display: inline-grid; place-items: center; background: var(--pn2); font: 700 18px var(--mono); color: var(--mu); letter-spacing: .04em; }',
       V + ' .pbd { display: inline-flex; align-items: center; gap: 5px; font: 600 11px/1 var(--mono); color: var(--tx2); letter-spacing: .03em; }',
       V + ' .pbd:hover { color: var(--amt); } ' + V + ' .pbd .lg { width: 16px; height: 16px; } ' + V + ' .pbd.none { color: var(--dim); }',

@@ -117,9 +117,14 @@
   function render(root, args, ctx) {
     css();
     var m = T.meta, today = T.today(), cw = Math.max(0, T.week(today));
-    var w = cw, tri = null;
+    /* default week: this one, or next once this week has one or no slate days left (the route can still name any week) */
+    var seenD = {}, slateLeft = 0;
+    T.G.forEach(function (g) { if (g.d >= today && g.d >= T.W[cw].s && g.d <= T.W[cw].e && !g.f && !seenD[g.d]) { seenD[g.d] = 1; slateLeft++; } });
+    var dw = T.W[cw + 1] && slateLeft <= 1 ? cw + 1 : cw;
+    var endTxt = dw === cw ? '' : today >= T.W[cw].e ? (slateLeft ? 'this week ends tonight' : 'this week ends today') : slateLeft ? 'this week has one slate day left' : 'this week has no games left';
+    var w = dw, tri = null;
     args.forEach(function (a) { var s = String(a); if (/^W\d+$/i.test(s)) { w = +s.slice(1); } else if (T.TM[s.toUpperCase()]) tri = s.toUpperCase(); });
-    if (!T.W[w]) w = cw;
+    if (!T.W[w]) w = dw;
     var wk = T.W[w], days = []; for (var i = 0; i < 7; i++) days.push(addDays(wk.s, i));
     var gamesOn = {}; T.G.forEach(function (g) { gamesOn[g.d] = (gamesOn[g.d] || 0) + 1; });
     var isOff = function (d) { var n = gamesOn[d] || 0; return n > 0 && n <= OFFMAX; };
@@ -150,7 +155,7 @@
     if (wkIdx.indexOf(w) < 0) wkIdx.push(w);
     var wname = function (q) { return q === cw ? 'This week' : q === cw + 1 ? 'Next week' : q < cw ? 'Past week' : 'In ' + (q - cw) + ' weeks'; };
     var head = T.page({
-      crumbs: tri ? [['Schedule', '#/SCHD' + (w !== cw ? '/W' + w : '')], tri] : ['Schedule'], title: 'Schedule',
+      crumbs: tri ? [['Schedule', '#/SCHD' + (w !== dw ? '/W' + w : '')], tri] : ['Schedule'], title: 'Schedule',
       sub: '<span>' + E(T.weekLabel(w)) + (tri ? ' · ' + tri : '') + '</span><span class="m">' + (useLeft ? 'games left from today' : 'full week') + '</span>' + T.asof('sched'),
       tabs: wkIdx.map(function (q) { return ['W' + q, wname(q) + '<span class="wl">' + T.weekLabel(q) + '</span>', '#/SCHD/' + (tri ? tri + '/' : '') + 'W' + q]; }),
       tab: 'W' + w, base: '#/SCHD'
@@ -159,8 +164,8 @@
     /* ---------- grid section ---------- */
     var maxN = Math.max.apply(null, tris.map(function (k) { return data[k].n; })), atMax = tris.filter(function (k) { return data[k].n === maxN; });
     var bestK = byVal[0], offDays = days.filter(function (d) { return isOff(d) && (!useLeft || d >= today); });
-    var gridHead = maxN ? (atMax.length === 1 ? '<b>' + atMax[0] + '</b> is the only team with ' : atMax.length + ' teams have ') + plural(maxN, 'game') + (useLeft ? ' left' : '') +
-      '; <b>' + bestK + '</b> has the best schedule value (' + data[bestK].val.toFixed(2) + ').' : 'No games ' + (useLeft ? 'left ' : '') + 'in ' + T.weekLabel(w) + '.';
+    var gridHead = (dw !== cw && w === dw ? 'Week of ' + T.day(wk.s).slice(4) + ' (' + endTxt + '): ' : '') + (maxN ? (atMax.length === 1 ? '<b>' + atMax[0] + '</b> is the only team with ' : atMax.length + ' teams have ') + plural(maxN, 'game') + (useLeft ? ' left' : '') +
+      '; <b>' + bestK + '</b> has the best schedule value ' + data[bestK].val.toFixed(2) + ' (games × opponent softness).' : 'No games ' + (useLeft ? 'left ' : '') + 'in ' + T.weekLabel(w) + '.');
     var seg = w === cw ? UI.seg('left', useLeft ? 'left' : 'all', [['left', 'Games left'], ['all', 'Full week']], 'Games counted') : '';
     var legend = '<div class="lgd">' + UI.heatLegend([-0.15, 0, 0.15], { label: 'opponent defence: ESPN pts allowed vs league (green = soft)' }, function (v) { return T.sg(v * 100, 0) + '%'; }) +
       '<span><b>B2B</b>second night of a back-to-back</span><span><b>OFF</b>day with ≤ ' + OFFMAX + ' games league-wide' + (offDays.length ? ' (' + offDays.map(function (d) { return T.day(d, false).slice(0, 3); }).join(', ') + ')' : '') + '</span><span>faded = played or not counted</span></div>';
@@ -206,7 +211,7 @@
           days.map(function (d) { return cell(k, d); }).join('') +
           '<td class="nu' + (r.n > meanN + 0.4 ? ' hi' : '') + '">' + r.n + '</td><td class="nu' + (r.off ? ' hi' : '') + '">' + (r.off || '<span class="dim">0</span>') + '</td><td class="nu hb">' + (r.b2b || '<span class="dim">0</span>') + '</td>' +
           '<td class="nu hb" style="' + T.heat(r.soft, 0.15) + '">' + T.sg(r.soft * 100, 1) + '</td>' +
-          '<td class="vlc"><span class="vc"><span class="' + T.cls(dv, 0.05) + '">' + r.val.toFixed(2) + '</span>' + T.dbar(dv, maxDev, 52) + '</span></td></tr>';
+          '<td class="vlc"><span class="vc"><span class="' + T.cls(dv, 0.05) + '">' + (r.n ? r.val.toFixed(2) : T.DASH) + '</span>' + T.dbar(dv, maxDev, 52) + '</span></td></tr>';
       }).join('');
     }
     var grid = UI.section({
@@ -272,7 +277,7 @@
       var li = function (k) { return '<button type="button" data-tri="' + k + '">' + T.logo(k, '', '') + '<span>' + k + '</span><span class="' + T.cls(data[k].val - meanVal, 0.05) + '">' + data[k].val.toFixed(2) + '</span></button>'; };
       return UI.section({
         label: 'League schedule <i>· games per day</i>', meta: T.asof('sched'), head: hd,
-        body: '<div class="lgd"><span><i class="sw" style="background:var(--am)"></i>off-night day (≤ ' + OFFMAX + ' games)</span><span><i class="sw" style="background:var(--bar)"></i>other days</span><span><i class="sw dl"></i>threshold</span><span>▲ today</span></div><div class="gpd"></div><div class="best"><div><h3>Best value</h3>' + byVal.slice(0, 5).map(li).join('') + '</div><div><h3>Worst value</h3>' + byVal.slice(-5).reverse().map(li).join('') + '</div></div>' +
+        body: '<div class="lgd"><span><i class="sw" style="background:var(--am)"></i>off-night day (≤ ' + OFFMAX + ' games)</span><span><i class="sw" style="background:var(--bar)"></i>other days</span><span><i class="sw dl"></i>threshold</span><span>▲ today</span></div><div class="gpd"></div><div class="best"><div><h3>Best value</h3>' + byVal.slice(0, 5).map(li).join('') + '</div><div><h3>Worst value</h3>' + (byVal.filter(function (k) { return data[k].n > 0; }).slice(-5).reverse().map(li).join('') || '<span class="mu">' + T.DASH + '</span>') + '</div></div>' +
           '<p class="honest">Click a team row for its week and top fantasy players. A column in the chart opens its week.</p>'
       });
     }
@@ -302,7 +307,7 @@
       tri = k;
       tbd.querySelectorAll('tr').forEach(function (r) { var on = r.dataset.tri === k; r.classList.toggle('pick', on); if (on) r.setAttribute('aria-selected', 'true'); else r.removeAttribute('aria-selected'); });
       drawSide();
-      ctx.replace(T.href('SCHD', (k ? [k] : []).concat(w !== cw ? ['W' + w] : [])));
+      ctx.replace(T.href('SCHD', (k ? [k] : []).concat(w !== dw ? ['W' + w] : [])));
       var s = tbd.querySelector('tr.pick'); if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
     }
     function onClick(e) {

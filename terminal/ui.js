@@ -467,10 +467,16 @@
      UI.crest(tri, px) a prominent logo on a soft team-colour plate (headers, cards, slate)
      UI.team(tri, {px (logo, default 20), name: 'full'|'nick'|'city'|false (default 'nick'), code (show tri, default true), link (default true), cls})
                        logo + TRI + name on ONE baseline (G5/S4), e.g. in standings and box-score headers
-     UI.face(pid | {id, n, t}, px, {round, logo (team badge, default true at >= 40px), tri, ring}) — NBA headshot (G7):
-       https://cdn.nba.com/headshots/nba/latest/260x190/<pid>.png, loaded lazily by the viewer's browser (never by agents or
-       scripts), on a team-colour wash with the initials underneath; on error (or offline, or a pid with no NBA headshot) the
-       initials avatar stays. G League-only / college / unknown ids never request a photo.
+     UI.face(pid | HPID | {id, n, t}, px, {round, logo (team badge, default true at >= 40px), tri, ring, photo, league
+       ('nba' | 'gl' | 'cbb'), col (wash colour for teams outside T.TM), badge (logo url for the corner badge)}) — headshot
+       over initials in every league (G7; round 5 W1). Sources, tried in order by the viewer's browser (never by agents or
+       scripts), each failure falling through to the next (img data-fb), the initials staying when all fail:
+         NBA id (T.known / photo):  cdn.nba.com 260x190 -> ESPN NBA -> G League CDN (if he has G League stats) -> ESPN college
+         G League-only id:          G League CDN (ak-static.cms.nba.com/.../headshots/gleague/260x190/<pid>.png) -> ESPN NBA -> ESPN college
+         college HPID / league cbb: ESPN college -> ESPN NBA
+       ESPN ids come from stats/faces.js (HS_FACES.h[HPID] = 'C<id>' / 'E<id>' / 'B<id>', export_faces.py: only photos ESPN's
+       roster API says exist), sized through the a.espncdn.com combiner. UI.faceSrcs(id, px, o) returns the list.
+       Every failed url is remembered for the session (BAD) and skipped next time.
      UI.avatar(pid | {id, n, t} | {t}, px) — kept for ports: a player id (or {id}) -> UI.face; {n, t} -> initials; {t} -> team crest. */
   U.logo = function (tri, px, alt) { var l = T.LOGO[tri]; px = px || 16; return l ? '<img class="lg" style="width:' + px + 'px;height:' + px + 'px" src="' + T.lsrc(tri) + '" alt="' + esc(alt == null ? tri : alt) + '">' : '<i class="lg" style="width:' + px + 'px;height:' + px + 'px"></i>'; };   // alt '' when the tricode is printed next to it
   U.crest = function (tri, px) {
@@ -485,23 +491,35 @@
     return o.link === false ? '<span class="tnm' + (o.cls ? ' ' + o.cls : '') + '">' + inner + '</span>' : '<a class="tnm' + (o.cls ? ' ' + o.cls : '') + '" href="#/team/' + esc(tri) + '">' + inner + '</a>';
   };
   U.initials = function (n) { var w = String(n || '').replace(/\b(Jr|Sr|II|III|IV)\b\.?/g, '').split(/[\s\-]+/).filter(Boolean); return ((w[0] || '').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : (w[0] || '').charAt(1))).toUpperCase(); };
-  var FAIL = {};
+  var FAIL = {}, BAD = {};
   U.faceBase = 'https://cdn.nba.com/headshots/nba/latest/260x190/';   // the viewer's browser loads these; agents never fetch them
   U.faceUrl = function (pid) { return U.faceBase + pid + '.png'; };
+  U.glFaceUrl = function (pid) { return 'https://ak-static.cms.nba.com/wp-content/uploads/headshots/gleague/260x190/' + pid + '.png'; };
+  U.espnFace = function (k, id, px) { var w = px <= 32 ? 96 : px <= 64 ? 176 : 350; return 'https://a.espncdn.com/combiner/i?img=/i/headshots/' + (k === 'C' ? 'mens-college-basketball' : 'nba') + '/players/full/' + id + '.png&w=' + w + '&h=' + Math.round(w * 0.73); };
+  U.faceSrcs = function (id, px, o) {
+    o = o || {}; if (id == null || id === '') return [];
+    var s = String(id), isH = T.isHP(s), w = isH ? T.who(s) : null, hp = isH ? (w ? w.hpid : s.toUpperCase()) : T.hpid(s);
+    var pid = /^\d{3,8}$/.test(s) ? s : w && w.nba.length ? String(w.nba[0]) : null;
+    var tok = hp && window.HS_FACES && HS_FACES.h ? HS_FACES.h[hp] || '' : '', c = [], e = [];
+    tok.replace(/([BCE])(\d+)/g, function (m, k, d) { if (k !== 'E') c.push(U.espnFace('C', d, px)); if (k !== 'C') e.push(U.espnFace('E', d, px)); return m; });
+    var nba = pid && (o.photo || T.known(pid)) ? [U.faceUrl(pid)] : [], gl = pid && T.glp && T.glp(pid) ? [U.glFaceUrl(pid)] : [];   // o.photo: an NBA roster id the Desk has no rating for yet
+    var L = o.league === 'cbb' ? c.concat(e, nba, gl) : nba.length ? nba.concat(e, gl, c) : gl.length ? gl.concat(e, c) : c.concat(e);
+    return L.filter(function (u, i) { return !BAD[u] && L.indexOf(u) === i; });
+  };
   U.face = function (x, px, o) {
     px = px || 40; o = o || {};
     var id = x == null ? null : typeof x === 'object' ? (x.id != null ? x.id : x.pid) : x;
     var p = id != null && T.P[id] ? T.P[id] : null;
-    var n = (x && typeof x === 'object' && x.n) || (p && p.n) || (id != null ? T.pname(id) : '') || '';
+    var n = (x && typeof x === 'object' && x.n) || (p && p.n) || (id != null && !T.isHP(String(id)) ? T.pname(id) : '') || '';
     var tri = o.tri || (x && typeof x === 'object' && x.t) || (p && p.t) || null;
-    var col = tri && T.TM[tri] ? T.color(tri) : null;
-    var photo = id != null && /^\d{3,8}$/.test(String(id)) && (o.photo || T.known(id)) && !FAIL[id];   // o.photo: an NBA roster id the Desk has no rating for yet (e.g. an unsigned rookie)
-    var badge = (o.logo != null ? o.logo : px >= 40) && tri && T.LOGO[tri];
+    var col = o.col || (tri && T.TM[tri] ? T.color(tri) : null);
+    var src = id != null && !FAIL[id] ? U.faceSrcs(id, px, o) : [];
+    var badge = (o.logo != null ? o.logo : px >= 40) ? o.badge || (tri && T.LOGO[tri] ? T.lsrc(tri) : null) : null;
     var bg = col ? 'background:linear-gradient(160deg, color-mix(in srgb, ' + col + ' 34%, var(--pn)) 0%, color-mix(in srgb, ' + col + ' 8%, var(--pn)) 100%)' : 'background:var(--pn2)';
     return '<span class="fc' + (o.round ? ' rd' : '') + (o.ring ? ' ring' : '') + '" style="width:' + px + 'px;height:' + px + 'px;' + bg + '"' + (n ? ' title="' + esc(n) + '"' : '') + '>' +
       '<span class="ini" style="font-size:' + Math.max(9, Math.round(px * 0.34)) + 'px">' + esc(U.initials(n)) + '</span>' +
-      (photo ? '<img class="fimg" loading="lazy" decoding="async" alt="" data-pid="' + esc(id) + '" src="' + esc(U.faceUrl(id)) + '">' : '') +
-      (badge ? '<img class="fbadge" alt="" src="' + T.lsrc(tri) + '">' : '') + '</span>';
+      (src.length ? '<img class="fimg" loading="lazy" decoding="async" alt="" data-pid="' + esc(id) + '" src="' + esc(src[0]) + '"' + (src.length > 1 ? ' data-fb="' + esc(src.slice(1).join(' ')) + '"' : '') + '>' : '') +
+      (badge ? '<img class="fbadge" alt="" src="' + esc(badge) + '">' : '') + '</span>';
   };
   U.avatar = function (x, px) {
     px = px || 56;
@@ -510,9 +528,20 @@
     if (x && !x.n && x.t) return U.crest(x.t, px);
     return U.face(x || {}, px);
   };
-  /* face images: hide the initials once a photo paints; drop failed photos (remembered for the session) */
-  document.addEventListener('load', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('fimg') && t.naturalWidth > 2) t.parentNode.classList.add('ok'); }, true);
-  document.addEventListener('error', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('fimg')) { FAIL[t.getAttribute('data-pid')] = 1; t.remove(); } }, true);
+  /* face images (.fimg) and outside logos (.xim, views/cbb.js): on load the parent gets .ok (initials / monogram hide); on
+     error the next url in data-fb is tried; when none is left the image goes, the parent gets .no and a face's id is
+     remembered as photo-less for the session. A corner badge that fails is just removed. */
+  document.addEventListener('load', function (e) { var t = e.target; if (t && t.classList && (t.classList.contains('fimg') || t.classList.contains('xim')) && t.naturalWidth > 2 && t.parentNode) t.parentNode.classList.add('ok'); }, true);
+  document.addEventListener('error', function (e) {
+    var t = e.target; if (!t || !t.classList) return;
+    if (t.classList.contains('fimg') || t.classList.contains('xim')) {
+      var cur = t.getAttribute('src'); if (cur) BAD[cur] = 1;
+      var fb = (t.getAttribute('data-fb') || '').split(' ').filter(function (u) { return u && !BAD[u]; });
+      if (fb.length) { t.setAttribute('data-fb', fb.slice(1).join(' ')); t.setAttribute('src', fb[0]); return; }
+      if (t.classList.contains('fimg')) FAIL[t.getAttribute('data-pid')] = 1; else if (t.parentNode) t.parentNode.classList.add('no');
+      t.remove();
+    } else if (t.classList.contains('fbadge')) t.remove();
+  }, true);
   T.face = U.face;
 
   /* ---------- form strip ----------

@@ -69,6 +69,11 @@
     '.v-STRM td.sc .sb { display: inline-block; width: 72px; height: 6px; border-radius: 1px; background: var(--track, var(--ln)); margin-right: 8px; vertical-align: 1px; position: relative; overflow: hidden; }',
     '.v-STRM td.sc .sb i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ac); }',
     '.v-STRM td.sc b { font: 600 var(--t-num) var(--mono); display: inline-block; width: 50px; text-align: right; }',
+    '.v-STRM td.tr3 { white-space: nowrap; }',
+    '.v-STRM td.tr3 .m3 { display: inline-block; width: 34px; text-align: right; font: var(--t-num) var(--mono); }',
+    '.v-STRM td.tr3 .d3 { display: inline-block; width: 44px; text-align: right; font: var(--t-meta) var(--mono); margin-right: 8px; }',
+    '.v-STRM td.tr3 svg { vertical-align: middle; }',
+    '.v-STRM td.vw { font: 600 var(--t-num) var(--mono); }',
     '.v-STRM .nx { margin: -6px 0 14px; }',
     '.v-STRM .nx a { color: var(--amt); white-space: nowrap; }',
     '.v-STRM .shw { margin: 12px 0 0; }',
@@ -96,11 +101,39 @@
   var OWN = [[10, '<10%'], [25, '<25%'], [50, '<50%'], [75, '<75%'], [101, 'Any']];
   var LIMIT = 40;
 
+  /* default week: this fantasy week, or the next one once this week has one or no slate days left */
+  function slateLeft(w) { var td = T.today(), wk = T.W[w], seen = {}, n = 0; if (!wk) return 0; T.G.forEach(function (g) { if (g.d >= td && g.d >= wk.s && g.d <= wk.e && !g.f && !seen[g.d]) { seen[g.d] = 1; n++; } }); return n; }
+  function defWeek() { var cw = Math.max(0, T.week()); return T.W[cw + 1] && slateLeft(cw) <= 1 ? cw + 1 : cw; }
+  /* saved roster = side A of Matchup's localStorage ft.mtch, ignored when Matchup filled a preset itself (core's T.myRoster
+     when it exists). Read-only. -> {pid: 1} or null */
+  function rosterSet() {
+    var r = null, o, set = {}, n = 0;
+    try { if (typeof T.myRoster === 'function') r = T.myRoster(); } catch (e) { r = null; }
+    if (typeof T.myRoster !== 'function') {
+      try { o = JSON.parse(localStorage.getItem('ft.mtch') || 'null'); } catch (e2) { o = null; }
+      if (o && Array.isArray(o.a) && o.src !== 'preset') r = o.a;
+    }
+    (Array.isArray(r) ? r : []).forEach(function (x) { var id = +(x && typeof x === 'object' ? (x.id || x.pid) : x); if (id && T.P[id] && !set[id]) { set[id] = 1; n++; } });
+    return n ? set : null;
+  }
+  /* minutes trend from p.gl (actual game logs, oldest first): last 3 vs the up-to-7 before; core's T.minTrend when it exists */
+  function trend(p) {
+    if (typeof T.minTrend === 'function') { try { return T.minTrend(p); } catch (e) { /* fall through */ } }
+    var gl = Array.isArray(p.gl) ? p.gl.filter(function (g) { return g && typeof g[3] === 'number' && isFinite(g[3]); }) : [];
+    if (gl.length < 4) return null;
+    var mean = function (a) { return a.reduce(function (x, v) { return x + v; }, 0) / a.length; };
+    var l3 = gl.slice(-3), prev = gl.slice(-10, -3), df = l3.filter(function (g) { return typeof g[4] === 'number' && typeof g[5] === 'number'; }).map(function (g) { return g[4] - g[5]; });
+    var a = mean(l3.map(function (g) { return g[3]; })), b = mean(prev.map(function (g) { return g[3]; }));
+    return { l3min: a, prev7min: b, dmin: a - b, l3fpDiff: df.length ? mean(df) : null, mins: gl.map(function (g) { return g[3]; }) };
+  }
+  var RISE = 4;
+
   function parseArgs(args) {
-    var S = { week: null, mode: 'espn', need: [], own: 50, team: '', q: '', day: null, sort: 'sc', asc: false };
+    var S = { week: null, mode: 'espn', need: [], own: 50, team: '', q: '', day: null, sort: 'sc', asc: false, rise: false };
     (args || []).forEach(function (a) {
       var s = String(a), l = s.toLowerCase(), m, k;
       if (l === 'espn' || l === 'pts-mode') S.mode = 'espn';
+      else if (l === 'rising') S.rise = true;
       else if (l === '9cat' || l === 'cat' || l === 'z') S.mode = '9cat';
       else if ((m = /^w(\d)$/.exec(l))) S.week = +m[1];
       else if (l === 'this' || l === 'next') S.week = Math.max(0, T.week()) + (l === 'next' ? 1 : 0);
@@ -113,15 +146,15 @@
       else if ((k = catKey(l))) { if (S.need.indexOf(k) < 0) S.need.push(k); }
     });
     if (S.need.length) S.mode = '9cat';
-    var cw = Math.max(0, T.week());
-    if (S.week == null || !T.W[S.week]) S.week = cw;
+    if (S.week == null || !T.W[S.week]) S.week = defWeek();
     return S;
   }
   function tokens(S) {
-    var t = [], cw = Math.max(0, T.week());
+    var t = [], dw = defWeek();
     if (S.team) t.push(S.team);
     if (S.mode === '9cat') { t.push('9cat'); if (S.need.length) t.push('need=' + S.need.join(',')); }
-    if (S.week !== cw) t.push('w' + S.week);
+    if (S.week !== dw) t.push('w' + S.week);
+    if (S.rise) t.push('rising');
     if (S.own !== 50) t.push('own=' + (S.own > 100 ? 'any' : S.own));
     if (S.day != null) t.push('day=' + S.day);
     if (S.q) t.push('q=' + S.q);
@@ -149,7 +182,7 @@
       var eg = 0, sf = 0, b2 = 0, byDay = {};
       rem.forEach(function (g) { var w = g.pp == null ? 1 : g.pp; eg += w; var f = T.TM[g.opp] ? T.TM[g.opp].fpar : 0; sf += (f || 0) * w; if (g.b2b) b2++; });
       all.forEach(function (g) { byDay[dayIdx(g.d, ws)] = g; });
-      return { p: p, all: all, rem: rem, eg: eg, ng: rem.length, soft: eg ? sf / eg : null, b2: b2, byDay: byDay, own: p.espn && p.espn.own != null ? p.espn.own : null, hay: p.fn + ' ' + p.t.toLowerCase(), pp: rem.length ? eg / rem.length : 0 };
+      return { tr: trend(p), p: p, all: all, rem: rem, eg: eg, ng: rem.length, soft: eg ? sf / eg : null, b2: b2, byDay: byDay, own: p.espn && p.espn.own != null ? p.espn.own : null, hay: p.fn + ' ' + p.t.toLowerCase(), pp: rem.length ? eg / rem.length : 0 };
     });
     PREP.by[week] = L;
     return L;
@@ -180,7 +213,7 @@
     name: 'Streaming', desc: 'Waiver adds: schedule density x projection, category needs',
     render: function (root, args, ctx) {
       css();
-      var S = parseArgs(args), cw = Math.max(0, T.week()), items = null, scored = null, timer = 0, itemKey = '', wkSeen = -1, all = false, ro = null, rzt = 0, tier = '';
+      var S = parseArgs(args), cw = Math.max(0, T.week()), dw = defWeek(), ROS = rosterSet(), worst = null, items = null, scored = null, timer = 0, itemKey = '', wkSeen = -1, all = false, ro = null, rzt = 0, tier = '';
 
       function needCats() { return S.need.length ? S.need : T.CATS9.map(function (c) { return c.k; }); }
       function score(o) {
@@ -191,7 +224,8 @@
         var z = needCats().reduce(function (a, k) { return a + (o.p.z[k] || 0); }, 0);
         return { s: z * o.eg, pg: z };
       }
-      function avail(o) { return !(o.own != null && o.own >= S.own) && o.ng > 0 && o.eg >= 0.25; }
+      function pool(o) { return !(ROS && ROS[o.p.id]) && !(o.own != null && o.own >= S.own); }
+      function avail(o) { return pool(o) && o.ng > 0 && o.eg >= 0.25; }
       function needTxt() { return S.need.length && S.need.length < T.CATS9.length ? UI.list(S.need.map(function (k) { return T.cat(k) ? T.cat(k).l : k; })) : 'all nine categories'; }
       function wkName(w) { return w === cw ? 'this week' : w === cw + 1 ? 'next week' : 'the week of ' + T.day(T.W[w].s).slice(4); }
 
@@ -204,6 +238,7 @@
           '<span class="cg"><span class="lab">League</span>' + UI.seg('mode', S.mode, [['espn', 'ESPN points'], ['9cat', '9-cat needs']], 'League scoring') + '</span>' +
           '<span class="cg"><span class="lab" data-tip="Select the categories you need; score = sum of their z × expected games. None selected = all nine. Picking one switches to 9-cat needs.">Need</span><span class="chips' + (S.mode === '9cat' ? '' : ' dis') + '">' + cats + '</span><button type="button" class="mini" data-act="all">All</button><button type="button" class="mini" data-act="none">Clear</button></span>' +
           '<span class="sp"></span>' +
+          '<span class="cg"><button type="button" class="chip' + (S.rise ? ' on' : '') + '" data-act="rise" aria-pressed="' + S.rise + '" data-tip="Keep only players whose actual minutes over their last 3 games are ' + RISE + '+ above their previous 7 (game logs through ' + T.esc(T.day(T.meta.sim_thru)) + ')">Minutes rising</button></span>' +
           '<span class="cg"><span class="lab" data-tip="ESPN league-wide ownership %, not your league. Under 50% is a rough guide to likely available.">ESPN owned</span>' + UI.seg('own', S.own, OWN, 'ESPN ownership') + '</span>' +
           '</div><div class="den"><span class="lab" data-tip="Team games not yet played in the chosen week. Click a logo to filter by team; a dot marks a team with a back-to-back.">Games left</span><span class="dl2"></span><span class="sp"></span>' +
           '<span class="cg"><label class="lab" for="st-team">Team</label><select class="in" id="st-team" data-f="team"><option value="">All</option>' + Object.keys(T.TM).sort().map(function (t) { return '<option' + (t === S.team ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></span>' +
@@ -242,14 +277,27 @@
         C.push({ k: 'pg', l: cm ? 'Σz' : 'FP', g: 'Per game', sort: 'pg', cls: 'n', tcl: 'n', tip: cm ? 'Sum of the needed categories\' z per game played' : 'ESPN default points per game played (sim projection)', td: function (o) { return cm ? T.sg(o.sc.pg, 1) : T.fx(o.sc.pg, 1); } });
         if (cm) T.CATS9.forEach(function (c) { var on = need.indexOf(c.k) >= 0; C.push({ k: c.k, l: c.l, g: 'Per game', sort: c.k, cls: 'n zh' + (on ? '' : ' nd'), tcl: 'zt' + (on ? '' : ' nd'), tip: c.l + ' z per game' + (on ? '' : ' (not a need: left out of the score)'), td: function (o) { return T.zcell(o.p.z[c.k], { max: 3, n: 1 }); } }); });
         else C.push({ k: 'rg', l: 'FP in a game' + UI.ridgeAxis(0, 80, 120), g: 'Per game', tcl: 'rg', tip: 'ESPN points in a game he plays (sim histogram, drawn as on Today and Rankings): shaded 10–90%, tick = median; dashed violet = ESPN season projection. Axis 0–80 FP.', td: function (o) { return UI.ridge(o.p, { lo: 0, hi: 80, w: 120, h: 22 }); } });
+        var ag = drop.indexOf('fl3') >= 0 ? 'Actual' : 'Actual, through ' + T.day(T.meta.sim_thru).slice(4);   // one column cannot carry the long label
+        C.push({ k: 'ml3', l: 'Min L3', g: ag, sort: 'ml3', cls: 'n', tcl: 'tr3', tip: 'Actual minutes: mean of his last 3 games, the change vs the (up to 7) games before, and his last 10 games as a line (0–42 min). Sorts by the change. Game logs through ' + T.day(T.meta.sim_thru) + ' (retrodictive).', td: function (o) {
+          var t = o.tr; if (!t) return '<span class="mu" data-tip="Fewer than 4 logged games">' + DASH + '</span>';
+          var c = t.dmin >= RISE ? 'up' : t.dmin <= -RISE ? 'dn' : 'mu';
+          return '<span data-tip="' + T.esc('Last 3: ' + t.l3min.toFixed(1) + ' min · previous ' + (t.mins.length - 3 > 7 ? 7 : t.mins.length - 3) + ': ' + t.prev7min.toFixed(1) + ' min · last ' + t.mins.length + ' games: ' + t.mins.map(function (v) { return Math.round(v); }).join(', ')) + '"><span class="m3">' + t.l3min.toFixed(1) + '</span><span class="d3 ' + c + '">' + T.sg(t.dmin, 1) + '</span>' + (drop.indexOf('spk') >= 0 ? '' : T.spark(t.mins, { w: 52, h: 16, lo: 0, hi: 42, color: c === 'up' ? 'var(--up)' : c === 'dn' ? 'var(--dn)' : 'var(--mu)' })) + '</span>';
+        } });
+        C.push({ k: 'fl3', l: 'FP L3 vs proj', g: ag, sort: 'fl3', cls: 'n', tcl: 'n', tip: 'Actual ESPN points minus the sim\'s projection for the same games, mean of his last 3 (retrodictive). Positive = he has been beating the projection.', td: function (o) {
+          var v = o.tr ? o.tr.l3fpDiff : null; return v == null ? '<span class="mu">' + DASH + '</span>' : '<span class="' + T.cls(v, 0.5) + '">' + T.sg(v, 1) + '</span>';
+        } });
         C.push({ k: 'sc', l: cm ? 'Σz × G' : 'FP × G', g: 'Score', sort: 'sc', tcl: 'sc', tip: 'Score: games left × per-game projection × P(play); bar relative to the best available', td: function (o, r, max) { return '<span class="sb"><i style="width:' + Math.max(0, Math.min(100, o.sc.s / max * 100)).toFixed(0) + '%"></i></span><b>' + (cm ? T.sg(o.sc.s, 1) : T.fx(o.sc.s, 1)) + '</b>'; } });
+        if (ROS && worst) C.push({ k: 'vw', l: 'vs your worst', g: 'Score', sort: 'vw', cls: 'n', tcl: 'n vw', tip: 'Add score minus the lowest ' + wkName(S.week) + ' score on your Matchup roster (' + worst.o.p.n + ', ' + (cm ? T.sg(worst.s, 1) : T.fx(worst.s, 1)) + '). Positive = the add outscores him over the week.', td: function (o) { var v = o.sc.s - worst.s; return '<span class="' + T.cls(v, cm ? 0.05 : 0.5) + '">' + T.sg(v, 1) + '</span>'; } });
         return C.filter(function (c) { return drop.indexOf(c.k) < 0; });
       }
       /* column keys left out at a given table width (px) */
       function drops(w) {
         var d = [];
         if (w < 1350) d.push('pp');
-        if (w < 1250) d = d.concat(T.CATS9.map(function (c) { return c.k; }), ['rg']);
+        if (w < 1500 && S.mode === '9cat') { d.push('b2', 'fl3', 'pp', 'spk', 'ps'); if (ROS) d.push('soft'); }   // nine z columns: Min L3 keeps its number and change, loses the line
+        else if (w < 1500 && ROS) d.push('b2');   // 'vs your worst' takes its room; the day strip still joins back-to-backs
+        if (w < 1250) d = d.concat(T.CATS9.map(function (c) { return c.k; }), ['rg', 'fl3']);
+        if (w < 1100) d.push('ml3');
         if (w < 1000) d.push('ps');
         if (w < 900) d.push('b2');
         if (w < 800) d.push('soft');   // the day strip's underline still shows opponent softness
@@ -276,7 +324,8 @@
           case 'n': return o.p.fn; case 't': return o.p.t;
           case 'own': return o.own == null ? -1 : o.own; case 'g': return o.eg; case 'b2': return o.b2;
           case 'soft': return o.soft == null ? -9 : o.soft; case 'pp': return o.pp; case 'pg': return o.sc.pg;
-          case 'sc': return o.sc.s;
+          case 'sc': case 'vw': return o.sc.s;
+          case 'ml3': return o.tr ? o.tr.dmin : -99; case 'fl3': return o.tr && o.tr.l3fpDiff != null ? o.tr.l3fpDiff : -99;
           default: return o.p.z[k] == null ? -99 : o.p.z[k];
         }
       }
@@ -284,6 +333,15 @@
       function label() { return 'Best adds <i>· ' + (S.mode === '9cat' ? '9-cat needs: ' + needTxt() : 'ESPN points') + ' · ' + wkName(S.week) + '</i>'; }
       function ownTxt(o) { return o.own == null ? 'no ESPN entry' : (o.own < 10 ? o.own.toFixed(1) : Math.round(o.own)) + '% owned'; }
       function gTxt(eg) { return eg.toFixed(1) + ' expected game' + (Math.abs(eg - 1) < 0.05 ? '' : 's'); }
+      function risers(L) {
+        var R = L.filter(function (o) { return o.tr && o.tr.dmin >= RISE && o.tr.l3min >= 15; }).sort(function (a, b) { return b.tr.dmin - a.tr.dmin; }).slice(0, 2);
+        return R.length ? ' Risers: ' + UI.list(R.map(function (o) { return '<b>' + T.esc(o.p.n) + '</b> (' + T.sg(o.tr.dmin, 1) + ' min, to ' + o.tr.l3min.toFixed(1) + ')'; })) + ' over their last 3 games.' : '';
+      }
+      function weekLead() {
+        if (dw === cw || S.week !== dw) return '';
+        var td = T.today(), n = slateLeft(cw);
+        return 'Week of ' + T.day(T.W[S.week].s).slice(4) + ' (' + (td >= T.W[cw].e ? (n ? 'this week ends tonight' : 'this week ends today') : n ? 'this week has one slate day left' : 'this week has no games left') + '): ';
+      }
       function headline(best, filtered) {
         if (!best) return 'No streamers match: loosen the ownership filter or clear the team / day filter.';
         var nm = '<b>' + T.esc(best.p.n) + '</b>', tail = ' (' + best.p.t + ', ' + ownTxt(best) + ').';
@@ -293,6 +351,7 @@
       /* this week nearly over: name next week's best add too */
       function nextNote() {
         if (S.week !== cw || !T.W[cw + 1]) return '';
+        if (dw !== cw) return '<p class="honest nx">This week is all but over, so Streaming opens on next week. <a href="' + T.href('STRM', tokens({ week: dw, mode: S.mode, need: S.need, own: S.own, team: S.team, q: '', day: null, sort: 'sc', asc: false, rise: S.rise })) + '">Next week ›</a></p>';
         var td = T.today(), left = dayIdx(T.W[cw].e, td) + 1;
         if (left > 2) return '';
         var L = prep(cw + 1).filter(function (o) { return avail(o) && (!S.team || o.p.t === S.team); }).map(function (o) { return { o: o, s: score(o) }; }).sort(function (a, b) { return b.s.s - a.s.s; }), b = L[0];
@@ -307,16 +366,19 @@
         if (!items || wkSeen !== S.week) { items = prep(S.week); wkSeen = S.week; scored = null; }
         if (key !== itemKey || !scored) {
           items.forEach(function (o) { o.sc = score(o); o.strip = null; });
+          worst = null;
+          if (ROS) items.forEach(function (o) { if (ROS[o.p.id] && (!worst || o.sc.s < worst.s)) worst = { o: o, s: o.sc.s }; });
           scored = true; itemKey = key; full = true;
         }
-        var q = S.q.trim().toLowerCase(), filtered = !!(S.team || S.day != null || q), L = items.filter(function (o) {
+        var q = S.q.trim().toLowerCase(), filtered = !!(S.team || S.day != null || q || S.rise), L = items.filter(function (o) {
           if (!avail(o)) return false;
+          if (S.rise && !(o.tr && o.tr.dmin >= RISE)) return false;
           if (S.team && o.p.t !== S.team) return false;
           if (S.day != null && !(o.byDay[S.day] && o.byDay[S.day].d >= T.today() && !o.byDay[S.day].f)) return false;
           if (q && !q.split(/\s+/).every(function (w) { return o.hay.indexOf(w) >= 0; })) return false;
           return true;
         });
-        var m = S.asc ? 1 : -1, k = S.sort, rankOrder = items.filter(function (o) { return !(o.own != null && o.own >= S.own) && o.ng; }).sort(function (a, b) { return b.sc.s - a.sc.s; }), rk = {};
+        var m = S.asc ? 1 : -1, k = S.sort, rankOrder = items.filter(function (o) { return pool(o) && o.ng; }).sort(function (a, b) { return b.sc.s - a.sc.s; }), rk = {};
         rankOrder.forEach(function (o, i) { rk[o.p.id] = i + 1; });
         var best = L.slice().sort(function (a, b) { return b.sc.s - a.sc.s; })[0];
         L = L.slice().sort(function (a, b) { var x = sortVal(a, k), y = sortVal(b, k); return (x < y ? -1 : x > y ? 1 : 0) * m || b.sc.s - a.sc.s; });
@@ -328,9 +390,9 @@
         for (var i = 0; i < lim; i++) { var o = L[i]; if (!o.strip) o.strip = stripHtml(o, S); parts.push(rowHtml(o, C, rk[o.p.id], max)); }
         tbl.tBodies[0].innerHTML = parts.join('') || '<tr><td colspan="' + C.length + '" class="mu" style="text-align:center;padding:24px">No streamers match: loosen the ownership filter or clear the team / day filter.</td></tr>';
         root.querySelector('.shw').innerHTML = lim < L.length ? '<button type="button" class="tag" data-act="more">Show all ' + L.length + '</button>' : '';
-        root.querySelector('.cnt').innerHTML = '<b>' + L.length + '</b> available · ' + T.weekLabel(S.week) + ' · games from ' + T.day(T.range({ week: S.week }).from).slice(4) + (T.W[S.week] ? ' ' + T.cupMeta(T.range({ week: S.week }).from, T.W[S.week].e) : '');
+        root.querySelector('.cnt').innerHTML = '<b>' + L.length + '</b> available · ' + (ROS ? '<span data-tip="Players on your saved Matchup roster are left out of the pool">' + Object.keys(ROS).length + ' on your roster hidden</span> · ' : '') + T.weekLabel(S.week) + ' · games from ' + T.day(T.range({ week: S.week }).from).slice(4) + (T.W[S.week] ? ' ' + T.cupMeta(T.range({ week: S.week }).from, T.W[S.week].e) : '');
         root.querySelector('#strm-main .sxl').innerHTML = label();
-        root.querySelector('#strm-main .sxhl').innerHTML = headline(best, filtered);
+        root.querySelector('#strm-main .sxhl').innerHTML = weekLead() + headline(best, filtered) + risers(L);
         root.querySelector('.nxw').innerHTML = nextNote();
         root.querySelector('.dl2').innerHTML = denHtml();
       }
@@ -340,6 +402,7 @@
         setSeg('week', S.week); setSeg('mode', S.mode); setSeg('own', S.own);
         var ch = root.querySelector('.chips'); ch.classList.toggle('dis', S.mode !== '9cat');
         Array.prototype.forEach.call(ch.children, function (b) { var on = S.need.indexOf(b.dataset.need) >= 0; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        var rb = root.querySelector('[data-act=rise]'); if (rb) { rb.classList.toggle('on', S.rise); rb.setAttribute('aria-pressed', S.rise); }
         var dm = root.querySelector('[data-act=day]'); dm.hidden = S.day == null; if (S.day != null) dm.textContent = DDOW[S.day] + ' only ×';
         root.querySelector('[data-f=team]').value = S.team;
       }
@@ -352,13 +415,15 @@
         '<div class="stw">' + UI.section({
           id: 'strm-main', label: label(), meta: '<span class="cnt"></span>', head: '&nbsp;',
           body: '<div class="nxw"></div><div class="tw"><table class="grid dense stt"></table></div><div class="shw"></div>' +
-            '<p class="honest"><b>Ownership is ESPN\'s league-wide %</b> (pulled ' + T.esc(T.day(T.meta.espn_asof)) + '), not your league: check your real free-agent list. Score = games left × projection from latest sim run (through ' + T.esc(T.day(T.meta.sim_thru)) + ') × P(play).</p>'
+            '<p class="honest"><b>Ownership is ESPN\'s league-wide %</b> (pulled ' + T.esc(T.day(T.meta.espn_asof)) + '), not your league: check your real free-agent list. Score = games left × projection from latest sim run (through ' + T.esc(T.day(T.meta.sim_thru)) + ') × P(play). Min L3 and FP L3 vs proj are actual game logs through ' + T.esc(T.day(T.meta.sim_thru)) + ' <span class="retro">RETRO</span>.</p>'
         }) + '</div>' +
         UI.fold({
           id: 'strm-method', label: 'How the score works', body:
             '<p><b>Score.</b> For each of his games not yet played in the week: P(plays) × his per-game projection (ESPN points, or the sum of the z of the categories you need), summed. Availability comes from the injury feed, else the Desk, else the roster model, else 0.9; the P(play) cell\'s tooltip names the source. Players under 0.25 expected games are hidden.</p>' +
             '<p><b>Category needs.</b> Pick the categories you are chasing; none picked means all nine. z is per game against the top-156 pool, so most streamers are negative: read the order, not the sign.</p>' +
             '<p><b>Day strip.</b> One mark per day, Monday to Sunday: a filled dot is a game still to play (fainter = lower P(plays)), a ring is a game already played or underway, joined dots are a back-to-back, and the underline is the opponent: green allows more ESPN points than average over its last 10 games, red fewer. Click a day letter to keep only players who play that day.</p>' +
+            '<p><b>Minutes trend.</b> Min L3 is his mean actual minutes over his last 3 games; the signed figure is the change from the (up to 7) games before, and the line is his last 10 games on a 0–42 minute scale. FP L3 vs proj is actual ESPN points minus the sim\'s projection for those 3 games. Minutes rising keeps changes of +' + RISE + ' or more. These are game logs (retrodictive), not projections; the headline names risers who reached 15+ minutes.</p>' +
+            (ROS ? '<p><b>Your roster.</b> Players on the roster saved in Matchup are left out, and vs your worst is the add\'s score minus the lowest score on that roster for the same week.</p>' : '') +
             '<p><b>Ownership.</b> ESPN\'s public league-wide figure, not your league\'s rosters. Players with no ESPN entry show n/a and count as available.</p>'
         });
       refresh(true);
@@ -379,6 +444,7 @@
         if ((b = e.target.closest('[data-act]'))) {
           var a = b.dataset.act;
           if (a === 'more') { all = true; refresh(false); return; }
+          if (a === 'rise') { S.rise = !S.rise; all = false; change(false); return; }
           if (a === 'all') { S.need = T.CATS9.map(function (c) { return c.k; }); S.mode = '9cat'; } else if (a === 'none') S.need = []; else if (a === 'day') S.day = null;
           change(true); return;
         }

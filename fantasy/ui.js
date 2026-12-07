@@ -262,21 +262,22 @@
   };
 
   /* ---------- per-game fantasy-point distribution in a table row (QA 6 Dec: one encoding on Today, Rankings, Players) ----------
-     UI.ridge(p, {lo, hi, w (184), h (24)}) -> SVG: the sim's histogram of ESPN points in games he plays (p.fh, per-mille, 5-pt
+     UI.ridge(p, {lo, hi, w (184), h (24), dx (0: shift the shape, shading and median by dx points, e.g. to centre the latest run's
+       shape on a forward-run mean; the ESPN tick does not move)}) -> SVG: the sim's histogram of ESPN points in games he plays (p.fh, per-mille, 5-pt
        bins from −20) as an outline + light fill, q10–q90 (p.q[1]..p.q[5]) shaded darker, median tick (text ink), ESPN season
        projection (p.espn.fp) as a dashed violet tick. Every row of a table shares one [lo, hi].
      UI.ridgeAxis(lo, hi, w, unit) -> the tick row for the column header (same w as the ridges).
      UI.ridgeKey(o) -> the one-line legend that goes above the table ({espn: false} drops the ESPN item). */
   var RID = 0;
   U.ridge = function (p, o) {
-    o = o || {}; var fh = (p && p.fh) || [], q = (p && p.q) || [], w = o.w || 184, h = o.h || 24, lo = o.lo != null ? o.lo : 0, hi = o.hi != null ? o.hi : 80;
+    o = o || {}; var fh = (p && p.fh) || [], q = (p && p.q) || [], w = o.w || 184, h = o.h || 24, lo = o.lo != null ? o.lo : 0, hi = o.hi != null ? o.hi : 80, dx = +o.dx || 0;
     var mx = Math.max.apply(null, fh.concat([1e-9])), id = 'urg' + (++RID);
     var X = function (v) { return clamp((v - lo) / ((hi - lo) || 1) * w, 0, w); }, base = h - 0.5, pts = [], i;
-    for (i = 0; i < fh.length; i++) pts.push(X(-20 + 5 * i + 2.5).toFixed(1) + ' ' + (base - fh[i] / mx * (h - 3)).toFixed(1));
+    for (i = 0; i < fh.length; i++) pts.push(X(-20 + 5 * i + 2.5 + dx).toFixed(1) + ' ' + (base - fh[i] / mx * (h - 3)).toFixed(1));
     if (!pts.length || q.length < 6) return '';
-    var x0 = X(-17.5).toFixed(1), x1 = X(-20 + 5 * (fh.length - 1) + 2.5).toFixed(1);
+    var x0 = X(-17.5 + dx).toFixed(1), x1 = X(-20 + 5 * (fh.length - 1) + 2.5 + dx).toFixed(1);
     var area = 'M' + x0 + ' ' + base + 'L' + pts.join('L') + 'L' + x1 + ' ' + base + 'Z', line = 'M' + pts.join('L');
-    var a = X(q[1]), b = X(q[5]), md = X(q[3]).toFixed(1);
+    var a = X(q[1] + dx), b = X(q[5] + dx), md = X(q[3] + dx).toFixed(1);
     var s = '<svg class="rdg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
       '<defs><clipPath id="' + id + '"><rect x="' + a.toFixed(1) + '" y="0" width="' + Math.max(1, b - a).toFixed(1) + '" height="' + h + '"/></clipPath></defs>' +
       '<line x1="0" x2="' + w + '" y1="' + base + '" y2="' + base + '" stroke="var(--ln2)"/>' +

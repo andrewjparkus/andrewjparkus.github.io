@@ -34,6 +34,37 @@
     return (SIMPL[f] || (SIMPL[f] = T.src(f, T.rev ? T.rev() : '').then(function () { return true; }, function () { delete SIMPL[f]; return false; }))).then(function () { return SIMP[pid] || null; });
   }
   function glOnly(id) { return !!(T.glPlayer && id != null && !T.known(id) && T.glp(id)); }
+  /* ---- one page per player (W2, 6 Dec): an NBA player's 2026-27 G League games on his NBA page ----
+     The G League board (T.statsGL) is awaited before the first draw when the Desk's G League list has him (or it is in memory);
+     for anyone else it loads after the NBA page draws, and the page redraws if he has G League games. His G
+     League id is his NBA person id or another id on his HPID (T.who). G League numbers are always labelled, and his G League
+     rating stays on the G League scale in its own block: never on an NBA axis or column, never translated. The game-log chunk
+     (T.statsGLP) loads only for the Game log tab. X.G board · X.glid · X.gp board row · X.ggl G League game rows. */
+  function glCand(id) { var h = T.hpid(id), w = h && T.who(h); return [String(id)].concat(w ? w.nba.map(String) : []).filter(function (x, i, a) { return a.indexOf(x) === i; }); }
+  /* await the board before the first draw only when the Desk's G League list names him; anyone else gets it after the NBA draw */
+  function glWanted(id) { return !!(T.statsGL && (T.statsGLNow() || glCand(id).some(function (c) { return T.GL[c]; }))); }
+  function glFind(G, id) { if (!G || !G.players) return null; var c = glCand(id).filter(function (k) { var q = G.players[k]; return q && q.tot && q.tot[0] > 0; }); return c[0] || null; }
+  function glSched(G) { if (!G._wsc) { var m = {}; (G.sched || []).forEach(function (s) { m[String(s[0])] = s; }); G._wsc = m; } return G._wsc; }
+  function glRated(G) { if (G._wrn == null) G._wrn = Object.keys(G.players).filter(function (k) { var q = G.players[k]; return q.r && q.rk; }).length; return G._wrn; }
+  function glTeam(G, tid) { return G && G.teams[tid] || null; }
+  function glTlink(t, px) {
+    if (!t) return '<span class="dim">' + D + '</span>';
+    return '<a class="tm" href="#/gl/team/' + encodeURIComponent(t.a) + '" title="' + esc(t.n) + '">' + glMark(t, px || 18) + esc(t.a) + '</a>';
+  }
+  /* the G League club's own logo (T.LOGO['gl:ABBR'], merged by views/gl.js with the G League index); parent club's only if it is missing */
+  function glMark(t, px) {
+    var k = t && (T.LOGO['gl:' + t.a] ? 'gl:' + t.a : t.par && t.par[0]);
+    return k && T.LOGO[k] ? UI.logo(k, px, '') : '';
+  }
+  function lgChip(k) { return k === 'G' ? '<span class="lgc G" data-tip="G League game">GL</span>' : '<span class="lgc N" data-tip="NBA game">NBA</span>'; }
+  function gHref(r) { return r.gid ? (r.lg === 'G' ? '#/gl/game/' : '#/game/') + r.gid : null; }
+  /* a G League game-log row as the same object as an NBA one (same columns 0–21; 22 = phase), lg 'G' */
+  function gRowG(r, i, X) {
+    var o = gRow(r, i, null), t = glTeam(X.G, r[2]), s = glSched(X.G)[String(r[0])];
+    o.lg = 'G'; o.opp = t ? t.a : '?'; o.otid = r[2]; o.ph = r[22];
+    if (s && num(s[5]) && num(s[6])) { var home = r[3] === 'H'; o.us = home ? s[5] : s[6]; o.them = home ? s[6] : s[5]; }
+    return o;
+  }
   T.view('player', { title: 'Player', league: function (a) { return glOnly(a[0]) ? 'gl' : 'nba'; }, nav: function (a) { return glOnly(a[0]) ? 'gl/players' : 'players'; }, render: render });
 
   /* ================= helpers ================= */
@@ -177,7 +208,7 @@
     var g = L && L.games && L.games[r[0]], us = null, them = null;
     if (g) { var home = r[3] === 'H'; us = home ? g[3] : g[4]; them = home ? g[4] : g[3]; }
     var tsa = 2 * (r[16] + 0.44 * r[20]);
-    return { i: i, gid: r[0], date: r[1], opp: r[2], ha: r[3], wl: r[4], st: r[5], min: r[6], pts: r[7], reb: r[8], oreb: r[9], dreb: r[8] - r[9], ast: r[10], stl: r[11], blk: r[12], tov: r[13], pf: r[14],
+    return { i: i, lg: 'N', gid: r[0], date: r[1], opp: r[2], ha: r[3], wl: r[4], st: r[5], min: r[6], pts: r[7], reb: r[8], oreb: r[9], dreb: r[8] - r[9], ast: r[10], stl: r[11], blk: r[12], tov: r[13], pf: r[14],
       fgm: r[15], fga: r[16], tpm: r[17], tpa: r[18], ftm: r[19], fta: r[20], pm: r[21], us: us, them: them,
       ts: tsa ? r[7] / tsa * 100 : null, fgp: r[16] ? r[15] / r[16] * 100 : null, tpp: r[18] ? r[17] / r[18] * 100 : null, stk: r[11] + r[12],
       gmsc: r[7] + 0.4 * r[15] - 0.7 * r[16] - 0.4 * (r[20] - r[19]) + 0.7 * r[9] + 0.3 * (r[8] - r[9]) + r[11] + 0.7 * r[10] + 0.7 * r[12] - 0.4 * r[14] - r[13] };
@@ -218,15 +249,31 @@
     var tab = T.tab(args[1], TABS), stops = [];
     var X = { id: id, tab: tab, root: root, ctx: ctx, stops: stops, p: T.P[id] || null, h: T.ALL[id] || null, g: T.GL[id] || null };
     root.innerHTML = header(X) + '<div class="lay"><aside class="side">' + UI.skel(560) + '</aside><div class="pmain">' + UI.skel(110) + '<div style="height:18px"></div>' + UI.skel(320) + '</div></div>';
-    Promise.all([T.stats().catch(function () { return null; }), T.statsP(id).catch(function () { return null; })]).then(function (r) {
+    Promise.all([T.stats().catch(function () { return null; }), T.statsP(id).catch(function () { return null; }), glWanted(id) ? T.statsGL().catch(function () { return null; }) : null]).then(function (r) {
       if (!T.active(root)) return;
       X.L = r[0]; X.S = r[1];
+      X.ggl = [];
+      var G0 = r[2] || (T.statsGLNow && T.statsGLNow()) || null;
+      if (G0) return withGL(G0, true);
+      paint();
+      /* not on the Desk's G League list (or the list is stale): draw the NBA page now, fetch the board (one cached file) and
+         redraw only if he has G League games this season */
+      if (T.statsGL) T.statsGL().then(function (G) { if (T.active(root) && glFind(G, id)) withGL(G, false); }, function () { });
+    });
+    /* set X.G / X.glid / X.gp; on the Game log tab also his G League game log; then paint (always when first, else only if found) */
+    function withGL(G, first) {
+      X.G = G; X.glid = glFind(G, id); X.gp = X.glid ? G.players[X.glid] : null;
+      if (X.gp && tab === 'log') return T.statsGLP(X.glid).catch(function () { return null; }).then(function (S) { X.GS = S; X.ggl = S && S.gl ? S.gl.map(function (g, i) { return gRowG(g, i, X); }) : []; paint(); });
+      if (first || X.gp) paint();
+    }
+    function paint() {
+      if (!T.active(root)) return;
       X.lp = X.L && X.L.players[id] || null;
       X.E = X.L ? ext(X.L) : null; X.ext = X.E && X.lp ? X.E.per[id] : null;
       X.thru = X.L ? X.L.meta.through : null;
       X.gl = X.S && X.S.gl ? X.S.gl.map(function (g, i) { return gRow(g, i, X.L); }) : [];
       X.seasons = X.L && X.L.seasons[id] || null;
-      if (!X.p && !X.lp && !X.h && !X.g && !X.seasons && T.pname(id) === String(id)) {
+      if (!X.p && !X.lp && !X.h && !X.g && !X.gp && !X.seasons && T.pname(id) === String(id)) {
         root.innerHTML = T.page({ crumbs: [['Players', '#/players'], 'Unknown'], title: 'Unknown player' }) + UI.empty('No player ' + id, 'This id is not in the Desk export or the box-score files. Try the search box.');
         return;
       }
@@ -236,19 +283,19 @@
       var main = root.querySelector('#pm');
       try { ({ overview: overview, log: gamelog, shooting: shooting, rating: rating, tracking: tracking, career: career, quality: function (m, x) { return HX.sq ? HX.sq.player(m, x) : (m.innerHTML = UI.empty('Shot quality unavailable', 'views/shotq.js did not load.')); } })[tab](main, X); }   // quality: views/shotq.js
       catch (e) { main.innerHTML = UI.empty('This tab failed', esc(e.message)); console.error(e); }
-    });
+    }
     return function () { stops.forEach(function (f) { try { f(); } catch (e) { } }); };
   }
   /* tabs with nothing behind them (no 2026-27 games, shots or tracking) are shown but not clickable; the open tab never is */
   function offTabs(X) {
-    var S = X.S, off = { log: !X.gl.length, shooting: !(S && ((S.sh && S.sh.length) || (S.sh0 && S.sh0.length))), tracking: !(X.lp && X.lp.trk), career: !T.hpid(X.id) };
+    var S = X.S, off = { log: !X.gl.length && !X.gp, shooting: !(S && ((S.sh && S.sh.length) || (S.sh0 && S.sh0.length))), tracking: !(X.lp && X.lp.trk), career: !T.hpid(X.id) };
     X.root.querySelectorAll('.ptabs a[data-tab]').forEach(function (a) {
       var k = a.getAttribute('data-tab'); if (!off[k] || k === X.tab) return;
       a.classList.add('off'); a.setAttribute('aria-disabled', 'true'); a.setAttribute('tabindex', '-1');   /* href kept: the URL still answers with an empty state */
       a.setAttribute('title', k === 'log' ? 'No games this season' : k === 'shooting' ? 'No shots on record' : k === 'career' ? 'No career record yet' : 'No tracking data this season');
     });
   }
-  function nm(X) { var n = T.pname(X.id); return n === String(X.id) && X.lp ? X.lp.n : n; }
+  function nm(X) { var n = T.pname(X.id); return n === String(X.id) && (X.lp || X.gp) ? (X.lp || X.gp).n : n; }
   function teamOf(X) { return X.p && X.p.t || X.lp && X.lp.t || null; }
   function mount(X, el, fn) { X.stops.push(UI.mount(el, fn)); }
 
@@ -303,6 +350,18 @@
     if (num(lp.adv.ts)) out.push({ pre: 'TS', v: T.fx(lp.adv.ts, 1) + '%', tone: L && L.lg && lp.tot[C.fga] >= 20 ? (lp.adv.ts - L.lg.ts >= 3 ? 'up' : lp.adv.ts - L.lg.ts <= -3 ? 'dn' : '') : '', tip: 'True shooting (counts threes and free throws)' + (L && L.lg ? '; league ' + T.fx(L.lg.ts, 1) + '%' : '') + (P.ts != null ? '; ' + T.ordinal(Math.round(P.ts)) + ' percentile' : '') });
     return out;
   }
+  /* header chip: 'Two-way · also 9 G League games (Texas Legends)' -> the G League team page. 'Two-way' only when the G League
+     transactions (since August) hold his two-way signing; the board has no contract field. */
+  function glChip(X) {
+    var q = X.gp; if (!q) return '';
+    var G = X.G, t = glTeam(G, q.t), n = q.tot[0], nba = !!(X.lp && X.lp.tot && X.lp.tot[0]);
+    var tw = (G.tx || []).some(function (x) { return String(x[3]) === String(X.glid) && x[1] === 'Two-Way Signing'; });
+    var txt = (nba ? 'also ' : '') + n + ' G League game' + (n === 1 ? '' : 's') + (nba ? '' : ' this season') + (t ? ' (' + t.n + ')' : '');
+    txt = tw ? 'Two-way · ' + txt : txt.charAt(0).toUpperCase() + txt.slice(1);
+    var gp = t && t.par && t.par[0], tip = (t ? t.n + (gp ? ', the ' + gp + ' affiliate' : '') + ': team page. ' : '') + 'His G League games are on this page: Overview and Game log.';
+    var inner = glMark(t, 16) + '<span>' + esc(txt) + '</span>';
+    return t ? '<a class="tag glx" href="#/gl/team/' + encodeURIComponent(t.a) + '" data-tip="' + esc(tip) + '">' + inner + '</a>' : '<span class="tag glx">' + inner + '</span>';
+  }
   function header(X) {
     var p = X.p, tri = teamOf(X), t = tri && T.TM[tri], name = nm(X), bits = [];
     if (t) bits.push(UI.team(tri, { px: 22, name: 'full', code: false, cls: 'ptm' }));
@@ -310,6 +369,7 @@
     else if (!X.L) bits.push('<span class="mu">Loading…</span>');
     var b = bio(X);
     if (b.length) bits.push('<span class="m">' + b.join(' · ') + '</span>');   // items never split across lines
+    var gc = glChip(X); if (gc) bits.push(gc);
     var st = status(p);
     if (st) bits.push('<span class="tag ' + st.cls + '" data-tip="' + esc((st.ret ? 'Estimated return ' + T.day(st.ret) + '. ' : '') + (st.pr != null ? 'Chance he plays next game: ' + T.pct(st.pr) : '')) + '">' + esc(st.s) + '</span>');
     var sim = p && p.sim ? p.sim.filter(function (i) { return T.P[i]; }) : [];
@@ -355,7 +415,7 @@
     var notes = [];
     if (lp && !(lp.pct && lp.pct.mpg != null)) notes.push('Not qualified for box percentiles yet (10+ games, 15+ minutes a game).');
     else if (lp && X.E) notes.push('Percentile among ' + X.E.Q.length + ' qualified players' + (p ? '; rating among ' + T.POOL.length + ' rated' : '') + '.');
-    if (!lp) notes.push(X.L ? 'No NBA games in 2026-27.' : 'Box-score stats are not in this build.');
+    if (!lp) notes.push(X.L ? 'No NBA games in 2026-27.' + (X.gp ? ' His G League numbers are on the Overview (G League section) and in the Game log.' : '') : 'Box-score stats are not in this build.');
     h = '<div class="pcl">' + h + '<p class="note">' + notes.join(' ') + '</p></div>';
     /* 761–1100px: the card spans the page, so the full list opens beside the radar */
     var wide = window.matchMedia && matchMedia('(min-width:761px) and (max-width:1100px)').matches;
@@ -394,10 +454,13 @@
     if (lp) s += skillsSec(X);
     /* recent games */
     if (gl.length) s += recentSec(X);
-    else if (p) s += UI.section({ label: 'Recent games', meta: X.thru ? UI.asof(X.thru, 'thru ') : '', body: UI.empty('No games this season', X.L ? esc(nm(X)) + ' has not played an NBA game in 2026-27.' : 'Box scores are not in this build.') });
+    else if (p && !X.gp) s += UI.section({ label: 'Recent games', meta: X.thru ? UI.asof(X.thru, 'thru ') : '', body: UI.empty('No games this season', X.L ? esc(nm(X)) + ' has not played an NBA game in 2026-27.' : 'Box scores are not in this build.') });
+    /* his G League season (W2) */
+    if (X.gp) s += glSec(X);
     /* seasons */
     if (X.seasons) s += seasonsSec(X);
     el.innerHTML = s;
+    el.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('[data-glg]'); if (a) { ST.glg = a.getAttribute('data-glg'); ST.glgFor = X.id; } });   /* 'G League game log →' opens the log on G League */
     if (X.seasons) fillSeasons(X, el);
     /* charts after insert */
     if (p) mount(X, el.querySelector('#pbee'), function (w) { return beeswarm(X, w); });
@@ -520,11 +583,12 @@
     var nf = function (d0) { return function (v, r) { return num(v) ? T.fx(v, r.avg ? 1 : d0) : D; }; };
     var sAvg = X && X.gl.length ? avg(X.gl, function (r) { return r.pts; }) : null, lgTs = X && X.L ? X.L.lg.ts : 57;
     var hPts = function (v, r) { return r.avg || !num(sAvg) ? '' : UI.heat(v, [sAvg - 14, sAvg, sAvg + 14]); };
-    var hTs = function (v, r) { return r.avg || !(r.fga + r.fta >= 4) ? '' : UI.heat(v, [lgTs - 22, lgTs, lgTs + 22]); };
+    var glTs = X && X.G && X.G.lg ? X.G.lg.ts : lgTs;
+    var hTs = function (v, r) { var b = r.lg === 'G' ? glTs : lgTs; return r.avg || !(r.fga + r.fta >= 4) ? '' : UI.heat(v, [b - 22, b, b + 22]); };
     var hPm = function (v, r) { return r.avg ? '' : UI.heat(v, [-20, 0, 20]); };
     var cols = [
-      { k: 'date', l: 'Date', st: 1, fmt: function (v, r) { return r.avg ? '<b>' + esc(r.label) + '</b>' : '<a href="#/game/' + r.gid + '">' + sd(v) + '</a>'; } },
-      { k: 'opp', l: 'Opp', fmt: function (v, r) { return r.avg ? '<span class="mu">' + r.gp + ' GP</span>' : '<span class="opp"><span class="mu">' + (r.ha === 'A' ? '@' : 'vs') + '</span>' + T.tlink(v) + '</span>'; } },
+      { k: 'date', l: 'Date', st: 1, fmt: function (v, r) { return r.avg ? '<b>' + esc(r.label) + '</b>' : '<a href="' + gHref(r) + '">' + sd(v) + '</a>'; } },
+      { k: 'opp', l: 'Opp', fmt: function (v, r) { return r.avg ? '<span class="mu">' + r.gp + ' GP</span>' : '<span class="opp"><span class="mu">' + (r.ha === 'A' ? '@' : 'vs') + '</span>' + (r.lg === 'G' ? glTlink(glTeam(X.G, r.otid), 18) : T.tlink(v)) + '</span>'; } },
       { k: 'wl', l: 'Result', fmt: function (v, r) { return r.avg ? '<span class="mu">' + r.w + '–' + (r.gp - r.w) + '</span>' : '<span class="' + (v === 'W' ? 'up' : 'dn') + ' b">' + v + '</span> <span class="mu">' + (r.us != null ? r.us + '–' + r.them : '') + '</span>'; } },
       { k: 'min', l: 'MIN', num: 1, fmt: nf(1) }, { k: 'pts', l: 'PTS', num: 1, fmt: nf(0), cls: 'b', heat: hPts }, { k: 'reb', l: 'REB', num: 1, fmt: nf(0) }, { k: 'ast', l: 'AST', num: 1, fmt: nf(0) },
       { k: 'stl', l: 'STL', num: 1, fmt: nf(0) }, { k: 'blk', l: 'BLK', num: 1, fmt: nf(0) }, { k: 'tov', l: 'TOV', num: 1, fmt: nf(0) },
@@ -541,7 +605,42 @@
       cols.splice(12, 0, { k: 'pf', l: 'PF', num: 1, fmt: nf(0) });
       cols.push({ k: 'gmsc', l: 'GmSc', num: 1, fmt: function (v) { return f1(v); }, tip: 'Hollinger game score' });
     }
+    /* both leagues in one table (W2): a league chip after the date; per-league average rows carry theirs */
+    if (X && X.lgMix) cols.splice(1, 0, { k: 'lg', l: 'Lg', tip: 'League: NBA or G League', fmt: function (v, r) { return r.avg ? (r.lgk ? lgChip(r.lgk) : '') : lgChip(v); } });
     return cols;
+  }
+
+  function fitHead(list) { for (var i = 0; i < list.length; i++) if (String(list[i]).replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, 'x').length <= 88) return list[i]; return list[list.length - 1]; }
+  /* his 2026-27 G League line in the NBA seasons-row shape [season, teams, gp, mpg, ppg, rpg, apg, spg, bpg, ts] */
+  function glSeasonRow(X) {
+    var q = X.gp; if (!q) return null;
+    var G = X.G, cur = G.meta.season, se = (G.seasons[X.glid] || []).filter(function (r) { return r[0] === cur; })[0];
+    if (se) return se;
+    var t = q.tot, tm = glTeam(G, q.t);
+    return [cur, tm ? tm.a : '', t[0], pg(t, 'min'), pg(t, 'pts'), pg(t, 'reb'), pg(t, 'ast'), pg(t, 'stl'), pg(t, 'blk'), q.adv ? q.adv.ts : null];
+  }
+  /* Overview: his G League season (W2). Headline = his per-game line; his G League rating in its own block with the scale
+     named (never beside an NBA number on one axis). The one-row stat table appears only when there is no Seasons table
+     (that table carries the G League row otherwise). */
+  function glSec(X) {
+    var G = X.G, q = X.gp, t = glTeam(G, q.t), tot = q.tot, n = tot[0], nba = !!(X.lp && X.lp.tot && X.lp.tot[0]), A = q.adv || {}, r = q.r, nR = glRated(G);
+    /* one-line headline (qa: ≤ 90 characters): the longest wording that fits */
+    var gms = '<b>' + n + '</b> G League game' + (n === 1 ? '' : 's'), line = '<b>' + f1(pg(tot, 'pts')) + '</b> points, ' + f1(pg(tot, 'reb')) + ' rebounds, ' + f1(pg(tot, 'ast')) + ' assists a game';
+    var tsT = num(A.ts) && tot[C.fga] >= 10 ? ' on ' + pc(A.ts) + ' true shooting' : '';
+    var head = fitHead([(nba ? 'Also ' : '') + gms + (t ? ' for ' + esc(t.c || t.n) : '') + ': ' + line + tsT + '.', (nba ? 'Also ' : '') + gms + ': ' + line + tsT + '.', (nba ? 'Also ' : '') + gms + ': ' + line + '.']);
+    if (!nba) head = head.charAt(0).toUpperCase() + head.slice(1);
+    var body = '';
+    if (r) {
+      var sct = '<span class="sct2" data-tip="Points per 100 possessions against an average G League player. Not comparable with NBA ratings, and never converted to them.">G League scale</span>';
+      body += '<div class="glrt">' + UI.inums([{ pre: 'Net', v: T.sg(r[2], 1), sub: '± ' + f1(r[5]), tone: T.cls(r[2], 0.5) }, { pre: 'Off', v: T.sg(r[0], 1), sub: '± ' + f1(r[3]) }, { pre: 'Def', v: T.sg(r[1], 1), sub: '± ' + f1(r[4]) }, { v: (r[6] || 0).toLocaleString('en-US'), l: 'possessions' }], { size: 'sm' }) + sct + '</div>' +
+        '<p class="note">' + (q.rk ? T.ordinal(q.rk) + ' of ' + nR + ' G League players with 400+ possessions' : 'Not ranked: ranks start at 400 G League possessions') + '; ratings as of ' + esc(T.day(G.meta.r_asof || G.meta.through)) + '. His NBA rating above is a separate number on the NBA scale.</p>';
+    } else body += '<p class="note">No G League rating yet (not enough G League possessions).</p>';
+    if (!X.seasons) {
+      var row = glSeasonRow(X), o = { s: row[0], gp: row[2], mpg: row[3], ppg: row[4], rpg: row[5], apg: row[6], spg: row[7], bpg: row[8], ts: row[9] };
+      body = UI.card({ flush: true, body: UI.table({ rows: [o], dense: true, cols: [{ k: 's', l: 'Season', nosort: 1, fmt: function (v) { return lgChip('G') + ' ' + esc(v); } }, { k: 'gp', l: 'GP', num: 1, d: 0, nosort: 1 }, { k: 'mpg', l: 'MIN', num: 1, nosort: 1 }, { k: 'ppg', l: 'PTS', num: 1, nosort: 1, cls: 'b' }, { k: 'rpg', l: 'REB', num: 1, nosort: 1 }, { k: 'apg', l: 'AST', num: 1, nosort: 1 }, { k: 'spg', l: 'STL', num: 1, nosort: 1 }, { k: 'bpg', l: 'BLK', num: 1, nosort: 1 }, { k: 'ts', l: 'TS%', num: 1, nosort: 1 }] }) }) + '<div style="height:12px"></div>' + body;
+    }
+    var right = '<a class="am mono sm" href="' + T.purl(X.id, 'log') + '" data-glg="G">G League game log →</a>' + (t ? ' <span class="mu">·</span> <a class="am mono sm" href="#/gl/team/' + encodeURIComponent(t.a) + '">' + esc(t.a) + ' team page →</a>' : '');
+    return UI.section({ label: 'G League <i>· ' + esc(G.meta.season) + '</i>', meta: UI.asof(G.meta.through, 'thru '), head: head, right: right, body: body });
   }
 
   /* Seasons (P4): one row per season; a season with several teams gets a total row and one sub-row per team stint (D5) */
@@ -567,50 +666,75 @@
     /* his daily-rating history (RT, by season end year) starts before the table's first row: point to the Career tab */
     var y0 = base.length ? +String(base[0].s).slice(0, 4) + 1 : null, earlier = !!(RT && y0 && Object.keys(RT).some(function (y) { return +y < y0; }));
     var best = base.slice().sort(function (a, b) { return b.ppg - a.ppg; })[0], now = base.filter(function (r) { return r.s === cur; })[0];
-    var rows = [];
+    var rows = [], gr = glSeasonRow(X), grDone = false;
+    if (gr) { gr = mk(gr, 'gl'); gr.lg = 'G'; }
     base.slice().reverse().forEach(function (r) {
+      if (gr && !grDone && r.s < cur) { rows.push(gr); grDone = true; }   /* no NBA row this season: the G League row heads the table */
       var parts = st.filter(function (x) { return x[0] === r.s && x[1] !== 'TOT'; });
-      if (parts.length < 2) { rows.push(r); return; }
-      var tot = st.filter(function (x) { return x[0] === r.s && x[1] === 'TOT'; })[0];
-      var t = mk(tot || [r.s, 'TOT', r.gp, r.mpg, r.ppg, r.rpg, r.apg, r.spg, r.bpg, r.ts], 'tot'); t.teams = parts.map(function (x) { return x[1]; });
-      rows.push(t);
-      parts.slice().reverse().forEach(function (x) { rows.push(mk(x, 'sub')); });
+      if (parts.length < 2) rows.push(r);
+      else {
+        var tot = st.filter(function (x) { return x[0] === r.s && x[1] === 'TOT'; })[0];
+        var t = mk(tot || [r.s, 'TOT', r.gp, r.mpg, r.ppg, r.rpg, r.apg, r.spg, r.bpg, r.ts], 'tot'); t.teams = parts.map(function (x) { return x[1]; });
+        rows.push(t);
+        parts.slice().reverse().forEach(function (x) { rows.push(mk(x, 'sub')); });
+      }
+      if (gr && !grDone && r.s === cur) { rows.push(gr); grDone = true; }   /* right under his NBA season */
     });
+    if (gr && !grDone) rows.push(gr);
+    var nbaNow = rows.some(function (r) { return r.s === cur && r.kind !== 'gl'; }), glTs = X.G && X.G.lg ? X.G.lg.ts : lgTs;
     var head;
     if (base.length === 1 && now) head = 'First NBA season: <b>' + f1(now.ppg) + '</b> points, ' + f1(now.rpg) + ' rebounds and ' + f1(now.apg) + ' assists a game.';
     else if (now && best === now) head = 'His best scoring season yet: <b>' + f1(now.ppg) + '</b> points a game on ' + pc(now.ts) + ' true shooting.';
     else if (now) head = 'Career high <b>' + f1(best.ppg) + '</b> points a game in ' + best.s + '; <b>' + f1(now.ppg) + '</b> this season.';
     else head = 'Last season on record: ' + base[base.length - 1].s + ', ' + f1(base[base.length - 1].ppg) + ' points a game.';
     var cols = [
-      { k: 's', l: 'Season', nosort: 1, fmt: function (v, r) { return r.kind === 'sub' ? '' : v === cur ? '<b class="am">' + v + '</b>' : v; } },
+      { k: 's', l: 'Season', nosort: 1, fmt: function (v, r) { return r.kind === 'sub' || (r.kind === 'gl' && nbaNow) ? '' : v === cur ? '<b class="am">' + v + '</b>' : v; } },
       { k: 't', l: 'Team', nosort: 1, fmt: function (v, r) {
+        if (r.kind === 'gl') return '<span class="ssub glr">' + lgChip('G') + String(v || '').split(/\s*[\/,]\s*/).filter(Boolean).map(function (a) { var tid = X.G.byA && X.G.byA[a]; return tid ? glTlink(X.G.teams[tid], 18) : esc(a); }).join(' ') + '</span>';
         if (r.kind === 'tot') return '<span class="stot">' + r.teams.map(function (t) { return UI.logo(t, 18); }).join('') + '<span>' + r.teams.length + ' teams</span></span>';
         return '<span class="' + (r.kind === 'sub' ? 'ssub' : '') + '">' + UI.team(v, { px: r.kind === 'sub' ? 18 : 22, name: false }) + '</span>'; } },
       { k: 'gp', l: 'GP', num: 1, d: 0, nosort: 1 }, { k: 'mpg', l: 'MIN', num: 1, nosort: 1 },
       { k: 'ppg', l: 'PTS', num: 1, nosort: 1, cls: 'b' }, { k: 'rpg', l: 'REB', num: 1, nosort: 1 }, { k: 'apg', l: 'AST', num: 1, nosort: 1 },
       { k: 'spg', l: 'STL', num: 1, nosort: 1 }, { k: 'bpg', l: 'BLK', num: 1, nosort: 1 },
-      { k: 'ts', l: 'TS%', num: 1, nosort: 1, heat: function (v, r) { return r.gp >= 10 ? UI.heat(v, [lgTs - 8, lgTs, lgTs + 8]) : ''; } },
-      { k: 'rt', l: 'Season avg', num: 1, nosort: 1, tip: 'Season average of his daily rating (points per 100 vs average; the Rating tab’s curve). The header shows today’s value, so the current season can differ from it', get: function (r) { var y = +String(r.s).slice(0, 4) + 1; return r.kind === 'sub' || !RT || !num(RT[y]) ? null : RT[y]; },
+      { k: 'ts', l: 'TS%', num: 1, nosort: 1, heat: function (v, r) { var b = r.kind === 'gl' ? glTs : lgTs; return r.gp >= 10 ? UI.heat(v, [b - 8, b, b + 8]) : ''; }, ctip: function (v, r) { return r.kind === 'gl' ? 'Shaded against the G League average (' + T.fx(glTs, 1) + '%)' : ''; } },
+      { k: 'rt', l: 'Season avg', num: 1, nosort: 1, tip: 'Season average of his daily rating (points per 100 vs average; the Rating tab’s curve; NBA scale). The header shows today’s value, so the current season can differ from it', get: function (r) { var y = +String(r.s).slice(0, 4) + 1; return r.kind === 'sub' || r.kind === 'gl' || !RT || !num(RT[y]) ? null : RT[y]; },
+        ctip: function (v, r) { return r.kind === 'gl' ? 'NBA-scale column: his G League rating is on its own scale, in the G League section above' : ''; },
         fmt: function (v) { return num(v) ? T.sg(v, 1) : ''; }, heat: function (v) { return num(v) ? UI.heat(v, [-6, 0, 6]) : ''; } }
     ];
     return UI.section({ id: 'psea', label: 'Seasons <i>· regular season</i>', meta: UI.asof(X.thru, 'thru '), head: head,
-      body: UI.card({ flush: true, cls: 'pseas', body: UI.table({ cols: cols, rows: rows, dense: true, hi: function (r) { return r.s === cur && r.kind !== 'sub'; } }) }) +
+      body: UI.card({ flush: true, cls: 'pseas', body: UI.table({ cols: cols, rows: rows, dense: true, hi: function (r) { return r.s === cur && r.kind !== 'sub' && r.kind !== 'gl'; } }) }) +
         (st.length ? '<p class="note">Seasons with a trade show the total first, then each team’s stint.</p>' : '') +
+        (gr ? '<p class="note">The <span class="lgc G">GL</span> row is his ' + cur + ' G League season (Tip-Off Tournament and regular season), not part of the NBA lines.</p>' : '') +
         (earlier ? '<p class="note"><a href="' + T.purl(X.id, 'career') + '">Earlier seasons on the Career tab →</a></p>' : '') });
   }
 
   /* ================= Game log ================= */
-  function gamelog(el, X) {
-    var gl = X.gl;
+  /* Game log with his G League games (W2): a league toggle NBA / G League / Both (Both by default when he has both), a
+     league chip per row, per-league average rows under the table. Each draw renders into a fresh box so seg handlers never
+     pile up. X0 = the page state; X = a view of it whose gl is the chosen rows (lgMix = both leagues shown). */
+  function gamelog(host, X0) {
+    var nb = X0.gl, gg = X0.ggl || [], both = !!(nb.length && gg.length);
+    if (ST.glgFor !== X0.id) { ST.glgFor = X0.id; ST.glg = both ? 'both' : null; }
+    if (!both || !ST.glg) ST.glg = both ? 'both' : gg.length && !nb.length ? 'G' : 'N';
+    var el = document.createElement('div'); host.innerHTML = ''; host.appendChild(el);
+    var X = Object.create(X0), mix = ST.glg === 'both';
+    X.gl = ST.glg === 'G' ? gg : mix ? nb.concat(gg).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }) : nb;
+    X.lgMix = mix; X.lgSel = ST.glg;
+    var gThru = X0.G && X0.G.meta.through;
+    if (ST.glg === 'G') X.thru = gThru; else if (mix && gThru && (!X.thru || gThru > X.thru)) X.thru = gThru;
+    var lgSeg = both ? UI.seg('glg', ST.glg, [['N', 'NBA'], ['G', 'G League'], ['both', 'Both']], 'League') : '';
+    if (both) UI.onSeg(el, 'glg', function (v) { ST.glg = v; gamelog(host, X0); });
+    var gl = X.gl, lgW = ST.glg === 'G' ? 'G League ' : mix ? '' : gg.length ? 'NBA ' : '';
+    if (!gl.length && X0.gp && !gg.length && !nb.length) { el.innerHTML = UI.section({ label: 'Game log <i>· 2026-27</i>', meta: gThru ? UI.asof(gThru, 'thru ') : '', body: UI.empty('G League games did not load', 'He has ' + X0.gp.tot[0] + ' G League games this season, but the game-log file could not be read.') }); return; }
     if (!gl.length) { el.innerHTML = UI.section({ label: 'Game log <i>· 2026-27</i>', meta: X.thru ? UI.asof(X.thru, 'thru ') : '', body: UI.empty('No games this season', X.L ? 'No 2026-27 NBA box scores for ' + esc(nm(X)) + '.' : 'Box scores are not in this build.') }) + (X.seasons ? seasonsSec(X) : ''); if (X.seasons) fillSeasons(X, el); return; }
-    var ctl = '<div class="ctl">' + UI.seg('gstat', ST.gstat, GST.map(function (s) { return [s.k, s.l]; })) + '</div>' +
+    var ctl = (lgSeg ? '<div class="ctl">' + lgSeg + '</div>' : '') + '<div class="ctl">' + UI.seg('gstat', ST.gstat, GST.map(function (s) { return [s.k, s.l]; })) + '</div>' +
       '<div class="ctl">' + UI.seg('gloc', ST.gloc, [['all', 'Home + away'], ['H', 'Home'], ['A', 'Away']]) + UI.seg('gres', ST.gres, [['all', 'W + L'], ['W', 'Wins'], ['L', 'Losses']]) +
       UI.seg('glast', ST.glast, [['all', 'Season'], ['20', 'Last 20'], ['10', 'Last 10'], ['5', 'Last 5']]) + '<span class="sp1"></span><span class="mono mu sm">rolling</span>' + UI.seg('groll', ST.groll, [['3', '3'], ['5', '5'], ['10', '10']]) + '</div>';
     /* table-first like D&T / DARKO: chart, every game, then the splits folded */
     el.innerHTML = '<div id="glc"></div><div id="glt"></div>' + splitsSec(X);
     var top = el.querySelector('#glc'), tb = el.querySelector('#glt');
     var SM = null;   // gid -> simulation row, once the chunk arrives; players with none keep the tab as it was
-    simp(X.id).then(function (rows) { if (!rows || !rows.length || !T.active(el)) return; SM = {}; rows.forEach(function (r) { SM[r[0]] = r; }); draw(); }, function () { });
+    if (ST.glg !== 'G') simp(X.id).then(function (rows) { if (!rows || !rows.length || !T.active(el)) return; SM = {}; rows.forEach(function (r) { SM[r[0]] = r; }); draw(); }, function () { });
     function filt() {
       var r = gl.filter(function (g) { return (ST.gloc === 'all' || g.ha === ST.gloc) && (ST.gres === 'all' || g.wl === ST.gres); });
       if (ST.glast !== 'all') r = r.slice(-ST.glast);
@@ -624,28 +748,36 @@
       else {
         var lw = rows.slice(-w), lv = statOf(s, lw);
         rows.forEach(function (r) { var v = s.n ? (s.dn(r) ? s.n(r) / s.dn(r) * 100 : null) : r[s.k]; if (num(v) && (!best || (s.low ? v < best.v : v > best.v))) best = { v: v, r: r }; });
-        var d = desc(), scope = rows.length === gl.length ? 'this season' : 'in ' + rows.length + (d ? ' ' + d : '') + ' game' + (rows.length === 1 ? '' : 's');
+        var d = desc(), scope = rows.length === gl.length ? (mix ? 'in his NBA and G League games this season' : lgW ? 'in ' + lgW + 'games this season' : 'this season') : 'in ' + rows.length + (d ? ' ' + d : '') + ' ' + (mix ? 'NBA and G League ' : lgW) + 'game' + (rows.length === 1 ? '' : 's');
         var fv = function (v) { return s.sign ? T.sg(v, 1) : fmt(v); };
         head = (s.sign ? 'Plus-minus of <b>' + fv(sub) + '</b> a game ' : s.pct ? '<b>' + fv(sub) + '</b> ' + s.name + ' ' : 'Averages <b>' + fv(sub) + '</b> ' + s.name + ' ') + scope + (rows.length > w ? '; <b>' + fv(lv) + '</b> over the last ' + w : '') + '.';
       }
       var bestTxt = best ? (s.low ? 'Fewest' : 'Best') + ': <b>' + (s.sign ? T.sg(best.v, 0) : s.pct ? T.fx(best.v, 1) + '%' : T.fx(best.v, s.k === 'min' || s.k === 'gmsc' ? 1 : 0)) + '</b> ' + oppTxt(best.r.ha, best.r.opp) + ', ' + sd(best.r.date) : '';
       var vals = rows.map(function (r) { return s.n ? (s.dn(r) ? s.n(r) / s.dn(r) * 100 : null) : r[s.k]; });
-      top.innerHTML = UI.section({ label: 'Game log <i>· ' + esc(s.l) + '</i>', meta: UI.asof(X.thru, 'thru '), head: head,
-        right: UI.legend([['Game', 'var(--bar)'], [w + '-game avg', 'var(--am)'], ['Season ' + (s.sign ? T.sg(all, 1) : fmt(all)), 'var(--tx2)', 'dash']]),
+      top.innerHTML = UI.section({ label: 'Game log <i>· ' + (lgW ? esc(lgW) + '· ' : mix ? 'NBA + G League · ' : '') + esc(s.l) + '</i>', meta: UI.asof(X.thru, 'thru '), head: head,
+        right: mix ? UI.legend([['NBA game', 'var(--bar)'], ['G League game', 'var(--sky)'], [w + '-game avg', 'var(--am)']]) : UI.legend([[lgW ? lgW + 'game' : 'Game', 'var(--bar)'], [w + '-game avg', 'var(--am)'], ['Season ' + (s.sign ? T.sg(all, 1) : fmt(all)), 'var(--tx2)', 'dash']]),
         body: ctl + '<div class="vbw" id="glv"></div>' + (bestTxt ? '<p class="note">' + bestTxt + '</p>' : '') });
       mount(X, top.querySelector('#glv'), function (wd) {
-        return UI.vbars({ values: vals, labels: rows.map(function (r) { return sd(r.date); }), hrefs: rows.map(function (r) { return '#/game/' + r.gid; }),
-          tips: rows.map(function (r, i) { return sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') + ' · ' + s.l + ' ' + (num(vals[i]) ? (s.sign ? T.sg(vals[i], 0) : s.pct ? T.fx(vals[i], 1) + '%' : T.fx(vals[i], s.k === 'min' || s.k === 'gmsc' ? 1 : 0)) : D) + ' · ' + r.min.toFixed(0) + ' min'; }),
-          avg: rolling(s, rows, w), ref: all, refLabel: ' ', /* the section legend names the season line */ tone: s.sign ? 'sign' : s.low ? '' : 'ref', fmt: function (v) { return s.pct ? T.fx(v, 0) : T.fx(v, 0); }, w: wd, h: wd < 600 ? 200 : 250 });
+        /* both leagues: no season line (one line over two leagues would mislead); G League bars in sky (class glb) */
+        var svg = UI.vbars({ values: vals, labels: rows.map(function (r) { return sd(r.date); }), hrefs: rows.map(gHref),
+          tips: rows.map(function (r, i) { return (r.lg === 'G' ? 'G League · ' : mix ? 'NBA · ' : '') + sd(r.date) + ' ' + oppTxt(r.ha, r.opp) + ' · ' + r.wl + (r.us != null ? ' ' + r.us + '–' + r.them : '') + ' · ' + s.l + ' ' + (num(vals[i]) ? (s.sign ? T.sg(vals[i], 0) : s.pct ? T.fx(vals[i], 1) + '%' : T.fx(vals[i], s.k === 'min' || s.k === 'gmsc' ? 1 : 0)) : D) + ' · ' + r.min.toFixed(0) + ' min'; }),
+          avg: rolling(s, rows, w), ref: mix ? null : all, refLabel: ' ', /* the section legend names the season line */ tone: mix ? (s.sign ? 'sign' : '') : s.sign ? 'sign' : s.low ? '' : 'ref', fmt: function (v) { return s.pct ? T.fx(v, 0) : T.fx(v, 0); }, w: wd, h: wd < 600 ? 200 : 250 });
+        return mix ? svg.replace(/(<a href="#\/gl\/game\/[^"]*"><rect class="r)/g, '$1 glb') : svg;
       });
       var simN = SM ? rows.filter(function (r) { return SM[r.gid]; }).length : 0, cols = logCols(false, X);
       if (simN && ST.gexp === '1') expCols(cols, SM, ST.gall === '1');
-      tb.innerHTML = UI.section({ label: 'Every game <i>· ' + rows.length + ' shown</i>', meta: UI.asof(X.thru, 'thru '), right: simN ? (ST.gexp === '1' ? UI.seg('gall', ST.gall, [['0', 'Fit'], ['1', 'All columns']], 'Columns').replace('<span class="seg"', '<span style="margin-right:10px" class="seg" data-tip="' + esc('Fit hides OREB, PF and game score to make room for the simulation columns; All columns keeps every box column (the table may scroll sideways)') + '"') : '') + UI.seg('gexp', ST.gexp, [['0', 'Actual'], ['1', 'Exp']], 'Show the simulation’s expected minutes and points') : '', head: rows.length ? '<b>' + f1(agg(rows).pts) + '</b> pts, ' + f1(agg(rows).reb) + ' reb and ' + f1(agg(rows).ast) + ' ast in these games; his team went ' + agg(rows).w + '–' + (rows.length - agg(rows).w) + '.' : '',
-        body: (simN ? simStrip(rows, SM) : '') + UI.card({ flush: true, body: UI.table({ cols: cols, rows: rows.slice().reverse(), href: function (r) { return r.gid ? '#/game/' + r.gid : null; }, foot: rows.length ? [agg(rows, 'Average')] : [], dense: true, empty: 'No games match these filters' }) }) });
+      var nR = rows.filter(function (r) { return r.lg !== 'G'; }), gR = rows.filter(function (r) { return r.lg === 'G'; });
+      var foot = !rows.length ? [] : mix ? [nR.length ? lgAgg(nR, 'NBA average', 'N') : null, gR.length ? lgAgg(gR, 'G League average', 'G') : null].filter(Boolean) : [lgAgg(rows, lgW ? lgW + 'average' : 'Average', ST.glg === 'G' ? 'G' : 'N')];
+      var a0 = rows.length ? agg(rows) : null, rec = function (a) { var x = agg(a); return x.w + '–' + (a.length - x.w); };
+      var thead = !rows.length ? '' : mix && nR.length && gR.length ? '<b>' + f1(a0.pts) + '</b> pts, ' + f1(a0.reb) + ' reb, ' + f1(a0.ast) + ' ast a game; NBA team ' + rec(nR) + ', G League team ' + rec(gR) + '.'
+        : '<b>' + f1(a0.pts) + '</b> pts, ' + f1(a0.reb) + ' reb and ' + f1(a0.ast) + ' ast in these games; his team went ' + a0.w + '–' + (rows.length - a0.w) + '.';
+      tb.innerHTML = UI.section({ label: 'Every game <i>· ' + rows.length + ' shown</i>', meta: UI.asof(X.thru, 'thru '), right: simN ? (ST.gexp === '1' ? UI.seg('gall', ST.gall, [['0', 'Fit'], ['1', 'All columns']], 'Columns').replace('<span class="seg"', '<span style="margin-right:10px" class="seg" data-tip="' + esc('Fit hides OREB, PF and game score to make room for the simulation columns; All columns keeps every box column (the table may scroll sideways)') + '"') : '') + UI.seg('gexp', ST.gexp, [['0', 'Actual'], ['1', 'Exp']], 'Show the simulation’s expected minutes and points') : '', head: thead,
+        body: (simN ? simStrip(nR, SM) : '') + UI.card({ flush: true, body: UI.table({ cols: cols, rows: rows.slice().reverse(), href: gHref, foot: foot, dense: true, empty: 'No games match these filters' }) }) });
     }
     ['gstat', 'gloc', 'gres', 'glast', 'groll', 'gexp', 'gall'].forEach(function (k) { UI.onSeg(el, k, function (v) { ST[k] = v; draw(); }); });
     draw();
   }
+  function lgAgg(rows, label, k) { var a = agg(rows, label); a.lgk = k; return a; }
 
   /* versus the simulation (H4): a strip above the table (sparkline of the points percentile by game + a one-line read) and,
      with the Exp toggle on, expected MIN / PTS columns beside the actuals and each game's percentile */
@@ -670,7 +802,7 @@
     var at = function (k) { for (var i = 0; i < cols.length; i++) if (cols[i].k === k) return i; return cols.length - 1; };
     var g = function (j) { return function (r) { var x = SM[r.gid]; return x ? (j === 5 ? spct(x) : x[j] / 10) : null; }; };
     var f = function (v, r) { return r.avg ? '' : num(v) ? T.fx(v, 1) : D; };
-    var none = function (v, r) { return r.avg || SM[r.gid] ? '' : 'Not simulated: after the run ended, a game the run skipped, or the simulation did not have him playing'; };
+    var none = function (v, r) { return r.avg || SM[r.gid] ? '' : r.lg === 'G' ? 'G League game: the simulation covers NBA games only' : 'Not simulated: after the run ended, a game the run skipped, or the simulation did not have him playing'; };
     cols.splice(at('min') + 1, 0, { k: 'xmin', l: 'xMIN', num: 1, cls: 'mu', get: g(1), fmt: f, tip: 'Expected minutes: the pregame simulation’s mean', ctip: none });
     cols.splice(at('pts') + 1, 0, { k: 'xpts', l: 'xPTS', num: 1, cls: 'mu', get: g(2), fmt: f, tip: 'Expected points: the pregame simulation’s mean', ctip: none },
       { k: 'xpct', l: 'Pctl', num: 1, get: g(5), fmt: function (v, r) { return r.avg ? '' : num(v) ? String(Math.round(v)) : D; }, tip: 'Share of that game’s simulations in which he scored fewer points than he did, ties counted half (league average about 50)',
@@ -737,7 +869,7 @@
       : 'Biggest scoring split: <b>' + T.fx(Math.abs(big.df), 1) + '</b> more points in ' + (big.df > 0 ? big.g[0] : big.g[1]).l.toLowerCase() + ' (' + f1(Math.max(big.g[0].a.pts, big.g[1].a.pts)) + ' vs ' + f1(Math.min(big.g[0].a.pts, big.g[1].a.pts)) + ').')
       : 'Splits need games in both groups.';
     var cards = dims.map(function (d) { return splitCard(d[0], d[1]); }).filter(Boolean);
-    return UI.section({ label: 'Splits <i>· per game</i>', meta: UI.asof(X.thru, 'thru '), head: head,
+    return UI.section({ label: 'Splits <i>· per game' + (X.lgMix ? ' · NBA + G League games' : X.lgSel === 'G' ? ' · G League games' : '') + '</i>', meta: UI.asof(X.thru, 'thru '), head: head,
       body: fold({ label: 'Show splits', meta: 'home/away · wins/losses · starter/bench · rest · by month', id: 'p-splits', body: '<div class="spg">' + cards.join('') + monthStrip(gl, cards.length % 2 === 0) + '</div>' })   /* the month card fills the hole beside an odd card, else takes a full row */ });
   }
 
@@ -1260,6 +1392,15 @@
       '.v-player .rbg{align-items:start}',
       '.v-player .ptabs a.off{color:var(--dim);pointer-events:none}',
       '.v-player .prad .rp{font-weight:600} .v-player .prad .rp.up{fill:var(--up)} .v-player .prad .rp.dn{fill:var(--dn)}',
+      /* W2: G League rows on the NBA page */
+      '.v-player .lgc{display:inline-block;font:600 9.5px/1 var(--mono);letter-spacing:.08em;padding:3px 4px 2px;border-radius:2px;border:1px solid var(--ln2);color:var(--mu);vertical-align:1px;white-space:nowrap}',
+      '.v-player .lgc.G{color:var(--sky);border-color:color-mix(in srgb,var(--sky) 55%,transparent)} .v-player .lgc.N{color:var(--amt,var(--am));border-color:color-mix(in srgb,var(--am) 45%,transparent)}',
+      '.v-player .ph .sub .tag.glx{display:inline-flex;align-items:center;gap:6px;color:var(--sky);border-color:color-mix(in srgb,var(--sky) 50%,transparent);white-space:normal;line-height:1.3;padding:3px 8px}',
+      '.v-player .ph .sub .tag.glx:hover{color:var(--tx)} .v-player .ph .sub .tag.glx .lg{width:16px;height:16px;flex:none}',
+      '.v-player .glr{display:inline-flex;align-items:center;gap:7px} .v-player .glr .tm{display:inline-flex;align-items:center;gap:5px}',
+      '.v-player .glrt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}',
+      '.v-player .sct2{font:600 var(--t-lab,10px)/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--sky);border:1px solid color-mix(in srgb,var(--sky) 50%,transparent);border-radius:2px;padding:3px 6px 2px;white-space:nowrap;cursor:help}',
+      '.v-player .vb rect.r.glb{fill:var(--sky)}',
       '@media (min-width:761px) and (max-width:1100px){.v-player .pcard .cdb{display:grid;grid-template-columns:340px minmax(0,1fr);column-gap:32px;align-items:start} .v-player .pcard .pdet>summary{margin-top:0}}'
     ].join('\n');
     document.head.appendChild(s);

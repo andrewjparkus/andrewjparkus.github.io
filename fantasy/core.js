@@ -144,6 +144,29 @@
     o = { src: 'run', fp: p.fp, min: p.min[0], pp: p.pp }; STATS.forEach(function (s) { o[s] = p.s[s]; }); return o;
   };
   T.slateDay = function (d) { d = d || T.today(); return T.G.filter(function (g) { return g.d === d; }); };
+  /* my roster (R4): side A of MTCH's saved matchup (localStorage `ft.mtch` = {a, b, w, mode, src}) as player rows, or null when
+     nothing is saved, the save is MTCH's own demo preset (src 'preset'), or no saved pid is in T.P. Read-only. */
+  T.myRoster = function () {
+    var o, out = [], seen = {};
+    try { o = JSON.parse(localStorage.getItem('ft.mtch') || 'null'); } catch (e) { return null; }
+    if (!o || !Array.isArray(o.a) || o.src === 'preset' || !T.P) return null;
+    o.a.forEach(function (x) { var id = +x; if (id && T.P[id] && !seen[id]) { seen[id] = 1; out.push(T.P[id]); } });
+    return out.length ? out : null;
+  };
+  /* minutes trend (R4) from p.gl (last <= 10 sim games he played, oldest first): mean minutes of his last 3 games vs the (up to 7)
+     games before, and how his last 3 actual ESPN-point lines sat against the sim's projection for those games.
+     -> {l3min, prev7min, dmin (l3min - prev7min), l3fpDiff (mean actual - projected FP, last 3; null if none), mins: [min, oldest first]}
+     or null when he has fewer than 4 logged games (no baseline) or no log. */
+  T.minTrend = function (p) {
+    if (p != null && typeof p !== 'object') p = T.P && T.P[p];
+    var gl = p && Array.isArray(p.gl) ? p.gl.filter(function (g) { return g && typeof g[3] === 'number' && isFinite(g[3]); }) : [];
+    if (gl.length < 4) return null;
+    var mean = function (a) { return a.reduce(function (s, v) { return s + v; }, 0) / a.length; };
+    var mins = gl.map(function (g) { return g[3]; }), l3 = gl.slice(-3), prev = gl.slice(-10, -3);
+    var df = l3.filter(function (g) { return typeof g[4] === 'number' && typeof g[5] === 'number'; }).map(function (g) { return g[4] - g[5]; });
+    var a = mean(l3.map(function (g) { return g[3]; })), b = mean(prev.map(function (g) { return g[3]; }));
+    return { l3min: a, prev7min: b, dmin: a - b, l3fpDiff: df.length ? mean(df) : null, mins: mins };
+  };
   /* first date on or after today with unplayed games (null when the window has none) */
   T.nextSlate = function () { var td = T.today(), ds = T.G.filter(function (g) { return g.d >= td && !g.f; }).map(function (g) { return g.d; }).sort(); return ds[0] || null; };
   /* T.findPlayers(q, {n (8), skip: [pid…], team (true: a tri matches the whole team)}) -> [player] for search boxes.
@@ -1062,7 +1085,10 @@
     var all = 'Sim run ' + m.run + ' thru ' + T.day(m.sim_thru) + ' · Desk ' + T.day(m.desk_asof) + ' · injuries ' + T.day(m.inj_feed) + ' · ESPN ' + T.day(m.espn_asof) + ' · schedule ' + T.day(m.sched_asof) + (bt ? ' · built ' + bt : '');
     document.getElementById('fmeta').innerHTML = (T.SINCE ? '<span class="sincek" data-tip="▲▼ marks compare with ' + T.esc(sinceLabel()) + '">Δ since ' + (T.SINCE.demo ? 'demo' : T.esc(T.day(T.SINCE.seen))) + '</span>' : '') +
       '<span data-tip="' + T.esc(m.proj || '') + '">Sim thru ' + T.esc(T.day(m.sim_thru)) + ' (' + T.esc(m.run) + ')</span><span>Desk ' + T.esc(T.day(m.desk_asof)) + '</span><span>Injuries ' + T.esc(T.day(m.inj_feed)) + '</span><span>ESPN ' + T.esc(T.day(m.espn_asof)) + '</span>' + (bt ? '<span>Updated ' + T.esc(bt) + '</span>' : '');
-    var a = document.getElementById('asof'); if (a) { a.innerHTML = 'SIM THRU<b>' + T.esc(T.day(m.sim_thru)) + '</b>'; a.setAttribute('data-tip', all); }
+    var a = document.getElementById('asof'); if (a) { a.innerHTML = 'SIM THRU<b>' + T.esc(T.day(m.sim_thru)) + '</b>'; a.setAttribute('data-tip', all);
+      /* R4: a sim 3+ days behind today tints the stamp with the warning ink (--sun) and says so in the tip */
+      var age = m.sim_thru ? Math.round((Date.parse(T.today() + 'T12:00:00Z') - Date.parse(m.sim_thru + 'T12:00:00Z')) / 864e5) : 0, stale = age >= 3;
+      a.classList.toggle('stale', stale); if (stale) a.setAttribute('data-tip', 'Sim is ' + age + ' days old. ' + all); }
   }
   var toastT;
   T.toast = function (msg, cls) {

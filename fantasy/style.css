@@ -148,6 +148,7 @@ kbd { font: 500 10px/15px var(--mono); color: var(--mu); border: 1px solid var(-
 #theme i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 #asof { font: 10.5px/1.25 var(--mono); color: var(--mu); white-space: nowrap; text-align: right; }
 #asof b { display: block; color: var(--tx2); font-weight: 600; }
+#asof.stale, #asof.stale b { color: var(--sun); }   /* R4: sim 3+ days old */
 
 /* ====================== scores strip ======================
    <nav id="strip"> > .ss (the scroller: day labels that link to the scoreboard, game cells, 'All games ›') + .sarw (‹ › pair,

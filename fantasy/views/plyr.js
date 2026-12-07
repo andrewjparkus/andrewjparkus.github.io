@@ -45,6 +45,13 @@
     return [Math.min(0, Math.floor(lo / 10) * 10), Math.ceil(hi / 10) * 10];
   }
   function fpDom2(ps) { var d = fpDomain(ps), hi = Math.max.apply(null, ps.map(function (p) { return Math.ceil((p.q[6] * 1.08 + 8) / 10) * 10; })); return [d[0], Math.max(60, Math.min(d[1], hi))]; }
+  /* one formatter for Σz (the raw float, one decimal, true minus) and one for a low–high range (true minus; 'to' when a
+     bound is negative so the dash is not read as a sign) */
+  function zf(v) { return T.sg(v == null ? v : +v, 1); }
+  function rng(lo, hi) { return T.fx(lo, 0) + (lo < 0 || hi < 0 ? ' to ' : '–') + T.fx(hi, 0); }
+  /* the week a decision is for: this fantasy week, or next once it has one or no slate days left */
+  function slateLeft(w) { var td = T.today(), wk = T.W[w], seen = {}, n = 0; if (!wk) return 0; T.G.forEach(function (g) { if (g.d >= td && g.d >= wk.s && g.d <= wk.e && !g.f && !seen[g.d]) { seen[g.d] = 1; n++; } }); return n; }
+  function decisionWeek() { var cw = Math.max(0, T.week()); return T.W[cw + 1] && slateLeft(cw) <= 1 ? cw + 1 : cw; }
   function nextPlay(p) { var g = T.pgames(p, { from: T.today() })[0]; return g ? g.pp : p.pp; }
   var AVSRC = { feed: 'injury feed', desk: 'Desk injury', roster: 'roster model', 'default': 'default 90%' };
   function slug(s) { return String(s || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -134,7 +141,7 @@
       '.v-PLYR .pl-ov { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 40px; align-items: start; }',
       '.v-PLYR .pl-ov > div { min-width: 0; }',
       '.v-PLYR .pl-act { display: flex; gap: 10px; align-items: center; }',
-      '.v-PLYR .pl-pk { max-width: 900px; }',
+      '.v-PLYR .pl-pk { max-width: none; }', '.v-PLYR .pl-pk table.grid { width: 100%; }', '.v-PLYR .pl-pk .pl-ng { font: var(--t-meta) var(--mono); white-space: nowrap; }', '.v-PLYR .pl-pk .pl-ng b { font-weight: 500; color: var(--tx); display: inline-block; min-width: 52px; }',
       '.v-PLYR .pl-rkl { margin-left: 14px; color: var(--tx2); }',
       '.v-PLYR .pl-btn { font: 600 10.5px/28px var(--mono); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--ctl); border-radius: 2px; color: var(--tx2); padding: 0 12px; white-space: nowrap; cursor: pointer; display: inline-block; background: transparent; }',
       '.v-PLYR .pl-btn:hover, .v-PLYR .pl-btn:focus-visible { color: var(--amt); border-color: var(--am); }',
@@ -254,17 +261,20 @@
   /* ================= pick list ================= */
   function picker(box, root, args, ctx) {
     var ST = { q: '', basis: args.some(function (a) { return String(a).toUpperCase() === '9CAT'; }) ? '9cat' : 'espn' }, tid = 'pl-pick', N = T.POOL.length;
+    var td = T.today(), CW = Math.max(0, T.week()), DW = decisionWeek(), wkl = DW === CW ? 'this wk' : 'next wk';
     function rowsFor() {
       var q = T.fold(ST.q.trim().toLowerCase());
       return T.rank(T.POOL.filter(function (p) { return !q || p.fn.indexOf(q) >= 0 || p.ini === q || p.t.toLowerCase() === q; }), { basis: ST.basis }).map(function (r) {
         var p = r.p;
-        return { r: r.r, id: p.id, n: p.n, t: p.t, pos: p.pos, fp: p.fp, z9: p.z9, rk9: p.rk.z9 };
+        var ng = T.pgames(p, { from: td })[0] || null, wg = T.pgames(p, { week: DW });
+        return { r: r.r, id: p.id, n: p.n, t: p.t, pos: p.pos, fp: p.fp, z9: p.z9, rk9: p.rk.z9, ng: ng, ngd: ng ? ng.d : '9999', wn: wg.length,
+          weg: wg.reduce(function (a, g) { return a + (g.pp == null ? 1 : g.pp); }, 0), mv: p.mv && p.mv.fp != null ? p.mv.fp : null, own: p.espn && p.espn.own != null ? p.espn.own : null };
       });
     }
     function head(rows) {
       if (!rows.length) return 'No player matches “' + esc(ST.q.trim()) + '”.';
       var a = rows[0], b = rows[1], q = ST.q.trim();
-      if (ST.basis === '9cat') return '<b>' + esc(a.n) + '</b> leads 9-cat at Σz <b>' + T.sg(a.z9, 1) + '</b>' + (b ? ', ' + T.sg(a.z9 - b.z9, 1) + ' clear of the next player' : '') + (q ? ' among ' + rows.length + ' matches.' : '.');
+      if (ST.basis === '9cat') return '<b>' + esc(a.n) + '</b> leads 9-cat at Σz <b>' + zf(a.z9) + '</b>' + (b ? ', ' + zf(a.z9 - b.z9) + ' clear of the next player' : '') + (q ? ' among ' + rows.length + ' matches.' : '.');
       var n40 = rows.filter(function (r) { return r.fp >= 40; }).length;
       return '<b>' + esc(a.n) + '</b> projects <b>' + f1(a.fp) + '</b> FP/G' + (b ? ', ' + f1(a.fp - b.fp) + ' above the next player' : '') + (q ? ' (' + rows.length + ' matches).' : '; ' + n40 + ' players project 40+.');
     }
@@ -277,11 +287,21 @@
       { k: 'pos', l: 'Pos', hide: 'pane', fmt: function (v) { return '<span class="mono sm mu">' + esc(v) + '</span>'; } },
       { k: 'fp', l: 'FP/G', num: true, d: 1, tip: 'ESPN default scoring, per game played (sim, last 10 sim games)' },
       { k: 'dist', l: 'FP in a game' + UI.ridgeAxis(0, 80, RGW), nosort: true, hide: 'pane', w: RGW + 20 + 'px', fmt: function (v, r) { return UI.ridge(T.P[r.id], { lo: 0, hi: 80, w: RGW, h: 22 }); } },
-      { k: 'rk9', l: '9-cat rank', num: true, d: 0, tip: 'Rank by 9-cat Σz per game' }
+      { k: 'rk9', l: '9-cat rank', num: true, d: 0, tip: 'Rank by 9-cat Σz per game' },
+      { k: 'ngd', l: 'Next game', g: 'Decision', tip: 'His next scheduled game and his chance to play it (' + 'injury feed, else Desk, else roster model, else 90%). Sorts by date.',
+        fmt: function (v, r) { var g = r.ng; if (!g) return '<span class="mu">' + DASH + '</span>'; var pp = g.pp == null ? null : g.pp; return '<span class="pl-ng"><b>' + (g.home ? 'vs ' : '@ ') + esc(g.opp) + '</b><span class="mu">' + esc(T.day(g.d).slice(0, 3)) + ' ' + esc(T.day(g.d).slice(4)) + '</span></span>'; } },
+      { k: 'npp', l: 'P(play)', num: true, g: 'Decision', get: function (r) { return r.ng && r.ng.pp != null ? r.ng.pp : null; }, tip: 'Chance he plays his next game',
+        fmt: function (v) { return v == null ? '<span class="mu">' + DASH + '</span>' : '<span class="' + (v < 0.5 ? 'dn' : v < 0.85 ? 'mu' : '') + '">' + Math.round(v * 100) + '%</span>'; } },
+      { k: 'weg', l: 'G ' + wkl, num: true, g: 'Decision', hide: 'pane', tip: 'Games ' + (DW === CW ? 'left this fantasy week' : 'next fantasy week (this week is all but over)') + ', ' + T.weekLabel(DW) + ': expected games he plays / scheduled',
+        fmt: function (v, r) { return r.wn ? T.fx(v, 1) + '<span class="mu"> /' + r.wn + '</span>' : '<span class="mu">0</span>'; } },
+      { k: 'mv', l: 'Δ FP/G', num: true, g: 'Decision', hide: 'pane', tip: 'Projection move in ESPN points per game vs ' + (T.meta.moves_basis || 'the previous export'),
+        fmt: function (v) { return v == null ? '<span class="mu">' + DASH + '</span>' : '<span class="' + T.cls(v, 0.05) + '">' + T.sg(v, 1) + '</span>'; } },
+      { k: 'own', l: 'ESPN own', num: true, g: 'Decision', hide: 'pane', tip: 'ESPN league-wide ownership % (pulled ' + T.day(T.meta.espn_asof) + '), not your league',
+        fmt: function (v) { return v == null ? '<span class="mu" data-tip="No ESPN entry">n/a</span>' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '%'; } }
     ];
     box.innerHTML = T.page({
       crumbs: ['Players'], title: 'Players',
-      sub: '<span>' + N + ' players with 5+ of their last 10 sim games</span>' + T.asof('proj') + T.asof('espn'),
+      sub: '<span>' + N + ' players with 5+ of their last 10 sim games</span>' + T.asof('proj') + T.asof('inj') + T.asof('sched') + T.asof('espn'),
       right: '<span class="pl-pkf"><input class="in" data-q type="search" placeholder="Filter: name, initials, team" aria-label="Filter players" autocomplete="off" spellcheck="false">' + UI.seg('basis', ST.basis, [['espn', 'ESPN points'], ['9cat', '9-cat']], 'Rank by') + '</span>'
     }) + UI.section({
       label: 'Projection <i>· per game played</i>', meta: T.asof('sim') + ' <a class="pl-rkl" href="#/RANK' + (ST.basis === '9cat' ? '/9cat' : '') + '">Full table in Rankings ›</a>',
@@ -289,7 +309,7 @@
       body: '<div class="pl-pk">' + UI.ridgeKey() + UI.table({ id: tid, cols: cols, rows: rows, sort: 'r', asc: true, href: function (r) { return '#/PLYR/' + r.id; }, dense: true, limit: 60, empty: 'No player matches.' }) + '</div>'
     }) + UI.fold({
       label: 'How to read this', id: 'plyr-pick-method',
-      body: '<p class="honest">FP in a game = his last-10 sim-game mixture of ESPN points in a game he plays, drawn as on Today and Rankings (shaded 10–90%, tick = median, dashed violet = ESPN season projection; axis 0–80). Rank bands, 9-cat z and ESPN columns live in Rankings. Projection from the latest sim run (through ' + esc(T.day(T.meta.sim_thru)) + '), not a forecast. Pick a player, or type a name in search (/ or ⌘K).</p>'
+      body: '<p class="honest">FP in a game = his last-10 sim-game mixture of ESPN points in a game he plays, drawn as on Today and Rankings (shaded 10–90%, tick = median, dashed violet = ESPN season projection; axis 0–80). Decision columns: his next game and chance to play it, expected / scheduled games in the week you are setting (' + esc(T.weekLabel(DW)) + '), the projection move since ' + esc(T.meta.moves_basis || 'the previous export') + ', and ESPN league-wide ownership (' + esc(T.day(T.meta.espn_asof)) + '). Rank bands, 9-cat z and the other ESPN columns live in Rankings. Projection from the latest sim run (through ' + esc(T.day(T.meta.sim_thru)) + '), not a forecast. Pick a player, or type a name in search (/ or ⌘K).</p>'
     });
     var inp = box.querySelector('[data-q]'), hl = box.querySelector('[data-hl]');
     function draw() { var r = rowsFor(); UI.tableRows(tid, r); hl.innerHTML = head(r); }
@@ -320,7 +340,7 @@
         { v: f1(p.fp), l: 'FP/G', rank: p.rk.espn, of: N, sub: PM + f1(p.fpsd) + T.dmark('player', pid, 'fp', { n: 1 }) + T.dmark('player', pid, 'rank'), tip: 'ESPN points per game played, projection from latest sim run (through ' + T.day(T.meta.sim_thru) + '). Rank among ' + N + ' (band ' + p.band.espn[0] + '–' + p.band.espn[1] + ')' },
         { v: f1(p.min[0]), l: 'min', sub: PM + f1(p.min[1]), tip: 'Minutes when he plays (played-conditional)' + (p.dk ? '; Desk next game ' + f1(p.dk[0]) : '') },
         { v: pc(np), l: 'plays next', tip: 'P(plays) for ' + (pk[0] ? T.day(pk[0].d) + ' ' + (pk[0].home ? 'vs ' : '@ ') + pk[0].opp : 'the next game') + ' · source: ' + npSrc },
-        { pre: '9-cat', v: T.sg(p.z9, 1), l: 'Σz', rank: p.rk.z9, of: N, sub: T.dmark('player', pid, 'rk9'), tip: 'Sum of 9-cat z vs the top-156 pool; rank band ' + p.band.z9[0] + '–' + p.band.z9[1] }
+        { pre: '9-cat', v: zf(p.z9), l: 'Σz', rank: p.rk.z9, of: N, sub: T.dmark('player', pid, 'rk9'), tip: 'Sum of 9-cat z vs the top-156 pool; rank band ' + p.band.z9[0] + '–' + p.band.z9[1] }
       ],
       nums2: catsLine,
       right: '<span class="pl-act"><button class="pl-btn" data-card type="button" title="Share card (c)">Share card</button>' + finder(ids) + '</span>',
@@ -335,9 +355,9 @@
       var t = clearT(p), pt = T.distP(p.fh, -20, 5, t);
       var fp = UI.section({
         label: 'Fantasy points <i>· per game played</i>', meta: T.asof('sim'),
-        head: 'Projects <b>' + f1(p.fp) + '</b> FP/G; 80% of his games land <b>' + sm.lo + '–' + sm.hi + '</b>, and he clears ' + t + ' in <b>' + pc(pt) + '</b>.',
+        head: 'Projects <b>' + f1(p.fp) + '</b> FP/G; 80% of his games land <b>' + rng(sm.lo, sm.hi) + '</b>, and he clears ' + t + ' in <b>' + pc(pt) + '</b>.',
         body: '<div data-s="fp"></div><div class="pl-ax">Fantasy points in a game (ESPN scoring) · height = share of his sim games</div>' +
-          '<div class="pl-cap">' + UI.inums([{ v: sm.lo, l: 'floor', tip: '10th percentile' }, { v: sm.med, l: 'median' }, { v: sm.hi, l: 'ceiling', tip: '90th percentile' }], { size: 'md' }) +
+          '<div class="pl-cap">' + UI.inums([{ v: T.fx(sm.lo, 0), l: 'floor', tip: '10th percentile' }, { v: sm.med, l: 'median' }, { v: sm.hi, l: 'ceiling', tip: '90th percentile' }], { size: 'md' }) +
           UI.inums([{ pre: '30+', v: pc(sm.p30) }, { pre: '40+', v: pc(sm.p40) }, { pre: '50+', v: pc(sm.p50) }, { pre: 'Double-double', v: pc(p.dd, 1) }, { pre: 'Triple-double', v: pc(p.td, 1) }], { size: 'sh' }) + '</div>'
       });
       var mq = np != null && np < .5 ? 'he plays next only <b>' + pc(np) + '</b> likely' : p.dk ? 'Desk expects <b>' + f1(p.dk[0]) + '</b> next game' : 'sd ' + f1(p.min[1]);
@@ -364,9 +384,9 @@
       var srt = T.CATS9.slice().sort(function (a, b) { return (p.z[b.k] || 0) - (p.z[a.k] || 0); }), best = srt[0], worst = srt[srt.length - 1];
       var zs = UI.section({
         label: '9-cat profile <i>· z vs top 156</i>', meta: T.asof('proj'),
-        head: 'Ranks <b>#' + p.rk.z9 + '</b> in 9-cat (Σz ' + T.sg(p.z9, 1) + '); best in <b>' + best.l + '</b>, weakest in <b>' + worst.l + '</b>.',
+        head: 'Ranks <b>#' + p.rk.z9 + '</b> in 9-cat (Σz ' + zf(p.z9) + '); best in <b>' + best.l + '</b>, weakest in <b>' + worst.l + '</b>.',
         body: T.CATS9.map(function (c) { var z = p.z[c.k] || 0; return zRow(c.l, z, mx, catRaw(p, c), c.l + ': ' + catRaw(p, c) + ' per game · z ' + T.sg(z, 2) + (c.inv ? ' (sign flipped: fewer is better)' : '')); }).join('') + zScale(mx, 'per game') +
-          '<p class="honest">Σz ' + T.sg(p.z9, 1) + ' (rank band ' + p.band.z9[0] + '–' + p.band.z9[1] + '). FG% and FT% are weighted by volume: impact ' + T.sg(p.imp.fgp, 2) + ' and ' + T.sg(p.imp.ftp, 2) + ' makes a game above the pool rate.</p>'
+          '<p class="honest">Σz ' + zf(p.z9) + ' (rank band ' + p.band.z9[0] + '–' + p.band.z9[1] + '). FG% and FT% are weighted by volume: impact ' + T.sg(p.imp.fgp, 2) + ' and ' + T.sg(p.imp.ftp, 2) + ' makes a game above the pool rate.</p>'
       });
       var meth = UI.fold({
         label: 'How these distributions are built', id: 'plyr-method',
@@ -380,7 +400,7 @@
       var t = clearT(p);
       var ridgeSec = UI.section({
         label: 'Stat line <i>· per game played</i>', meta: T.asof('draws'),
-        head: '<span data-dh>Fantasy points land <b>' + sm.lo + '–' + sm.hi + '</b> in 80% of his games; the stat ranges load from the draw bank.</span>',
+        head: '<span data-dh>Fantasy points land <b>' + rng(sm.lo, sm.hi) + '</b> in 80% of his games; the stat ranges load from the draw bank.</span>',
         body: UI.legend([['10–90% band (brighter)', 'var(--ac)'], ['Mean', 'var(--tx)']]) + '<div data-rr style="margin-top:8px">' + RS.map(function (r) { return rrow(r[0], r[1]); }).join('') + rrow('fp', 'FPTS') + '</div><div class="ld" data-ld><i></i><i></i><i></i><span>Loading draw bank…</span></div>'
       });
       var msSec = UI.section({
@@ -391,7 +411,7 @@
       return '<div class="pl-ov"><div>' + ridgeSec + '</div><div>' + msSec + '</div></div>';
     }
     function rrow(k, l) { return '<div class="pl-rr" data-rk="' + k + '"><div><div class="nm">' + l + '</div><div class="mn">' + f1(k === 'fp' ? p.fp : p.s[k]) + '</div></div><div data-s="rr-' + k + '" style="min-height:48px"></div><div class="rg" data-rg="' + k + '">' + (k === 'fp' ? rg(sm.lo, sm.hi, 40, sm.p40) : '') + '</div></div>'; }
-    function rg(a, b, t, pv) { return 'p10–p90 <b>' + a + '–' + b + '</b><br>P(' + t + '+) <b>' + pc(pv) + '</b>'; }
+    function rg(a, b, t, pv) { return 'p10–p90 <b>' + rng(a, b) + '</b><br>P(' + t + '+) <b>' + pc(pv) + '</b>'; }
     function milestones(d) {
       var rows = [['FP', 30], ['FP', 40], ['FP', 50]].map(function (m) { return { label: m[1] + '+ FP', v: T.distP(p.fh, -20, 5, m[1]) }; });
       rows.push({ label: 'Double-double', v: p.dd }, { label: 'Triple-double', v: p.td });
@@ -438,11 +458,17 @@
     function strip(c) { var x = (c * 70).toFixed(1); return '<svg class="pl-svg" style="display:inline-block;vertical-align:-1px" width="70" height="10" viewBox="0 0 70 10" aria-hidden="true"><rect x="7" y="3" width="56" height="4" fill="var(--am2)"/><line x1="0" x2="70" y1="5" y2="5" stroke="var(--ln2)"/><line x1="' + x + '" x2="' + x + '" y1="0" y2="10" stroke="' + (c < .1 ? 'var(--dn)' : c > .9 ? 'var(--up)' : 'var(--tx)') + '" stroke-width="2"/></svg>'; }
 
     /* ---------- vs ESPN / books ---------- */
+    /* books older than a week: say how old in the headline, not only in the as-of tag */
+    function booksStale() {
+      var bt = (p.book && p.book.thru) || T.meta.books_thru; if (!bt) return '';
+      var age = Math.round((Date.parse(T.today() + 'T12:00:00Z') - Date.parse(bt + 'T12:00:00Z')) / 864e5);
+      return age > 7 ? ' Book lines stop at <b>' + esc(T.day(bt)) + '</b> (' + age + ' days old).' : '';
+    }
     function srcTab() {
       var hd = T.meta.head, e = eFP(p);
       return UI.section({
         label: 'Sim vs ESPN vs books <i>· per game</i>', meta: T.asof('proj') + ' ' + T.asof('espn') + ' ' + T.asof('books'),
-        head: 'Sim <b>' + f1(p.fp) + '</b> FP/G' + (e != null ? ' vs ESPN <b>' + f1(e) + '</b> (' + T.sg(p.fp - e, 1) + ')' : ', no ESPN projection') + '; on points the books beat the sim.',
+        head: 'Sim <b>' + f1(p.fp) + '</b> FP/G' + (e != null ? ' vs ESPN <b>' + f1(e) + '</b> (' + T.sg(p.fp - e, 1) + ')' : ', no ESPN projection') + '; on points the books beat the sim.' + booksStale(),
         body: sourcesBody(p)
       });
     }
@@ -591,7 +617,7 @@
     var heads = '<div class="pl-heads" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr))">' + ps.map(function (p, i) {
       var rest = ids.filter(function (x) { return x !== p.id; });
       return '<div class="pl-hd">' + UI.face(p.id, 56) + '<div style="min-width:0"><h3><span class="pl-sw">' + swatch(i) + LET[i] + '</span><a href="#/PLYR/' + p.id + '">' + esc(p.n) + '</a></h3><div class="pm">' + UI.team(p.t, { px: 16 }) + '<span>' + esc(p.pos) + '</span>' + T.stag(p) + '</div>' +
-        UI.inums([{ v: f1(p.fp), l: 'FP/G', rank: p.rk.espn, of: N, sub: PM + f1(p.fpsd) + T.dmark('player', p.id, 'fp', { n: 1 }) }, { pre: '9-cat', v: T.sg(p.z9, 1), rank: p.rk.z9, of: N }], { size: 'md' }) + '</div>' +
+        UI.inums([{ v: f1(p.fp), l: 'FP/G', rank: p.rk.espn, of: N, sub: PM + f1(p.fpsd) + T.dmark('player', p.id, 'fp', { n: 1 }) }, { pre: '9-cat', v: zf(p.z9), rank: p.rk.z9, of: N }], { size: 'md' }) + '</div>' +
         '<a class="x" href="#/PLYR/' + rest.join('/') + '" title="Remove from the comparison">Remove</a></div>';
     }).join('') + '</div>';
 

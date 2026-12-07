@@ -47,9 +47,35 @@
   function nm(r) { return T.esc(r.p.n); }
   function sh(r) { return T.esc(T.short(r.p.n)); }
 
+  /* saved roster = side A of Matchup's localStorage ft.mtch (ignored when Matchup filled a preset itself); core's
+     T.myRoster() when it exists. Read-only. */
+  function myRoster() {
+    var r = null, o, seen = {};
+    try { if (typeof T.myRoster === 'function') r = T.myRoster(); } catch (e) { r = null; }
+    if (!Array.isArray(r)) {
+      r = [];
+      try { o = JSON.parse(localStorage.getItem('ft.mtch') || 'null'); } catch (e2) { o = null; }
+      if (o && Array.isArray(o.a) && o.src !== 'preset') r = o.a;
+    }
+    return r.map(function (x) { return +(x && typeof x === 'object' ? (x.id || x.pid) : x); }).filter(function (id) { if (!id || !T.P[id] || seen[id]) return false; seen[id] = 1; return true; });
+  }
+  /* the roster's three closest calls: the run of three (sorted by median ESPN points in a game) with the smallest spread;
+     players who are out are left aside when three others remain */
+  function rosterTrio() {
+    var r = myRoster().map(function (id) { return T.P[id]; }).filter(function (p) { return p.q && p.q[3] != null; });
+    var ok = r.filter(function (p) { var s = T.status(p); return !s || (s.s !== 'OUT' && s.s !== 'SUSP'); });
+    if (ok.length >= 3) r = ok;
+    if (r.length < 3) return [];
+    var med = function (p) { return p.q[3]; };
+    r.sort(function (a, b) { return med(b) - med(a) || b.fp - a.fp; });
+    var bi = 0, bs = Infinity, i, sp;
+    for (i = 0; i + 2 < r.length; i++) { sp = med(r[i]) - med(r[i + 2]) + Math.abs(r[i].fp - r[i + 2].fp) / 100; if (sp < bs) { bs = sp; bi = i; } }
+    return r.slice(bi, bi + 3).map(function (p) { return p.id; });
+  }
+
   /* ---------------- the page ---------------- */
   function page(root, args, ctx) {
-    var ids = [], hz = 'w' + Math.max(0, T.week()), mode = 'pts', example = false;
+    var ids = [], hz = 'w' + Math.max(0, T.week()), mode = 'pts', example = false, fromRoster = false;
     args.forEach(function (a) {
       var n = +a, u = String(a).toUpperCase(), m;
       if (n && T.P[n]) { if (ids.indexOf(n) < 0 && ids.length < MAXP) ids.push(n); }
@@ -58,6 +84,7 @@
       else if (u === 'PTS' || u === 'FP') mode = 'pts';
       else if (u === '9CAT' || u === 'CAT') mode = 'cat';
     });
+    if (!ids.length) { ids = rosterTrio(); fromRoster = ids.length > 0; }
     if (!ids.length) { example = true; ids = T.POOL.slice(24).filter(function (p) { var s = T.status(p); return (!s || s.s === 'PRB' || s.s === 'DTD') && T.expGames(p, { week: Math.max(0, T.week()) }) >= 0.6; }).slice(0, 3).map(function (p) { return p.id; });
       if (!ids.length) ids = T.POOL.slice(24, 27).map(function (p) { return p.id; }); }
 
@@ -93,6 +120,7 @@
       }
       pickEl.innerHTML = '<div class="ss-bar">' + chips +
         '<span class="ss-add"><input class="in" type="text" autocomplete="off" spellcheck="false" ' + (ids.length >= MAXP ? 'disabled placeholder="max ' + MAXP + ' players"' : 'placeholder="Add a player…"') + ' aria-label="Add a player"><div class="ss-res" hidden></div></span></div>' + near +
+        (fromRoster ? '<p class="honest"><b>From your Matchup roster:</b> its three closest calls by median ESPN points in a game. Add players with the box above, or type <b>A vs B</b> in the search box.</p>' : '') +
         (example ? '<p class="honest"><b>Example:</b> three healthy players just outside the top 25 in ESPN points. Add players with the box above, or type <b>A vs B</b> in the search box.</p>' : '');
       wireSearch();
     }
