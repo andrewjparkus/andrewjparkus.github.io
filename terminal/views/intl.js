@@ -25,7 +25,7 @@
 
   /* ---------- leagues in the switcher + top nav (core T.LEAGUES; pushed here so a new league is one LG entry) ---------- */
   if (!T.LEAGUES.some(function (x) { return x.k === 'intl'; })) {
-    T.LEAGUES.push({ k: 'intl', l: 'International', href: '#/intl', nav: [['intl', 'Leagues', '#/intl']].concat(LG.map(function (x) { return [x.k, x.l, '#/' + x.k]; })) });
+    T.LEAGUES.push({ k: 'intl', l: 'International', href: '#/intl', nav: [['intl', 'Leagues', '#/intl']].concat(LG.slice(0, 6).map(function (x) { return [x.k, x.s || x.l, '#/' + x.k]; })) });   // top bar: first six; the hub and switcher list all
     LG.forEach(function (x) {
       T.LEAGUES.push({ k: x.k, l: x.l, href: '#/' + x.k, nav: [[x.k, 'Today', '#/' + x.k], [x.k + '/standings', 'Standings', '#/' + x.k + '/standings'], [x.k + '/teams', 'Teams', '#/' + x.k + '/teams'],
         [x.k + '/players', 'Players', '#/' + x.k + '/players'], [x.k + '/games', 'Games', '#/' + x.k + '/games'], ['intl', 'Leagues', '#/intl']] });
@@ -60,7 +60,10 @@
   };
   function prep(k, L) {   // ids on records, schedule objects, rating ranks
     L._ok = true; L.k = k;
-    Object.keys(L.teams).forEach(function (id) { L.teams[id].id = id; });
+    Object.keys(L.teams).forEach(function (id) { L.teams[id].id = id; L.teams[id].lg = k; });
+    /* table rows that link to a club carry its colour (the NBA standings wash: identity cells only) */
+    var cs = document.getElementById('css-intl-' + k) || document.head.appendChild(document.createElement('style')); cs.id = 'css-intl-' + k;
+    cs.textContent = Object.keys(L.teams).map(function (id) { return '.v-' + k + ' tr[data-href="#/' + k + '/team/' + encodeURIComponent(id) + '"] { --tc: ' + tcol(L.teams[id]) + '; }'; }).join('\n');
     Object.keys(L.players).forEach(function (id) { L.players[id].id = id; });
     L._g = L.sched.map(function (s) { return { gid: s[0], date: s[1], utc: s[2], home: s[3], away: s[4], hs: s[5], as: s[6], final: !!s[7], rnd: s[8], ph: s[9], grp: s[10], neu: !!s[11] }; });
     L._gid = {}; L._g.forEach(function (g) { L._gid[g.gid] = g; });
@@ -69,6 +72,22 @@
 
   LG.forEach(function (x) { T.view(x.k, { title: x.l, league: x.k, nav: function (a) { return navOf(x.k, a); }, render: function (root, args, ctx) { return render(x.k, root, args, ctx); } }); });
   T.view('intl', { title: 'International', league: 'intl', nav: 'intl', render: hub });
+  /* scores strip (core.js T.stripSrc): each league's last results day + next slate; the hub shows the EuroLeague */
+  function stripOf(k) {
+    return T.statsIntlL(k).then(function (L) {
+      if (!L) return null;
+      var last = lastFinal(L), days = [];
+      var gc = function (g, x) { var h = L.teams[g.home], a = L.teams[g.away]; return { href: '#/' + k + '/game/' + g.gid, h: h ? h.code || h.ab : 'TBD', a: a ? a.code || a.ab : 'TBD', hs: x ? null : g.hs, as: x ? null : g.as, x: x, hl: h ? mark(h, 16) : '', al: a ? mark(a, 16) : '' }; };
+      var fl = L._g.filter(function (g) { return g.final && g.date === last; });
+      if (fl.length) days.push({ k: 'Final', d: last, href: '#/' + k + '/games/' + last, g: fl.map(function (g) { return gc(g); }) });
+      var nd = L._g.filter(function (g) { return !g.final && g.date > (last || ''); }).map(function (g) { return g.date; }).sort()[0];
+      var ul = nd ? L._g.filter(function (g) { return g.date === nd && !g.final; }).sort(function (a, b) { return String(a.utc || '').localeCompare(String(b.utc || '')); }) : [];
+      if (ul.length) days.push({ k: 'Next', d: nd, href: '#/' + k + '/games/' + nd, g: ul.map(function (g) { return gc(g, tip(g.utc) || 'Time TBD'); }) });
+      return { label: LGN[k], tip: LGN[k] + ' scores: last results day and next slate', all: '#/' + k + '/games', days: days };
+    });
+  }
+  LG.forEach(function (x) { T.stripSrc[x.k] = function () { return stripOf(x.k); }; });
+  T.stripSrc.intl = T.stripSrc.el;
   css();
   function navOf(k, a) { var s = a[0]; return /^(standings|teams|players|games)$/.test(s) ? k + '/' + s : s === 'team' ? k + '/teams' : s === 'game' ? k + '/games' : k; }
 
@@ -83,8 +102,15 @@
   function fit(list) { for (var i = 0; i < list.length; i++) if (String(list[i]).replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, 'x').length <= 90) return list[i]; return list[list.length - 1]; }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
   function page(k, o) { o.league = k; return T.page(o); }
-  function hue(s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
-  function tcol(t) { return t ? 'hsl(' + hue(t.code + t.n) + ' 45% 45%)' : 'var(--ln2)'; }
+  /* club colours (round 6): the club's own primary where it is well known (feed has none; crests are not fetched by agents),
+     a neutral grey otherwise, so a wash never implies a colour the club does not wear. Black-and-white clubs are grey too. */
+  var CLUBC = {
+    el: { IST: '#2456b0', MIL: '#e2001a', BES: '#8a8f98', RED: '#d4202c', BAR: '#a50044', MUN: '#dc052d', ULK: '#e8b400', HTA: '#e30613', BAS: '#c8102e', ASV: '#0b8a4b',
+      TEL: '#e8b800', OLY: '#e30613', PAN: '#00843d', PAR: '#8a8f98', MAD: '#6a4fb3', PAM: '#f37021', VIR: '#8a8f98', ZAL: '#00703c' },
+    ec: { ARI: '#e8c000', BUD: '#1559a5', LJU: '#0f8a4a', JER: '#d71920', PAO: '#8a8f98', ULM: '#f39200', WRO: '#108a4a', BUR: '#1e56a0', CLU: '#8a8f98', VNC: '#8c1d2c' }
+  };
+  var NEU = '#8a8f98';
+  function tcol(t) { if (!t) return 'var(--ln2)'; var m = CLUBC[t.lg || ''] || {}; return m[t.code] || NEU; }
   function mono(t) { var w = String(t.ab || t.n || '?').replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean); return (w.length > 1 ? w[0].charAt(0) + w[1].charAt(0) : (w[0] || '?').slice(0, 2)).toUpperCase(); }
   /* club mark: the feed's crest (hot-linked like the site's NBA headshots: the viewer's browser loads it, no referrer) over a
      monogram on the club's colour, which stays when the image fails */
@@ -96,7 +122,7 @@
   function tHref(k, t, tab) { return '#/' + k + '/team/' + encodeURIComponent(t.id) + (tab ? '/' + tab : ''); }
   function tl(k, t, o) {   // club inline: mark + short name (+ full name), one baseline
     o = o || {}; if (!t) return '<span class="dim">' + D + '</span>';
-    var inner = mark(t, o.px || 20) + (o.name === false ? '<b>' + esc(t.ab) + '</b>' : '<span>' + esc(o.name === 'full' ? t.n : t.ab) + '</span>');
+    var inner = mark(t, o.px || 20) + (o.name === false ? '<b>' + esc(t.ab) + '</b>' : o.name === 'full' && t.ab !== t.n ? '<span class="fnm">' + esc(t.n) + '</span><span class="snm">' + esc(t.ab) + '</span>' : '<span>' + esc(o.name === 'full' ? t.n : t.ab) + '</span>');
     return o.link === false ? '<span class="tnm ixt">' + inner + '</span>' : '<a class="tnm ixt" href="' + tHref(k, t) + '" title="' + esc(t.n) + '">' + inner + '</a>';
   }
   /* one page per person: a player with an NBA / G League page goes there (his international seasons are in its Career tab);
@@ -108,6 +134,12 @@
   function asofL(L, pre) { return UI.asof(L.meta.through, pre == null ? 'thru ' : pre); }
   function rt(t) { return t && t.rt ? t.rt : null; }
   function rtTxt(r) { return r ? T.sg(r[0], 1) + ' <small class="mu">± ' + T.fx(r[1], 1) + '</small>' : D; }
+  /* the rating's 90% range on a shared ±rx axis, for table cells (the NBA standings' trend column, one scale per table) */
+  function rbar(r, rx) {
+    if (!r) return '';
+    var P = function (v) { return ((Math.max(-rx, Math.min(rx, v)) + rx) / (2 * rx) * 100).toFixed(1); };
+    return '<span class="ixrr"><i class="z"></i><i class="rg ' + (r[0] > 0 ? 'up' : 'dn') + '" style="left:' + P(r[2]) + '%;width:' + (P(r[3]) - P(r[2])).toFixed(1) + '%"></i><i class="d" style="left:' + P(r[0]) + '%"></i></span>';
+  }
   function rtTip(L, t) {
     var r = rt(t); if (!r) return '';
     return 'Margin rating ' + T.sg(r[0], 1) + ' points a game vs the average ' + L.meta.l + ' club; 90% range ' + T.sg(r[2], 1) + ' to ' + T.sg(r[3], 1) + '. Prior ' + T.sg(r[4], 1) + ' ± ' + T.fx(r[5], 1) +
@@ -148,20 +180,30 @@
   }
 
   /* ================= hub: leagues ladder ================= */
+  function etDay(iso) { var d = new Date(iso || ''); if (isNaN(d)) return String(iso || '').slice(0, 10); try { return d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch (e) { return String(iso).slice(0, 10); } }   // round 7c: build stamps are UTC; pages speak Eastern
   function hub(root, args, ctx) {
     var alive = true;
     root.innerHTML = page('intl', { crumbs: ['International'], title: 'International', sub: '<span>Loading…</span>' }) + UI.skel(300);
-    T.statsIntl().then(function (H) {
+    Promise.all([T.statsIntl(), T.glLive && T.glLive() ? T.statsGL().catch(function () { return null; }) : null]).then(function (R2) {
+      var H = R2[0], GL = R2[1];
       if (!alive || !T.active(root)) return;
       if (!H) { root.innerHTML = page('intl', { crumbs: ['International'], title: 'International' }) + UI.empty('International data is not in this build', 'stats/intl/index.js is missing.'); return; }
       var on = LG.filter(function (x) { return H.lg[x.k]; });
       var cards = '<div class="ixlg">' + on.map(function (x) {
         var s = H.lg[x.k];
-        return '<a class="ixc" href="#/' + x.k + '"><span class="h">' + esc(s.l) + '</span><span class="s">' + esc(s.season) + ' · ' + s.games + ' of ' + s.listed + ' games played · ' + s.clubs + ' clubs</span>' +
-          '<span class="n"><b>' + T.fx(s.ppg, 1) + '</b> points a team-game · <b>' + T.fx(s.pace, 1) + '</b> possessions per 40 · home edge <b>' + T.sg(s.hca, 1) + '</b> (3-season prior)</span><span class="s">box scores thru ' + esc(T.day(s.through)) + '</span></a>';
+        return '<a class="ixc" href="#/' + x.k + '"><span class="hd"><span class="h">' + esc(s.l) + '</span><span class="s">' + esc(s.season) + '</span></span>' +
+          '<span class="bar"><i style="width:' + (s.listed ? Math.round(s.games / s.listed * 100) : 0) + '%"></i></span>' +
+          UI.inums([{ v: s.games, l: 'of ' + s.listed + ' played' }, { v: s.clubs, l: 'clubs' }, { v: T.fx(s.ppg, 1), l: 'pts', tip: 'Points per team per game' }, { v: T.fx(s.pace, 1), l: 'pace', tip: 'Possessions per 40 minutes' }, { v: T.sg(s.hca, 1), l: 'home', tip: 'Home edge, points (3-season prior)' }], { size: 'sm' }) +
+          '<span class="s">box scores thru ' + esc(T.day(s.through)) + ' · open ›</span></a>';
       }).join('') + '</div>';
       var rows = H.ladder.map(function (r) { return { code: r[0], l: r[1], v: r[2], sd: r[3], lo: num(r[2]) ? r[2] - 1.645 * r[3] : null, hi: num(r[2]) ? r[2] + 1.645 * r[3] : null, src: r[4], rapm: r[5], tier: r[6], on: r[7], season: r[8], games: r[9], clubs: r[10], home: r[11], ppg: r[12], last: r[13] }; });
       var ref = rows.filter(function (r) { return r.code === 'NBA'; })[0];
+      if (GL && GL.meta) rows.forEach(function (r) {   // round 7c: the G League row from the current G League export, not the ladder pull
+        if (r.code !== 'GLEAGUE') return;
+        var gs = (GL.sched || GL.games || []), fin = [];
+        if (Array.isArray(gs)) gs.forEach(function (g) { var d = g && (g.date || g[1]), f = g && (g.final || g.st === 3 || g[7] === 3); if (d && f) fin.push(d); });
+        r.last = fin.length ? fin.sort().pop() : GL.meta.through || r.last; if (num(GL.meta.games)) r.games = GL.meta.games;
+      });
       rows.sort(function (a, b) { return (a.code === 'NBA' ? -1 : b.code === 'NBA' ? 1 : 0) || (a.on ? 0 : 1) - (b.on ? 0 : 1) || (a.l < b.l ? -1 : 1); });   // order: NBA reference, leagues on the site, then by name (no sort on the ladder column)
       var lo = -12, hi = 1.5;
       var whisk = function (r) {
@@ -184,7 +226,7 @@
       ] });
       var el = H.ladder.filter(function (r) { return r[0] === 'EUROLEAGUE'; })[0], ec = H.ladder.filter(function (r) { return r[0] === 'EUROCUP'; })[0];
       root.innerHTML = page('intl', { crumbs: ['International'], title: 'International', sub: '<span>' + plural(on.length, 'league') + ' with pages · ' + esc(H.meta.season) + '</span><span class="m">each league on its own scale</span>' }) +
-        UI.section({ label: 'Leagues <i>· pages</i>', meta: UI.asof(H.meta.built.slice(0, 10), 'built '), head: 'EuroLeague and EuroCup have full pages; ACB, LNB, BBL and B.League come next.', body: cards }) +
+        UI.section({ label: 'Leagues <i>· pages</i>', meta: UI.asof(etDay(H.meta.built), 'built '), head: 'EuroLeague and EuroCup have full pages; ACB, LNB, BBL and B.League come next.', body: cards }) +
         UI.section({ label: 'League ladder <i>· level vs NBA</i>', meta: UI.asof(H.meta.ladder_asof, 'as of '), head: el && ec ? fit(['An average EuroLeague player sits ' + T.fx(Math.abs(el[2]), 1) + ' per 100 below the NBA; EuroCup ' + T.fx(Math.abs(ec[2]), 1) + '.']) : 'League level against the NBA, with intervals.',
           right: '<span class="sct" data-tip="Context for reading each league\'s own ratings. It is never applied to a player or team number on these pages.">Context, not a rating</span>',
           body: body + '<p class="note">' + esc(H.meta.ladder_scale) + '. The interval is 1.645 × the consensus sd (sources plus their spread). Each league page keeps its own scale: a +5 club in the EuroCup is not a +5 club in the EuroLeague, and this column is not used to convert one into the other. Click a header to sort.</p>' });
@@ -193,61 +235,107 @@
     return function () { alive = false; };
   }
 
-  /* ================= Today ================= */
+  /* ================= Today (round 6: the NBA Today's order and parts: league strip, next games, results) ================= */
   function today(X) {
     var k = X.k, L = X.L, lf = lastFinal(L), day = lf;
     var fl = L._g.filter(function (g) { return g.final && g.date === day; });
     var nd = L._g.filter(function (g) { return !g.final && g.date > (lf || ''); }).map(function (g) { return g.date; }).sort()[0], ul = L._g.filter(function (g) { return g.date === nd && !g.final; });
     var nPl = L._g.filter(function (g) { return g.final; }).length;
+    var ts = Object.keys(L.teams).map(function (id) { return L.teams[id]; }).filter(function (t) { return t.rt; }).sort(function (a, b) { return b.rt[0] - a.rt[0]; });
     var sub = '<span>' + esc(L.meta.season) + ' · ' + nPl + ' of ' + L.meta.listed + ' games played</span><span class="m">box scores thru ' + esc(T.day(L.meta.through)) + '</span>';
-    X.root.innerHTML = page(k, { crumbs: ['Today'], title: esc(L.meta.l), sub: sub }) + '<div id="ixres">' + UI.skel(240) + '</div><div class="g2"><div id="ixnext"></div><div id="ixtop"></div></div>';
+    var lhead = ts.length > 1 ? fit(['<b>' + esc(ts[0].n) + '</b> rate best at ' + T.sg(ts[0].rt[0], 1) + ' a game, ' + T.fx(ts[0].rt[0] - ts[1].rt[0], 1) + ' clear of <b>' + esc(ts[1].n) + '</b>.', '<b>' + esc(ts[0].ab) + '</b> rate best at ' + T.sg(ts[0].rt[0], 1) + ' a game.']) : '';
+    X.root.innerHTML = page(k, { crumbs: ['Today'], title: esc(L.meta.l), sub: sub }) +
+      UI.section({ label: 'League <i>· margin rating, every club</i>', meta: asofL(L) + ' · <a class="am" href="#/' + k + '/teams">all clubs ›</a>', head: lhead, right: scaleTag(L, 'team'), body: '<div class="ixlad" id="ixlad"></div>' }) +
+      UI.section({ label: 'Next up <i>· ' + esc(nd ? T.day(nd) : '') + '</i>', meta: UI.asof(L.meta.feed.slice(0, 10), 'schedule as of ') + ' · ratings on the ' + esc(L.meta.l) + ' scale',
+        head: ul.length ? fit([cap(word(ul.length)) + ' game' + (ul.length === 1 ? '' : 's') + ' on ' + esc(T.day(nd)) + ', first tip at ' + esc(tip(ul.map(function (g) { return g.utc; }).sort()[0])) + ' ET.']) : 'No games scheduled.',
+        right: nd ? '<a class="tag" href="#/' + k + '/games/' + nd + '">' + esc(T.day(nd)) + ' ›</a>' : '', body: ul.length ? '<div class="ixgs">' + ul.slice().sort(function (a, b) { return a.utc < b.utc ? -1 : 1; }).map(function (g) { return upCard(X, g); }).join('') + '</div>' : '' }) +
+      '<div id="ixres">' + UI.skel(200) + '</div>';
+    var lad = X.root.querySelector('#ixlad');
+    if (lad && ts.length) X.stops.push(UI.mount(lad, function (w) { return ladder(X, ts, w); }));
     Promise.all(fl.map(function (g) { return T.statsIntlG(k, g.gid); })).then(function (Gs) {
       if (!X.alive()) return;
       var tops = Gs.map(top1), best = tops.filter(Boolean).sort(function (a, b) { return b.gs - a.gs; })[0], el = X.root.querySelector('#ixres'); if (!el) return;
-      el.innerHTML = UI.section({ label: 'Results <i>· ' + esc(day ? T.day(day) : '') + '</i>', meta: asofL(L, 'box scores thru '), head: best ? fit(['<b>' + esc(best.name) + '</b> had the best line: ' + line3(best) + ' for ' + esc(L.teams[best.tid] ? L.teams[best.tid].ab : '') + '.', '<b>' + esc(best.name) + '</b> had the best line: ' + best.pts + ' points.']) : fl.length ? cap(word(fl.length)) + ' finals; box scores not in yet.' : 'No games yet this season.',
-        right: day ? '<a class="tag" href="#/' + k + '/games/' + day + '">Scoreboard ›</a>' : '', body: fl.length ? '<div class="ggr">' + fl.map(function (g, i) { return card(X, g, Gs[i], tops[i]); }).join('') + '</div>' : UI.empty('', 'No finals yet.') });
+      el.innerHTML = UI.section({ label: 'Latest results <i>· ' + esc(day ? T.day(day) : '') + '</i>', meta: asofL(L, 'box scores thru '), head: best ? fit(['<b>' + esc(best.name) + '</b> had the best line: ' + line3(best) + ' for ' + esc(L.teams[best.tid] ? L.teams[best.tid].ab : '') + '.', '<b>' + esc(best.name) + '</b> had the best line: ' + best.pts + ' points.']) : fl.length ? cap(word(fl.length)) + ' finals; box scores not in yet.' : 'No games yet this season.',
+        right: day ? '<a class="tag" href="#/' + k + '/games/' + day + '">Scoreboard ›</a>' : '', body: fl.length ? '<div class="ixgs">' + fl.map(function (g, i) { return card(X, g, Gs[i], tops[i]); }).join('') + '</div>' : UI.empty('', 'No finals yet.') });
     });
-    X.root.querySelector('#ixnext').innerHTML = UI.section({ label: 'Next up <i>· ' + esc(nd ? T.day(nd) : '') + '</i>', meta: UI.asof(L.meta.feed.slice(0, 10), 'schedule as of '),
-      head: ul.length ? fit([cap(word(ul.length)) + ' game' + (ul.length === 1 ? '' : 's') + ' on ' + esc(T.day(nd)) + ', first tip at ' + esc(tip(ul.map(function (g) { return g.utc; }).sort()[0])) + ' ET.']) : 'No games scheduled.',
-      right: nd ? '<a class="tag" href="#/' + k + '/games/' + nd + '">' + esc(T.day(nd)) + ' ›</a>' : '', body: ul.length ? '<div class="upl">' + ul.slice().sort(function (a, b) { return a.utc < b.utc ? -1 : 1; }).map(function (g) { return upRow(X, g); }).join('') + '</div>' : '' });
-    var ts = Object.keys(L.teams).map(function (id) { return L.teams[id]; }).sort(function (a, b) { return b.rt[0] - a.rt[0]; });
-    X.root.querySelector('#ixtop').innerHTML = UI.section({ label: 'Team ratings <i>· top 8</i>', meta: asofL(L), head: ts.length ? fit(['<b>' + esc(ts[0].n) + '</b> rate best, ' + T.sg(ts[0].rt[0], 1) + ' points a game against an average club (± ' + T.fx(ts[0].rt[1], 1) + ').', '<b>' + esc(ts[0].ab) + '</b> rate best, ' + T.sg(ts[0].rt[0], 1) + '.']) : '',
-      right: '<a class="tag" href="#/' + k + '/teams">All clubs ›</a>', body: UI.hbars({ rows: ts.slice(0, 8).map(function (t) { return { label: t.ab, lead: mark(t, 16), v: t.rt[0], txt: T.sg(t.rt[0], 1) + ' ± ' + T.fx(t.rt[1], 1), href: tHref(k, t), tip: rtTip(L, t) }; }), fmt: function (v) { return T.sg(v, 1); }, tone: 'sign' }) +
-        '<p class="note">' + esc(L.meta.scale_team) + ', with a heavy prior that fades as games come in. ' + scaleTag(L, 'team') + '</p>' });
   }
-  function upRow(X, g) {
-    var L = X.L, h = L.teams[g.home], a = L.teams[g.away];
-    return '<a class="upr" href="#/' + X.k + '/game/' + g.gid + '"><span class="tt">' + esc(tip(g.utc)) + '</span><span class="m">' + tl(X.k, a, { px: 20, link: false }) + '<i>@</i>' + tl(X.k, h, { px: 20, link: false }) + '</span><span class="phs">' + esc(g.rnd ? 'Round ' + g.rnd : phs(g.ph)) + '</span></a>';
+  /* every club on one rating axis (the NBA Today league strip): marks sit in lanes above and below the band, a stem marks
+     the exact value; one hover tip per club with its 90% range */
+  function ladder(X, ts, W) {
+    var L = X.L, sz = W < 560 ? 22 : 26, ml = 6, mr = 6, xr = Math.max(4, Math.ceil(Math.max.apply(null, ts.map(function (t) { return Math.abs(t.rt[0]); })) + 0.6));
+    var Xp = function (v) { return ml + (v + xr) / (2 * xr) * (W - ml - mr); }, gap = sz + 3, lanes = [], NL = 6, put = [];
+    for (var i = 0; i < NL; i++) lanes.push(-1e9);
+    ts.slice().sort(function (a, b) { return a.rt[0] - b.rt[0]; }).forEach(function (t) {
+      var x = Xp(t.rt[0]), best = -1;
+      for (var j = 0; j < NL; j++) if (x - lanes[j] >= gap) { best = j; break; }
+      if (best < 0) { best = 0; for (var q = 1; q < NL; q++) if (lanes[q] < lanes[best]) best = q; }
+      lanes[best] = x; put.push({ t: t, x: x, lane: best });
+    });
+    var used = Math.max.apply(null, put.map(function (p) { return p.lane; })) + 1, up = Math.ceil(used / 2), dn = Math.floor(used / 2);
+    var band = 14, top = up * (sz + 8) + 4, H = top + band + dn * (sz + 8) + 4, mid = top + band / 2;
+    var yOf = function (lane) { var lv = Math.floor(lane / 2) + 1; return lane % 2 === 0 ? top - lv * (sz + 8) + 4 : top + band + (lv - 1) * (sz + 8) + 4; };
+    var s = '<div class="ixl" style="height:' + H + 'px"><div class="bd" style="top:' + top + 'px;height:' + band + 'px;left:' + ml + 'px;right:' + mr + 'px"></div>';
+    UI.ticks(-xr, xr, Math.max(4, Math.min(12, Math.round(W / 110)))).forEach(function (v) {
+      s += '<span class="tk' + (v === 0 ? ' z' : '') + '" style="left:' + Xp(v).toFixed(1) + 'px;top:' + top + 'px;height:' + band + 'px">' + (v === 0 ? 'avg' : T.sg(v, 0)) + '</span>';
+    });
+    put.forEach(function (p) {
+      var y = yOf(p.lane), above = p.lane % 2 === 0, y0 = above ? y + sz : mid, y1 = above ? mid : y;
+      s += '<i class="st" style="left:' + p.x.toFixed(1) + 'px;top:' + Math.min(y0, y1).toFixed(0) + 'px;height:' + Math.abs(y1 - y0).toFixed(0) + 'px;--tc:' + tcol(p.t) + '"></i>' +
+        '<a class="mk" href="' + tHref(X.k, p.t) + '" style="left:' + (p.x - sz / 2).toFixed(1) + 'px;top:' + y + 'px" data-tip="' + esc(p.t.n + ': ' + T.sg(p.t.rt[0], 1) + ' (90% ' + T.sg(p.t.rt[2], 1) + ' to ' + T.sg(p.t.rt[3], 1) + ') · ' + p.t.w + '-' + p.t.l) + '" aria-label="' + esc(p.t.n + ' ' + T.sg(p.t.rt[0], 1)) + '">' + mark(p.t, sz) + '</a>';
+    });
+    return s + '</div>';
+  }
+  function recOf(t) { var s = t && t.st || {}; return t ? (s.w != null ? s.w : t.w) + '–' + (s.l != null ? s.l : t.l) : ''; }
+  /* game cards: the NBA card (header line, one washed row per club with mark, name, record and a right-hand number) */
+  function tmRow(X, t, right, cls) {
+    return '<div class="tmr' + (cls ? ' ' + cls : '') + '" style="--tc:' + tcol(t) + '">' + mark(t, 28) + '<span class="nm">' + esc(t ? t.ab : 'TBD') + '</span><span class="rec">' + recOf(t) + '</span>' + right + '</div>';
+  }
+  function upCard(X, g) {
+    var L = X.L, h = L.teams[g.home], a = L.teams[g.away], ra = rt(a), rh = rt(h), fav = ra && rh ? (rh[0] >= ra[0] ? 'h' : 'a') : '';
+    var rv = function (t, r, on) { return '<span class="pc' + (on ? ' fav' : '') + '"' + (r ? ' data-tip="' + esc(rtTip(L, t)) + '"' : '') + '>' + (r ? T.sg(r[0], 1) : D) + '</span>'; };
+    return '<div class="ixgc" data-href="#/' + X.k + '/game/' + g.gid + '"><div class="gch"><span>' + esc(tip(g.utc)) + ' ET</span><span class="sp1"></span><span>' + esc(g.rnd ? 'Round ' + g.rnd : phs(g.ph)) + '</span></div>' +
+      tmRow(X, a, rv(a, ra, fav === 'a')) + tmRow(X, h, rv(h, rh, fav === 'h')) + (g.neu ? '<div class="ln"><span>Neutral site</span></div>' : '') + '</div>';
+  }
+  function mini(fl) {   // home-margin sparkline for a final's card (amber = home lead, sky = away lead, as on the game page)
+    if (!fl || fl.length < 2) return '';
+    var end = Math.max(2400, fl[fl.length - 1][0]), mx = 6; fl.forEach(function (f) { mx = Math.max(mx, Math.abs(f[1])); });
+    var Xs = function (t) { return (t / end * 100).toFixed(2); }, Ys = function (m) { return (12 - m / mx * 11).toFixed(2); }, pos = 'M0 12', neg = 'M0 12', prev = 0;
+    fl.forEach(function (f) { pos += 'L' + Xs(f[0]) + ' ' + Ys(Math.max(prev, 0)) + 'L' + Xs(f[0]) + ' ' + Ys(Math.max(f[1], 0)); neg += 'L' + Xs(f[0]) + ' ' + Ys(Math.min(prev, 0)) + 'L' + Xs(f[0]) + ' ' + Ys(Math.min(f[1], 0)); prev = f[1]; });
+    pos += 'L100 ' + Ys(Math.max(prev, 0)) + 'L100 12Z'; neg += 'L100 ' + Ys(Math.min(prev, 0)) + 'L100 12Z';
+    return '<svg class="flow" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d="' + pos + '" fill="' + HC + '" fill-opacity=".55"/><path d="' + neg + '" fill="' + AC + '" fill-opacity=".55"/><line x1="0" x2="100" y1="12" y2="12" stroke="var(--ln2)" vector-effect="non-scaling-stroke"/></svg>';
   }
   function card(X, g, Gm, top) {
     var L = X.L, h = L.teams[g.home], a = L.teams[g.away], hw = g.hs > g.as;
-    var row = function (t, sc, won) { return '<div class="tr' + (won ? '' : ' lo') + '">' + tl(X.k, t, { px: 24, link: false }) + '<span class="sc">' + (sc == null ? '' : sc) + '</span></div>'; };
     var ot = Gm && Gm.q && Gm.q[0] && Gm.q[0].length > 4 ? ' · OT' : '';
-    return '<div class="gcd" data-href="#/' + X.k + '/game/' + g.gid + '" style="--tca:' + tcol(a) + ';--tch:' + tcol(h) + '"><div class="gch"><span>Final' + ot + '</span><span class="r">' + esc(g.rnd ? 'Round ' + g.rnd : phs(g.ph)) + '</span></div>' +
-      row(a, g.as, !hw) + row(h, g.hs, hw) + '<div class="tp">' + (top ? face(top.name, L.teams[top.tid], 22) + plink(L.players[top.key], top.key, top.name) + '<span class="s">' + line3(top) + '</span>' : '<span class="s">Box score not in yet</span>') + '</div></div>';
+    var sc = function (v) { return '<span class="sc">' + (v == null ? '' : v) + '</span>'; };
+    return '<div class="ixgc fin" data-href="#/' + X.k + '/game/' + g.gid + '"><div class="gch"><span class="ft">Final' + ot + '</span><span class="sp1"></span><span>' + esc(g.rnd ? 'Round ' + g.rnd : phs(g.ph)) + '</span></div>' +
+      tmRow(X, a, sc(g.as), hw ? 'lo' : 'w') + tmRow(X, h, sc(g.hs), hw ? 'w' : 'lo') + (Gm ? mini(Gm.flow) : '') +
+      '<div class="tp">' + (top ? face(top.name, L.teams[top.tid], 22) + plink(L.players[top.key], top.key, top.name) + '<span class="s">' + line3(top) + '</span>' : '<span class="s">Box score not in yet</span>') + '</div></div>';
   }
 
   /* ================= Standings ================= */
   function standings(X) {
-    var k = X.k, L = X.L, ts = Object.keys(L.teams).map(function (id) { return L.teams[id]; });
+    var k = X.k, L = X.L, ts = Object.keys(L.teams).map(function (id) { return L.teams[id]; }), nT = ts.length;
+    var RX = Math.max(4, Math.ceil(Math.max.apply(null, ts.map(function (t) { return t.rt ? Math.max(Math.abs(t.rt[2]), Math.abs(t.rt[3])) : 0; }))));
     var groups = {}; ts.forEach(function (t) { var gname = t.st && t.st.grp || 'Regular Season'; (groups[gname] = groups[gname] || []).push(t); });
     var names = Object.keys(groups).sort();
     var body = names.map(function (gname) {
-      var rows = groups[gname].map(function (t) { var s = t.st || {}, r = t.rt; return { t: t, pos: s.pos || 99, w: s.w != null ? s.w : t.w, l: s.l != null ? s.l : t.l, pct: (s.w + s.l) ? s.w / (s.w + s.l) : null, r: r ? r[0] : null, rse: r ? r[1] : null, net: t.adv ? t.adv.net : null, off: t.adv ? t.adv.ortg : null, def: t.adv ? t.adv.drtg : null, f5: s.f5 || '', home: s.home, road: s.road }; })
+      var rows = groups[gname].map(function (t) { var s = t.st || {}, r = t.rt; return { t: t, pos: s.pos || 99, w: s.w != null ? s.w : t.w, l: s.l != null ? s.l : t.l, pct: (s.w + s.l) ? s.w / (s.w + s.l) : null, r: r ? r[0] : null, rse: r ? r[1] : null, net: t.adv ? t.adv.net : null, off: t.adv ? t.adv.ortg : null, def: t.adv ? t.adv.drtg : null, f5: s.f5 || '', home: s.home, road: s.road, pd: s.pd != null ? +s.pd : null }; })
         .sort(function (a, b) { return a.pos - b.pos; });
       var a = rows[0], best = rows.slice().sort(function (x, y) { return y.r - x.r; })[0];
       var head = a ? fit(['<b>' + esc(a.t.n) + '</b> lead at ' + a.w + '-' + a.l + (best && best !== a ? '; <b>' + esc(best.t.n) + '</b> rate best, ' + T.sg(best.r, 1) + '.' : ', and rate best too (' + T.sg(a.r, 1) + ').'), '<b>' + esc(a.t.ab) + '</b> lead at ' + a.w + '-' + a.l + '.']) : '';
       return UI.section({ label: esc(names.length > 1 ? gname : 'Table') + ' <i>· ' + esc(L.meta.season) + '</i>', meta: UI.asof(L.meta.through, 'official table, round ' + (L.meta.st_round || '?') + ' · thru '), head: head, right: scaleTag(L, 'team'),
         body: UI.table({ rows: rows, dense: true, href: function (r) { return tHref(k, r.t); }, cols: [
-          { k: 'pos', l: '#', num: 1, d: 0, w: '34px', tip: 'Official position' },
-          { k: 'tn', l: 'Club', get: function (r) { return r.t.n; }, fmt: function (v, r) { return tl(k, r.t, { px: 22, name: 'full', link: false }); } },
-          { k: 'w', l: 'W', num: 1, d: 0 }, { k: 'l', l: 'L', num: 1, d: 0 },
-          { k: 'pct', l: 'Pct', num: 1, fmt: function (v) { return num(v) ? v.toFixed(3).replace(/^0/, '') : D; } },
-          { k: 'r', l: 'Rating', num: 1, g: 'Margin rating', fmt: function (v, r) { return rtTxt(r.t.rt); }, heat: { mid: 0 }, ctip: function (v, r) { return rtTip(L, r.t); }, tip: L.meta.scale_team + ', ± one sd' },
-          { k: 'net', l: 'Net', num: 1, g: 'Per 100 possessions', fmt: function (v) { return num(v) ? T.sg(v, 1) : D; }, tip: 'Points per 100 possessions minus points allowed, from the box scores' },
+          { k: 'pos', l: '#', num: 1, cls: 'tc', w: '38px', tip: 'Official position', fmt: function (v) { return '<span class="sd">' + (v === 99 ? D : v) + '</span>'; } },
+          { k: 'tn', l: 'Club', st: 1, cls: 'tc', get: function (r) { return r.t.n; }, fmt: function (v, r) { return tl(k, r.t, { px: 22, name: 'full', link: false }); } },
+          { k: 'pct', l: 'W-L', num: 1, cls: 'tcf', tip: 'Record (hover for home, road and win %)', fmt: function (v, r) { return '<b data-tip="' + esc('Home ' + (r.home || D) + ' · road ' + (r.road || D) + (num(v) ? ' · ' + v.toFixed(3).replace(/^0/, '') : '')) + '">' + r.w + '-' + r.l + '</b>'; } },
+          { k: 'f5', l: 'Last 5', nosort: 1, fmt: function (v, r) { var f = formOf(k, L, r.t, 5); return f.length ? UI.form(f, { small: true }) : v ? UI.form(v, { small: true }) : D; }, tip: 'Last five games, oldest first' },
+          { k: 'r', l: 'Rating', num: 1, g: 'Margin rating', fmt: function (v, r) { return num(v) ? '<b>' + T.sg(v, 1) + '</b>' + T.rk(r.t.rrk, nT) : D; }, heat: { mid: 0 }, ctip: function (v, r) { return rtTip(L, r.t); }, tip: L.meta.scale_team + ' (rank among ' + nT + ' clubs); hover a cell for its 90% range' },
+          { k: 'rng', l: '90% range', nosort: 1, g: 'Margin rating', w: '150px', fmt: function (v, r) { return rbar(r.t.rt, RX); }, tip: 'The rating with its 90% range, every row on the same scale (tick = league average)' },
+          { k: 'pd', l: 'Diff', num: 1, fmt: function (v) { return num(v) ? '<span class="' + T.cls(v, 0.5) + '">' + T.sg(v, 0) + '</span>' : D; }, tip: 'Point differential' },
+          { k: 'net', l: 'Net', num: 1, g: 'Per 100 possessions', fmt: function (v) { return num(v) ? '<span class="' + T.cls(v, 0.05) + '">' + T.sg(v, 1) + '</span>' : D; }, tip: 'Points per 100 possessions minus points allowed, from the box scores' },
           { k: 'off', l: 'Off', num: 1, d: 1, g: 'Per 100 possessions' }, { k: 'def', l: 'Def', num: 1, d: 1, g: 'Per 100 possessions', tip: 'Lower is better' },
-          { k: 'f5', l: 'Last 5', nosort: 1, fmt: function (v) { return v ? UI.form(v, { small: true }) : D; } },
-          { k: 'home', l: 'Home', fmt: function (v) { return esc(v || D); }, cls: 'n mono' }, { k: 'road', l: 'Road', fmt: function (v) { return esc(v || D); }, cls: 'n mono' }
+          { k: 'home', l: 'Home', fmt: function (v) { return esc(v || D); }, cls: 'n mono mu' }, { k: 'road', l: 'Road', fmt: function (v) { return esc(v || D); }, cls: 'n mono mu' }
         ] }) });
     }).join('');
     X.root.innerHTML = page(k, { crumbs: ['Standings'], title: 'Standings', sub: '<span>' + esc(L.meta.l) + ' · ' + esc(L.meta.season) + '</span><span class="m">official table</span>' }) + body +
@@ -264,9 +352,9 @@
     X.root.innerHTML = page(k, { crumbs: ['Teams'], title: 'Teams', sub: '<span>' + n + ' clubs · ' + esc(L.meta.season) + '</span><span class="m">' + esc(L.meta.l) + ' scale</span>' }) +
       UI.section({ label: 'Ratings and four factors', meta: asofL(L), head: fit(['<b>' + esc(best.t.n) + '</b> rate best, ' + T.sg(best.r, 1) + ' a game; <b>' + esc(fast.t.n) + '</b> play fastest.', '<b>' + esc(best.t.ab) + '</b> rate best, ' + T.sg(best.r, 1) + '.']), right: scaleTag(L, 'team'),
         body: UI.table({ rows: rows, sort: 'r', dense: true, href: function (r) { return tHref(k, r.t); }, cols: [
-          { k: 'tn', l: 'Club', st: 1, get: function (r) { return r.t.n; }, fmt: function (v, r) { return tl(k, r.t, { px: 22, name: 'full', link: false }); } },
-          { k: 'w', l: 'W-L', num: 1, get: function (r) { return r.w + r.l ? r.w / (r.w + r.l) : 0; }, fmt: function (v, r) { return r.w + '-' + r.l; } },
-          { k: 'r', l: 'Rating', num: 1, g: 'Margin rating', fmt: function (v) { return T.sg(v, 1); }, heat: { mid: 0 }, ctip: function (v, r) { return rtTip(L, r.t); }, tip: L.meta.scale_team },
+          { k: 'tn', l: 'Club', st: 1, cls: 'tc', get: function (r) { return r.t.n; }, fmt: function (v, r) { return tl(k, r.t, { px: 22, name: 'full', link: false }); } },
+          { k: 'w', l: 'W-L', num: 1, cls: 'tcf', get: function (r) { return r.w + r.l ? r.w / (r.w + r.l) : 0; }, fmt: function (v, r) { return '<b>' + r.w + '-' + r.l + '</b>'; } },
+          { k: 'r', l: 'Rating', num: 1, g: 'Margin rating', fmt: function (v, r) { return '<b>' + T.sg(v, 1) + '</b>' + T.rk(r.t.rrk, n); }, heat: { mid: 0 }, ctip: function (v, r) { return rtTip(L, r.t); }, tip: L.meta.scale_team + ' (rank)' },
           { k: 'se', l: '±', num: 1, d: 1, g: 'Margin rating', tip: 'One sd of the rating: wide early, narrows with games' },
           { k: 'lo', l: '90% range', g: 'Margin rating', num: 1, fmt: function (v, r) { return '<span class="mono mu">' + T.sg(r.lo, 1) + ' to ' + T.sg(r.hi, 1) + '</span>'; } },
           { k: 'pri', l: 'Prior', num: 1, g: 'Margin rating', fmt: function (v, r) { return '<span class="mu" data-tip="' + esc(r.t.rt[6] === 'c' ? 'From last season\'s ' + T.sg(r.t.rt[8], 1) : 'New to the league: league new-club average') + '">' + T.sg(v, 1) + (r.t.rt[6] === 'n' ? '*' : '') + '</span>'; }, tip: 'Where the rating started this season (* = new to the league)' },
@@ -293,32 +381,71 @@
     ({ overview: teamOverview, roster: teamRoster, log: teamLog, shooting: teamShooting })[tab](X, X.root.querySelector('#ixtm'), t);
   }
   function teamPlayers(L, t) { return Object.keys(L.players).map(function (id) { return L.players[id]; }).filter(function (p) { return p.t === t.id; }); }
+  function roll5(v) { return v.map(function (_, i) { var a = v.slice(Math.max(0, i - 4), i + 1); return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }); }
+  /* four factors as league dot strips (the NBA team page's: right = better, every club a faint dot, this club's dot coloured
+     by rank, tick = league average) */
+  var FF = [
+    ['Offense', [['efg', 'Effective FG%', 'shooting', 1], ['tov_pct', 'Turnover %', 'ball security', -1], ['orb_pct', 'Off. rebound %', 'offensive rebounding', 1], ['ftr', 'FT rate', 'getting to the line', 1]]],
+    ['Defense', [['oefg', 'Opp. eFG%', 'shot defence', -1], ['otov_pct', 'Opp. turnover %', 'forcing turnovers', 1], ['oorb_pct', 'Opp. off. reb %', 'the defensive glass', -1], ['oftr', 'Opp. FT rate', 'keeping teams off the line', -1]]]
+  ];
+  function fourFactors(X, t) {
+    var L = X.L, ids = Object.keys(L.teams), n = ids.length, all = [], third = Math.ceil(n / 3);
+    var body = '<div class="ixff">' + FF.map(function (g, gi) {
+      return '<h3>' + g[0] + (gi === 0 ? '<span>worse ← league → better</span>' : '') + '</h3>' + g[1].map(function (f) {
+        var key = f[0], dir = f[3], v = (t.adv || {})[key], rk = (t.rank || {})[key];
+        var vals = ids.map(function (id) { return (L.teams[id].adv || {})[key]; }).filter(num), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), lg = vals.reduce(function (a, b) { return a + b; }, 0) / (vals.length || 1);
+        var Xp = function (x) { var p = hi === lo ? 0.5 : (x - lo) / (hi - lo); return (dir > 0 ? p : 1 - p) * 92 + 4; };
+        all.push({ rk: rk, name: f[2] });
+        var dots = ids.filter(function (id) { return id !== t.id && num((L.teams[id].adv || {})[key]); }).map(function (id) { return '<i style="left:' + Xp(L.teams[id].adv[key]).toFixed(1) + '%" data-tip="' + esc(L.teams[id].ab + ' ' + T.fx(L.teams[id].adv[key], 1)) + '"></i>'; }).join('');
+        var tone = rk <= third ? 'up' : rk > n - third ? 'dn' : '';
+        return '<div class="ixfr"><span class="l">' + f[1] + '<small>league ' + T.fx(lg, 1) + '</small></span><span class="ixsx">' + dots + '<u style="left:' + Xp(lg).toFixed(1) + '%"></u>' +
+          (num(v) ? '<b class="' + tone + '" style="left:' + Xp(v).toFixed(1) + '%" data-tip="' + esc(t.ab + ' ' + T.fx(v, 1) + ' ' + T.rank(rk)) + '"></b>' : '') + '</span><span class="v">' + f1(v) + '</span><span class="r">' + T.rk(rk, n) + '</span></div>';
+      }).join('');
+    }).join('') + '</div>';
+    var a = t.adv || {}, rk = t.rank || {};
+    body += '<div class="ffx"><span>Off <b>' + f1(a.ortg) + '</b> ' + T.rank(rk.ortg) + '</span><span>Def <b>' + f1(a.drtg) + '</b> ' + T.rank(rk.drtg) + '</span><span>Pace <b>' + f1(a.pace) + '</b> ' + T.rank(rk.pace) + '</span></div>';
+    var srt = all.filter(function (x) { return x.rk; }).sort(function (x, y) { return x.rk - y.rk; }), best = srt[0], worst = srt[srt.length - 1];
+    return UI.section({ label: 'Four factors <i>· vs the league</i>', meta: asofL(L), head: best ? 'Best at <b>' + best.name + '</b> ' + T.rank(best.rk) + '; weakest at <b>' + worst.name + '</b> ' + T.rank(worst.rk) + '.' : '', body: body });
+  }
   function teamOverview(X, el, t) {
     var k = X.k, L = X.L, r = t.rt, log = t.log || [], last = log.slice(-15), n = Object.keys(L.teams).length, rk = t.rank || {};
     var hist = (t.hist || []).slice(-8), w5 = log.slice(-5).filter(function (x) { return x[4] > x[5]; }).length;
     var head = r[6] === 'c' ? fit(['Started at ' + T.sg(r[4], 1) + ' from last season\'s ' + T.sg(r[8], 1) + '; ' + plural(r[7], 'game') + ' moved it to ' + T.sg(r[0], 1) + ' (± ' + T.fx(r[1], 1) + ').'])
-      : fit(['New to the league: started at the new-club average ' + T.sg(r[4], 1) + '; ' + plural(r[7], 'game') + ' moved it to ' + T.sg(r[0], 1) + ' (± ' + T.fx(r[1], 1) + ').']);
+      : fit(['New to the league: started at the new-club average ' + T.sg(r[4], 1) + '; ' + plural(r[7], 'game') + ' moved it to ' + T.sg(r[0], 1) + ' (± ' + T.fx(r[1], 1) + ').', 'New to the league: started at ' + T.sg(r[4], 1) + ' (new-club average); ' + plural(r[7], 'game') + ' moved it to ' + T.sg(r[0], 1) + '.']);
     var bar = function (lo2, hi2, v, lab, cls) {
       var mn = -14, mx = 14, P = function (x) { return ((Math.max(mn, Math.min(mx, x)) - mn) / (mx - mn) * 100).toFixed(1) + '%'; };
       return '<div class="ixrb ' + (cls || '') + '"><span class="l">' + lab + '</span><span class="tr"><i class="z" style="left:' + P(0) + '"></i><i class="rg" style="left:' + P(lo2) + ';width:calc(' + P(hi2) + ' - ' + P(lo2) + ')"></i><i class="d" style="left:' + P(v) + '"></i></span><span class="v">' + T.sg(v, 1) + '</span></div>';
     };
-    var html = UI.section({ label: 'Rating <i>· ' + esc(L.meta.l) + ' scale</i>', meta: asofL(L), head: head, right: scaleTag(L, 'team'),
+    var rating = UI.section({ label: 'Rating <i>· ' + esc(L.meta.l) + ' scale</i>', meta: asofL(L), head: head,
       body: '<div class="ixrbs">' + hist.map(function (h) { return bar(h[1], h[1], h[1], esc(h[0]), 'h'); }).join('') + bar(r[4] - 1.645 * r[5], r[4] + 1.645 * r[5], r[4], 'Prior', 'p') + bar(r[2], r[3], r[0], esc(L.meta.season), 'c') + '</div>' +
         '<p class="note">Past seasons: the season\'s final margin rating. Prior and ' + esc(L.meta.season) + ': mean with the 90% range. ' + esc(L.meta.scale_team) + '.</p>' });
-    html += UI.section({ label: 'Results <i>· margin, last ' + last.length + '</i>', meta: asofL(L), head: log.length ? fit(['Won ' + w5 + ' of the last ' + Math.min(5, log.length) + '.']) : 'No games yet.', body: '<div id="ixmg"></div>' });
-    var ff = [['efg', 'Effective FG%', 'oefg'], ['tov_pct', 'Turnover %', 'otov_pct'], ['orb_pct', 'Off. rebound %', 'oorb_pct'], ['ftr', 'FT rate', 'oftr']];
-    var lgv = function (a) { var v = Object.keys(L.teams).map(function (x) { return (L.teams[x].adv || {})[a]; }).filter(num); return v.reduce(function (s, x) { return s + x; }, 0) / (v.length || 1); };
-    var LOW = { tov_pct: 1, oefg: 1, oorb_pct: 1, oftr: 1 };
-    var bars = function (side) { return UI.hbars({ rows: ff.map(function (f) { var a = side ? f[2] : f[0], v = (t.adv || {})[a], l = lgv(a); return { label: f[1], v: v - l, txt: f1(v) + ' ' + T.rk(rk[a], n), tone: (LOW[a] ? v < l : v > l) ? 'up' : 'dn', tip: f1(v) + ' vs league ' + f1(l) }; }), fmt: function (v) { return T.sg(v, 1); } }); };
-    if (t.adv) html += '<div class="g2">' + UI.section({ label: 'Offense <i>· four factors vs league</i>', meta: asofL(L), head: 'Scores ' + f1(t.adv.ortg) + ' per 100 (' + T.ordinal(rk.ortg || 0) + ' of ' + n + ').', body: bars(false) }) +
-      UI.section({ label: 'Defense <i>· opponents vs league</i>', meta: asofL(L), head: 'Allows ' + f1(t.adv.drtg) + ' per 100 (' + T.ordinal(rk.drtg || 0) + ' of ' + n + ').', body: bars(true) }) + '</div>';
+    /* next games for the club (the NBA team page's Next up list, without odds: these pages carry no forecast) */
+    var nx = L._g.filter(function (g) { return !g.final && (g.home === t.id || g.away === t.id); }).sort(function (a, b) { return a.utc < b.utc ? -1 : 1; }), nx6 = nx.slice(0, 6);
+    var tough = nx6.map(function (g) { return L.teams[g.home === t.id ? g.away : g.home]; }).filter(function (o) { return o && o.rt; }).sort(function (a, b) { return b.rt[0] - a.rt[0]; })[0];
+    var next = UI.section({ label: 'Next up <i>· ' + plural(nx.length, 'game') + ' left</i>', meta: UI.asof(L.meta.feed.slice(0, 10), 'schedule as of '), head: nx6.length ? fit(['Next: ' + (nx6[0].home === t.id ? 'home to ' : 'at ') + '<b>' + esc((L.teams[nx6[0].home === t.id ? nx6[0].away : nx6[0].home] || {}).n || 'TBD') + '</b> on ' + esc(T.day(nx6[0].date)) + (tough ? '; toughest of the next ' + nx6.length + ': <b>' + esc(tough.n) + '</b>.' : '.'), 'Next: ' + esc(T.day(nx6[0].date)) + '.']) : 'No games left on the schedule.',
+      body: nx6.length ? '<div class="ixnx">' + nx6.map(function (g) {
+        var hm = g.home === t.id, o = L.teams[hm ? g.away : g.home], or = rt(o);
+        return '<a class="nxr" href="#/' + k + '/game/' + g.gid + '"><span class="dt">' + esc(T.day(g.date)) + '<small>' + esc(tip(g.utc)) + '</small></span><span class="ha">' + (hm ? 'vs' : '@') + '</span>' + tl(k, o, { px: 22, name: 'full', link: false }) +
+          '<span class="orv' + (or ? ' ' + T.cls(or[0], 0.5) : '') + '"' + (or ? ' data-tip="' + esc(rtTip(L, o)) + '"' : '') + '>' + (or ? T.sg(or[0], 1) + T.rk(o.rrk, n) : D) + '</span></a>';
+      }).join('') + '</div>' + (nx.length > 6 ? '<p class="note"><a class="am" href="#/' + k + '/games">All games ›</a> · opponent margin rating, ' + esc(L.meta.l) + ' scale.</p>' : '<p class="note">Opponent margin rating, ' + esc(L.meta.l) + ' scale.</p>') : '' });
+    var html = '<div class="g2">' + rating + next + '</div>';
+    /* form (NBA team page "Form · margin by game"): strip, home/away/close splits, margin bars with a 5-game average */
+    var lg2 = log.slice(-10), wl = function (rows) { var w = rows.filter(function (x) { return x[4] > x[5]; }).length; return w + '-' + (rows.length - w); }, avgm = function (rows) { return rows.length ? rows.reduce(function (a, x) { return a + x[4] - x[5]; }, 0) / rows.length : 0; };
+    var hm = log.filter(function (x) { return x[3] === 'H'; }), aw = log.filter(function (x) { return x[3] !== 'H'; }), cl = log.filter(function (x) { return Math.abs(x[4] - x[5]) <= 5; });
+    var sk = 0; for (var q = log.length - 1; q >= 0; q--) { var wq = log[q][4] > log[q][5]; if (q === log.length - 1 || wq === (log[log.length - 1][4] > log[log.length - 1][5])) sk++; else break; }
+    var lastW = log.length && log[log.length - 1][4] > log[log.length - 1][5];
+    var form = UI.section({ label: 'Form <i>· margin by game</i>', meta: asofL(L), head: log.length ? fit(['Won <b>' + lg2.filter(function (x) { return x[4] > x[5]; }).length + ' of the last ' + lg2.length + '</b>' + (sk >= 2 ? ', ' + (lastW ? 'won' : 'lost') + ' ' + word(sk) + ' straight' : '') + '; margin ' + T.sg(avgm(lg2), 1) + ' in that run.']) : 'No games yet.',
+      body: log.length ? UI.form(formOf(k, L, t, 15)) + '<div class="ffx"><span>Home <b>' + wl(hm) + '</b> <span class="' + T.cls(avgm(hm)) + '">' + T.sg(avgm(hm), 1) + '</span></span><span>Away <b>' + wl(aw) + '</b> <span class="' + T.cls(avgm(aw)) + '">' + T.sg(avgm(aw), 1) + '</span></span><span>Within 5 pts <b>' + wl(cl) + '</b></span>' +
+        '<span><b>' + T.fx(log.reduce(function (a, x) { return a + x[4]; }, 0) / log.length, 1) + '</b> scored · <b>' + T.fx(log.reduce(function (a, x) { return a + x[5]; }, 0) / log.length, 1) + '</b> allowed</span>' + '</div><div id="ixmg"></div>' : '' });
+    var fourf = t.adv ? fourFactors(X, t) : '';
+    html += '<div class="g2">' + form + fourf + '</div>';
     var ps = teamPlayers(L, t).filter(function (p) { return p.tot && p.tot[0]; }).sort(function (a, b) { return b.tot[2] - a.tot[2]; }).slice(0, 8);
     var lead = ps.filter(function (p) { return p.bx && p.bx[2] >= L.meta.r_min; }).sort(function (a, b) { return b.bx[0] - a.bx[0]; })[0];
     html += UI.section({ label: 'Most minutes <i>· impact in league</i>', meta: UI.asof(L.meta.r_asof, 'ratings as of '), head: lead ? '<b>' + esc(lead.n) + '</b> rates best among the regulars, ' + T.sg(lead.bx[0], 1) + ' per 100.' : 'No ratings yet.', right: '<a class="tag" href="' + tHref(k, t, 'roster') + '">Full roster ›</a>',
       body: '<div class="tpl">' + ps.map(function (p) { var h = phref(p); return '<div class="tpr"' + (h ? ' data-href="' + h + '"' : '') + '>' + face(p.n, t, 32) + '<span class="nm">' + plink(p) + '<small>' + f1(pg(p.tot, 'min')) + ' min · ' + f1(pg(p.tot, 'pts')) + ' pts</small></span><span class="v ' + (p.bx ? T.cls(p.bx[0], 0.5) : '') + '" data-tip="Impact in league (box), ± ' + (p.bx ? T.fx(p.bx[1], 1) : '') + '">' + (p.bx ? T.sg(p.bx[0], 1) : D) + '</span></div>'; }).join('') + '</div>' });
     el.innerHTML = html;
     var box = el.querySelector('#ixmg'), mg = last.map(function (x) { return x[4] - x[5]; });
-    if (box && last.length) X.stops.push(UI.mount(box, function (w) { return UI.vbars({ values: mg, labels: last.map(function (x) { return sd(x[1]); }), hrefs: last.map(function (x) { return '#/' + k + '/game/' + x[0]; }), tips: last.map(function (x) { var o = L.teams[x[2]]; return (x[4] > x[5] ? 'W ' : 'L ') + x[4] + '–' + x[5] + (x[3] === 'H' ? ' vs ' : ' @ ') + (o ? o.n : '') + ' · ' + T.day(x[1]); }), tone: 'sign', fmt: function (v) { return T.sg(v, 0); }, w: w, h: 180 }); }));
+    if (box && last.length) X.stops.push(UI.mount(box, function (w) { return UI.vbars({ values: mg, labels: last.map(function (x) { return sd(x[1]); }), hrefs: last.map(function (x) { return '#/' + k + '/game/' + x[0]; }), tips: last.map(function (x) { var o = L.teams[x[2]]; return (x[4] > x[5] ? 'W ' : 'L ') + x[4] + '–' + x[5] + (x[3] === 'H' ? ' vs ' : ' @ ') + (o ? o.n : '') + ' · ' + T.day(x[1]); }), avg: roll5(mg), tone: 'sign', fmt: function (v) { return T.sg(v, 0); }, w: w, h: 150 }); }));
   }
   function prow(L, p) {
     var t = p.tot || [0], a = p.adv || {};
@@ -393,13 +520,13 @@
     var prevD = dates.filter(function (y) { return y < on; }).pop(), nextD = dates.filter(function (y) { return y > on; })[0];
     X.root.innerHTML = page(k, { crumbs: [['Games', '#/' + k + '/games'], T.day(on)], title: 'Games', sub: '<span>' + esc(T.dayY(on)) + '</span><span class="m">' + (fl.length ? plural(fl.length, 'final') : '') + (fl.length && ul.length ? ' · ' : '') + (ul.length ? ul.length + ' to play' : '') + (!list.length ? 'no games' : '') + '</span>', right: on !== lf ? '<a class="tag am" href="#/' + k + '/games">Latest results</a>' : '' }) +
       UI.rail({ days: days, on: on, prev: prevD ? '#/' + k + '/games/' + prevD : null, next: nextD ? '#/' + k + '/games/' + nextD : null }) + '<div id="ixgm">' + (fl.length ? UI.skel(240) : '') + '</div><div id="ixgu"></div>';
-    if (ul.length) X.root.querySelector('#ixgu').innerHTML = UI.section({ label: 'Schedule <i>· ' + esc(T.day(on)) + '</i>', meta: UI.asof(L.meta.feed.slice(0, 10), 'schedule as of '), head: cap(word(ul.length)) + ' game' + (ul.length === 1 ? '' : 's') + ' to play; times are Eastern.', body: '<div class="upl">' + ul.map(function (g) { return upRow(X, g); }).join('') + '</div>' });
+    if (ul.length) X.root.querySelector('#ixgu').innerHTML = UI.section({ label: 'Schedule <i>· ' + esc(T.day(on)) + '</i>', meta: UI.asof(L.meta.feed.slice(0, 10), 'schedule as of '), head: cap(word(ul.length)) + ' game' + (ul.length === 1 ? '' : 's') + ' to play; times are Eastern.', body: '<div class="ixgs">' + ul.map(function (g) { return upCard(X, g); }).join('') + '</div>' });
     if (!list.length) X.root.querySelector('#ixgm').innerHTML = UI.section({ label: 'Games <i>· ' + esc(T.day(on)) + '</i>', meta: asofL(L), head: 'No ' + esc(L.meta.l) + ' games on ' + esc(T.dayY(on)) + '.', body: UI.empty('Off day', nextD ? 'Next games: <a class="am" href="#/' + k + '/games/' + nextD + '">' + esc(T.day(nextD)) + '</a>.' : '') });
     if (!fl.length) return;
     Promise.all(fl.map(function (g) { return T.statsIntlG(k, g.gid); })).then(function (Gs) {
       if (!X.alive()) return;
       var tops = Gs.map(top1), best = tops.filter(Boolean).sort(function (a, b) { return b.gs - a.gs; })[0], el = X.root.querySelector('#ixgm'); if (!el) return;
-      el.innerHTML = UI.section({ label: 'Results <i>· ' + esc(T.day(on)) + '</i>', meta: asofL(L, 'box scores thru '), head: best ? fit(['<b>' + esc(best.name) + '</b> led the day: ' + line3(best) + '.']) : 'Box scores for these games are not in yet.', body: '<div class="ggr">' + fl.map(function (g, i) { return card(X, g, Gs[i], tops[i]); }).join('') + '</div>' });
+      el.innerHTML = UI.section({ label: 'Results <i>· ' + esc(T.day(on)) + '</i>', meta: asofL(L, 'box scores thru '), head: best ? fit(['<b>' + esc(best.name) + '</b> led the day: ' + line3(best) + '.']) : 'Box scores for these games are not in yet.', body: '<div class="ixgs">' + fl.map(function (g, i) { return card(X, g, Gs[i], tops[i]); }).join('') + '</div>' });
     });
   }
 
@@ -602,51 +729,99 @@
     draw(); UI.onSeg(el, 'ixpmode', function (v) { ST.gmode = v; draw(); });
   }
   function pCareer(el, X) {
-    var rows = ((X.S && X.S.s) || []).map(function (s) { return { lg: s[0], s: s[1], tm: s[2], gp: s[3], mpg: s[4], ppg: s[5], rpg: s[6], apg: s[7], ts: s[8], imp: s[9] }; }).reverse();
+    /* s[10], where a box-filled season had playoffs: 6 regular-season values, then 6 playoff values */
+    var rows = [], seasons = (X.S && X.S.s) || [];
+    seasons.slice().reverse().forEach(function (s) {
+      function row(tm, v, imp) { return { lg: s[0], s: s[1], tm: tm, gp: v[0], mpg: v[1], ppg: v[2], rpg: v[3], apg: v[4], ts: v[5], imp: imp }; }
+      var sp = s[10];
+      rows.push(row(s[2], sp ? sp.slice(0, 6) : s.slice(3, 9), s[9]));
+      if (sp) rows.push(row('Playoffs', sp.slice(6), null));
+    });
     var LN = { EL: 'EuroLeague', EC: 'EuroCup', NBA: 'NBA', GLEAGUE: 'G League', FIBA_NT: 'National team', NCAAD1: 'NCAA D1' };
     ((HUB && HUB.ladder) || []).forEach(function (r) { if (!LN[r[0]]) LN[r[0]] = r[1]; });
-    el.innerHTML = UI.section({ label: 'Seasons <i>· every league on file</i>', meta: UI.asof(X.L.meta.through, 'thru '), head: rows.length ? plural(rows.length, 'league-season') + ' on record.' : 'No seasons on record.',
+    el.innerHTML = UI.section({ label: 'Seasons <i>· every league on file</i>', meta: UI.asof(X.L.meta.through, 'thru '), head: seasons.length ? plural(seasons.length, 'league-season') + ' on record.' : 'No seasons on record.',
       body: UI.table({ rows: rows, dense: true, cols: [{ k: 's', l: 'Season', num: 1, fmt: function (v) { return esc(v || ''); } }, { k: 'lg', l: 'League', fmt: function (v) { return '<span class="tag">' + esc(LN[v] || v) + '</span>'; } }, { k: 'tm', l: 'Team', fmt: function (v) { return esc(v || ''); } },
         { k: 'gp', l: 'GP', num: 1, d: 0 }, { k: 'mpg', l: 'MPG', num: 1, d: 1 }, { k: 'ppg', l: 'PTS', num: 1, d: 1 }, { k: 'rpg', l: 'REB', num: 1, d: 1 }, { k: 'apg', l: 'AST', num: 1, d: 1 }, { k: 'ts', l: 'TS%', num: 1, d: 1 },
         { k: 'imp', l: 'Impact', num: 1, fmt: function (v) { return num(v) ? T.sg(v, 1) : D; }, tip: 'Impact in league (box), on that league\'s own scale' }] }) +
-        '<p class="note">EuroLeague and EuroCup rows carry box stats; other leagues show games and minutes from the identity build. Impact is on each league\'s own scale, never one curve across leagues.</p>' });
+        '<p class="note">EuroLeague and EuroCup rows carry box stats; other leagues show per-game numbers where box files cover the season, and otherwise games and minutes. Where such a season had playoffs, its line is the regular season and the Playoffs line follows. Impact is on each league\'s own scale, never one curve across leagues.</p>' });
   }
 
   function css() {
     var s = document.getElementById('css-intl') || document.head.appendChild(document.createElement('style'));
     s.id = 'css-intl';
-    var V = ':is(.v-el, .v-ec, .v-intl, .v-player)', W = ':is(.v-el, .v-ec)';
+    var V = ':is(.v-el, .v-ec, .v-intl, .v-player, #strip)', W = ':is(.v-el, .v-ec)';
     s.textContent = [
       V + ' .ixm { --c: var(--pn2); position: relative; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: color-mix(in srgb, var(--c) 70%, var(--pn)); color: #fff; font: 700 9px/1 var(--mono); letter-spacing: .02em; font-style: normal; overflow: hidden; box-sizing: border-box; }',
       V + ' .ixm img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--pn); }',
+      'html:not([data-theme="paper"]) ' + V + ' .ixm img { background: #e8eaee; padding: 9%; box-sizing: border-box; border-radius: 50%; }',   /* round 7c: black crests (ASVEL, Derthona, London) stay visible on Terminal */
+      '.v-intl .ixc .inums .inum > i { font: 500 11px/1 var(--mono); letter-spacing: .02em; }',
       V + ' .ixt { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }',
       V + ' .sct { font: 600 var(--t-lab)/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--sky); border: 1px solid color-mix(in srgb, var(--sky) 50%, transparent); border-radius: 2px; padding: 3px 6px 2px; white-space: nowrap; }',
       V + ' .nbt { margin-left: 7px; font: 600 9.5px/1 var(--mono); letter-spacing: .08em; color: var(--amt); border: 1px solid color-mix(in srgb, var(--am) 50%, transparent); border-radius: 2px; padding: 2px 4px 1px; }',
       V + ' .pnm { display: inline-flex; align-items: center; gap: 8px; } ' + V + ' .pnm .s5 { font: 600 9px var(--mono); color: var(--mu); margin-left: 2px; }',
       V + ' .ha { display: inline-block; width: 22px; font: 11px var(--mono); color: var(--mu); } ' + V + ' .ps { font: 600 11px var(--mono); color: var(--tx2); }',
-      '.v-intl .ixlg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }',
-      '.v-intl .ixc { display: grid; gap: 6px; padding: 14px 16px; background: var(--pn); border: 1px solid var(--ln); border-radius: 3px; color: inherit; } .v-intl .ixc:hover { border-color: var(--ln2); background: var(--pn2); }',
-      '.v-intl .ixc .h { font: 600 19px var(--sans); } .v-intl .ixc .s { font: 11px var(--mono); color: var(--mu); } .v-intl .ixc .n { font: 12px var(--mono); color: var(--tx2); } .v-intl .ixc .n b { color: var(--tx); }',
+      '.v-intl .ixlg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }',
+      '.v-intl .ixc { display: grid; gap: 10px; padding: 14px 16px 12px; background: var(--pn); border: 1px solid var(--ln); border-radius: 3px; color: inherit; } .v-intl .ixc:hover { border-color: var(--ln2); background: var(--pn2); }',
+      '.v-intl .ixc .hd { display: flex; align-items: baseline; gap: 10px; } .v-intl .ixc .h { font: 600 20px/1.1 var(--sans); letter-spacing: -.01em; } .v-intl .ixc .s { font: 11px var(--mono); color: var(--mu); } .v-intl .ixc .hd .s { margin-left: auto; }',
+      '.v-intl .ixc .bar { display: block; height: 3px; background: var(--track); border-radius: 2px; overflow: hidden; } .v-intl .ixc .bar i { display: block; height: 100%; background: var(--am); opacity: .8; }',
+      '.v-intl .ixc .in { margin: 2px 0; }',
       '.v-intl .ixw { width: 120px; height: 12px; display: block; } .v-intl .ixw .z { stroke: var(--mu); stroke-width: .6; vector-effect: non-scaling-stroke; } .v-intl .ixw .r { stroke: var(--amt); stroke-width: 2; vector-effect: non-scaling-stroke; } .v-intl .ixw .d { fill: var(--tx); }',
-      W + ' .ggr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }',
-      W + ' .gcd { --tca: var(--ln2); --tch: var(--ln2); background: var(--pn); border: 1px solid var(--ln); border-radius: 3px; padding: 11px 14px; cursor: pointer; position: relative; overflow: hidden; min-width: 0; }',
-      W + ' .gcd::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--tca) 0 50%, var(--tch) 50% 100%); opacity: .85; }',
-      W + ' .gcd:hover { border-color: var(--ln2); background: var(--pn2); }',
-      W + ' .gch { display: flex; font: 600 var(--t-lab) var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mu); margin-bottom: 6px; } ' + W + ' .gch .r { margin-left: auto; }',
-      W + ' .gcd .tr { display: flex; align-items: center; gap: 8px; padding: 4px 0; min-width: 0; } ' + W + ' .gcd .tr .tnm { min-width: 0; flex: 1; } ' + W + ' .gcd .tr .tnm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
-      W + ' .gcd .sc { font: 600 21px/1 var(--mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; } ' + W + ' .gcd .tr.lo .sc, ' + W + ' .gcd .tr.lo .tnm span { color: var(--mu); }',
-      W + ' .gcd .tp { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ln); min-width: 0; white-space: nowrap; }',
-      W + ' .gcd .tp .pl { font-weight: 550; font-size: 12.5px; color: var(--tx); } ' + W + ' .gcd .tp .s { font: 11px var(--mono); color: var(--mu); overflow: hidden; text-overflow: ellipsis; }',
-      W + ' .upl { display: grid; } ' + W + ' .upr { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--ln); color: inherit; }',
-      W + ' .upr:hover { background: var(--pn2); } ' + W + ' .upr .tt { font: 12px var(--mono); color: var(--tx2); } ' + W + ' .upr .m { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; } ' + W + ' .upr .m i { font: 11px var(--mono); color: var(--mu); font-style: normal; }',
-      W + ' .upr .phs { font: 10px var(--mono); color: var(--mu); text-transform: uppercase; letter-spacing: .08em; }',
+      /* round 6: game cards = the NBA Today card (views/today.js .gc / .tmr), scoped here */
+      W + ' .ixgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 10px; align-items: start; }',
+      W + ' .ixgc { display: block; border: 1px solid var(--ln); background: var(--pn); cursor: pointer; transition: border-color .12s; color: var(--tx); min-width: 0; }',
+      W + ' .ixgc:hover { border-color: var(--amln); }',
+      W + ' .ixgc .gch { display: flex; align-items: center; gap: 8px; font: 10.5px/1 var(--mono); color: var(--mu); padding: 9px 12px 7px; letter-spacing: .04em; } ' + W + ' .ixgc .gch .sp1 { flex: 1; }',
+      W + ' .tmr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; align-items: center; gap: 0 9px; height: 36px; padding: 0 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 17%, transparent) 0%, color-mix(in srgb, var(--tc) 4%, transparent) 55%, transparent 80%); }',
+      'html[data-theme="paper"] ' + W + ' .tmr { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 13%, transparent) 0%, color-mix(in srgb, var(--tc) 3%, transparent) 55%, transparent 80%); }',
+      W + ' .tmr + .tmr { margin-top: 2px; }',
+      W + ' .tmr .nm { font: 600 14px/1.1 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+      W + ' .tmr .rec { font: 10.5px/1 var(--mono); color: var(--mu); font-variant-numeric: tabular-nums; }',
+      W + ' .tmr .pc { font: 600 14px/1 var(--mono); text-align: right; color: var(--mu); font-variant-numeric: tabular-nums; min-width: 3.2em; } ' + W + ' .tmr .pc.fav { color: var(--tx); }',
+      W + ' .tmr .sc { font: 650 17px/1 var(--mono); text-align: right; color: var(--mu); font-variant-numeric: tabular-nums; min-width: 2.2em; } ' + W + ' .tmr.w .sc { color: var(--tx); } ' + W + ' .tmr.lo .nm { color: var(--tx2); }',
+      W + ' .ixgc .ln { display: flex; gap: 8px; padding: 8px 12px 9px; font: 10px/1 var(--mono); letter-spacing: .08em; color: var(--mu); text-transform: uppercase; }',
+      W + ' .ixgc .flow { display: block; width: calc(100% - 24px); height: 22px; margin: 7px 12px 0; }',
+      W + ' .ixgc .tp { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 12px 9px; border-top: 1px solid var(--ln); min-width: 0; white-space: nowrap; }',
+      W + ' .ixgc .tp .pl { font-weight: 550; font-size: 12.5px; color: var(--tx); } ' + W + ' .ixgc .tp .s { font: 10.5px var(--mono); color: var(--mu); overflow: hidden; text-overflow: ellipsis; }',
+      /* league strip (the NBA Today ladder) */
+      W + ' .ixl { position: relative; margin: 6px 0 4px; }',
+      W + ' .ixl .bd { position: absolute; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--dn) 55%, transparent), color-mix(in srgb, var(--dn) 12%, transparent) 46%, color-mix(in srgb, var(--up) 12%, transparent) 54%, color-mix(in srgb, var(--up) 55%, transparent)); }',
+      W + ' .ixl .tk { position: absolute; transform: translateX(-50%); display: grid; place-items: center; font: 600 9.5px/1 var(--mono); color: var(--tx2); letter-spacing: .04em; pointer-events: none; } ' + W + ' .ixl .tk.z { color: var(--tx); }',
+      W + ' .ixl .st { position: absolute; width: 1px; margin-left: -.5px; background: color-mix(in srgb, var(--tc) 60%, var(--mu)); opacity: .7; }',
+      W + ' .ixl .mk { position: absolute; display: block; line-height: 0; border-radius: 50%; transition: transform .12s; } ' + W + ' .ixl .mk:hover, ' + W + ' .ixl .mk:focus-visible { transform: scale(1.18); z-index: 3; }',
+      W + ' .ixl .mk .ixm { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tc, var(--ln2)) 70%, var(--pn)); }',
+      /* tables: the NBA standings wash on identity cells (rows carry --tc from the per-league style) */
+      W + ' table.grid tbody td.tc { background: color-mix(in srgb, var(--tc, transparent) var(--tw, 12%), var(--bg)); }',
+      W + ' table.grid tbody td.tcf { background: linear-gradient(90deg, color-mix(in srgb, var(--tc, transparent) var(--tw, 12%), transparent), transparent); }',
+      'html[data-theme="paper"] ' + W + ' table.grid tbody td:is(.tc, .tcf) { --tw: 8%; }',
+      W + ' table.grid tbody td.tc:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tc, transparent) 80%, transparent); }',
+      W + ' table.grid tbody tr:hover td:is(.tc, .tcf) { --tw: 20%; }',
+      W + ' .sd { font: 600 12px var(--mono); color: var(--mu); }',
+      W + ' .ixrr { position: relative; display: block; height: 12px; min-width: 110px; } ' + W + ' .ixrr i { position: absolute; top: 0; bottom: 0; } ' + W + ' .ixrr .z { left: 50%; width: 1px; background: var(--mu); opacity: .6; }',
+      W + ' .ixrr .rg { top: 4px; bottom: 4px; border-radius: 2px; background: color-mix(in srgb, var(--up) 45%, transparent); } ' + W + ' .ixrr .rg.dn { background: color-mix(in srgb, var(--dn) 45%, transparent); }',
+      W + ' .ixrr .d { width: 7px; height: 7px; top: 2.5px; margin-left: -3.5px; border-radius: 50%; background: var(--tx); }',
+      /* form strips in tables: wins bright, losses recede (as on the NBA standings) */
+      W + ' td .fs.sm > .w { background: color-mix(in srgb, var(--up) 70%, transparent); } ' + W + ' td .fs.sm > .l { background: color-mix(in srgb, var(--dn) 40%, var(--track)); }',
+      W + ' td .rk, ' + W + ' td .rk.up, ' + W + ' td .rk.dn { color: var(--tx2); opacity: .75; margin-left: 4px; }',
       W + ' .ctl { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; }',
       W + ' .sel { display: inline-flex; align-items: center; gap: 8px; font: 600 var(--t-lab) var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mu); }',
       W + ' .sel select { font: 13px var(--sans); color: var(--tx); background: var(--pn); border: 1px solid var(--ctl); border-radius: 3px; padding: 6px 8px; text-transform: none; letter-spacing: 0; max-width: 260px; }',
-      W + ' .ixrbs { display: grid; gap: 4px; max-width: 720px; } ' + W + ' .ixrb { display: grid; grid-template-columns: 70px minmax(0, 1fr) 54px; align-items: center; gap: 10px; font: 12px var(--mono); color: var(--tx2); }',
-      W + ' .ixrb .tr { position: relative; height: 14px; background: var(--track); border-radius: 2px; } ' + W + ' .ixrb .tr i { position: absolute; top: 0; bottom: 0; } ' + W + ' .ixrb .z { width: 1px; background: var(--mu); }',
-      W + ' .ixrb .rg { top: 4px; bottom: 4px; background: color-mix(in srgb, var(--am) 45%, transparent); border-radius: 2px; } ' + W + ' .ixrb .d { width: 8px; height: 8px; top: 3px; margin-left: -4px; border-radius: 50%; background: var(--tx2); }',
-      W + ' .ixrb.c .d { background: var(--am); } ' + W + ' .ixrb.p .d { background: transparent; border: 1.5px solid var(--mu); box-sizing: border-box; } ' + W + ' .ixrb .v { text-align: right; color: var(--tx); } ' + W + ' .ixrb.c .l { color: var(--amt); font-weight: 600; }',
+      W + ' .ixrbs { display: grid; gap: 2px; } ' + W + ' .ixrb { display: grid; grid-template-columns: 62px minmax(0, 1fr) 46px; align-items: center; gap: 12px; min-height: 22px; font: 11.5px var(--mono); color: var(--mu); }',
+      W + ' .ixrb .tr { position: relative; height: 14px; } ' + W + ' .ixrb .tr::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--ln2); } ' + W + ' .ixrb .tr i { position: absolute; top: 0; bottom: 0; } ' + W + ' .ixrb .z { width: 1px; background: var(--mu); opacity: .6; }',
+      W + ' .ixrb .rg { top: 4px; bottom: 4px; background: color-mix(in srgb, var(--tx2) 22%, transparent); border-radius: 2px; } ' + W + ' .ixrb.c .rg { background: color-mix(in srgb, var(--am) 30%, transparent); } ' + W + ' .ixrb .d { width: 7px; height: 7px; top: 3.5px; margin-left: -3.5px; border-radius: 50%; background: var(--tx2); }',
+      W + ' .ixrb.c .d { width: 11px; height: 11px; top: 1.5px; margin-left: -5.5px; background: var(--am); box-shadow: 0 0 0 2px var(--pn); } ' + W + ' .ixrb.p .d { background: transparent; border: 1.5px solid var(--mu); box-sizing: border-box; } ' + W + ' .ixrb .v { text-align: right; color: var(--tx2); font-variant-numeric: tabular-nums; } ' + W + ' .ixrb.c .l { color: var(--amt); font-weight: 600; } ' + W + ' .ixrb.c .v { color: var(--tx); font-weight: 600; }',
+      /* team page: four factors (NBA dot strips), form splits, next games */
+      W + ' .ffx { font: 11px/1.6 var(--mono); color: var(--mu); margin-top: 10px; display: flex; gap: 4px 16px; flex-wrap: wrap; } ' + W + ' .ffx b { color: var(--tx); font-weight: 600; }',
+      W + ' .ixff h3 { margin: 14px 0 2px; font: 700 var(--t-lab) var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--mu); display: flex; justify-content: space-between; } ' + W + ' .ixff h3:first-child { margin-top: 0; } ' + W + ' .ixff h3 span { font-weight: 500; letter-spacing: .06em; text-transform: none; }',
+      W + ' .ixfr { display: grid; grid-template-columns: minmax(0, 132px) minmax(60px, 1fr) 42px 46px; gap: 12px; align-items: center; min-height: 34px; border-top: 1px solid var(--ln); }',
+      W + ' .ixfr .l { font-size: 13px; line-height: 1.15; min-width: 0; } ' + W + ' .ixfr .l small { display: block; font: 10px var(--mono); color: var(--mu); margin-top: 2px; } ' + W + ' .ixfr .v { font: 600 13px var(--mono); text-align: right; font-variant-numeric: tabular-nums; } ' + W + ' .ixfr .r .rk { margin: 0; font-size: 11px; }',
+      W + ' .ixfr .ixsx { position: relative; height: 20px; } ' + W + ' .ixfr .ixsx::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--ln2); }',
+      W + ' .ixfr .ixsx i { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--mu); opacity: .38; } ' + W + ' .ixfr .ixsx u { position: absolute; top: 3px; bottom: 3px; width: 1px; background: var(--tx2); opacity: .55; }',
+      W + ' .ixfr .ixsx b { position: absolute; top: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: var(--am); box-shadow: 0 0 0 2px var(--pn), 0 0 0 3px var(--am); z-index: 2; }',
+      W + ' .ixfr .ixsx b.up { background: var(--up); box-shadow: 0 0 0 2px var(--pn), 0 0 0 3px var(--up); } ' + W + ' .ixfr .ixsx b.dn { background: var(--dn); box-shadow: 0 0 0 2px var(--pn), 0 0 0 3px var(--dn); }',
+      W + ' #ixmg { margin-top: 12px; }',
+      W + ' .ixnx { display: grid; } ' + W + ' .nxr { display: grid; grid-template-columns: 74px 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--ln); color: inherit; padding: 0 4px; } ' + W + ' .nxr:hover { background: var(--pn2); }',
+      W + ' .nxr .dt { font: 600 12px/1.2 var(--mono); color: var(--tx); display: grid; } ' + W + ' .nxr .dt small { font: 10.5px var(--mono); color: var(--mu); font-weight: 400; } ' + W + ' .nxr .tnm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' + W + ' .nxr .orv { font: 600 12.5px var(--mono); text-align: right; white-space: nowrap; }',
+      W + ' .nxr .orv .rk { margin-left: 4px; color: var(--tx2); opacity: .75; }',
       W + ' .tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 18px; }',
       W + ' .tpr { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--ln); cursor: pointer; }',
       W + ' .tpr:hover { background: var(--pn2); } ' + W + ' .tpr .nm { display: grid; min-width: 0; } ' + W + ' .tpr .nm .pl { color: var(--tx); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' + W + ' .tpr .nm small { font: 11px var(--mono); color: var(--mu); } ' + W + ' .tpr .v { font: 600 15px var(--mono); }',
@@ -666,11 +841,15 @@
       W + ' .pf { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--ln); cursor: pointer; } ' + W + ' .pf:hover { background: var(--pn2); } ' + W + ' .pf .nm { display: grid; min-width: 0; } ' + W + ' .pf .nm .pl { color: var(--tx); font-weight: 550; } ' + W + ' .pf small { font: 11px var(--mono); color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
       W + ' .cth { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; } ' + W + ' .cth .s { font: 11px var(--mono); color: var(--mu); margin-left: auto; }',
       W + ' .uph { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } ' + W + ' .uph h3 { margin: 0; font: 600 17px var(--sans); } ' + W + ' .uph a.nm { color: var(--tx); }',
+      V + ' .ixt .snm { display: none; }',
       '@media (max-width: 760px) {',
+      '  ' + V + ' .ixt .fnm { display: none; } ' + V + ' .ixt .snm { display: inline; }',
+      '  ' + W + ' table.grid :is(th, td):is([data-k="f5"], [data-k="rng"], [data-k="net"], [data-k="lo"]) { display: none; }',
       '  ' + W + ' .gh { grid-template-columns: 1fr; gap: 10px; padding: 14px; } ' + W + ' .gh .sd.r { flex-direction: row; text-align: left; } ' + W + ' .gh .sd.r .big { margin-left: auto; margin-right: 0; } ' + W + ' .gh .mid { order: 3; } ' + W + ' .gh .big { font-size: 34px; }',
       '  ' + W + ' .vsh, ' + W + ' .vsr { grid-template-columns: 72px minmax(0, 1fr) 72px; }',
-      '  ' + W + ' .upr { grid-template-columns: 54px minmax(0, 1fr); } ' + W + ' .upr .phs { display: none; }',
       '  ' + W + ' .ixrb { grid-template-columns: 58px minmax(0, 1fr) 46px; }',
+      '  ' + W + ' .ixgs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } ' + W + ' .ixgc .gch { padding: 8px 8px 6px; } ' + W + ' .ixgc .tmr { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 0 6px; padding: 0 8px; height: 32px; } ' + W + ' .ixgc .tmr .rec { display: none; }',
+      '  ' + W + ' .ixgc .tp { display: none; } ' + W + ' .ixgc .flow { width: calc(100% - 16px); margin: 6px 8px 8px; } ' + W + ' .ixgc .tmr .pc { min-width: 0; } ' + W + ' .ixgc .ln { padding: 7px 8px 8px; }',
       '  ' + V + ' table.grid :is(th, td):is([data-k="home"], [data-k="road"], [data-k="off"], [data-k="def"], [data-k="stl"], [data-k="blk"], [data-k="usg"], [data-k="pace"], [data-k="ph"], [data-k="pri"], [data-k="lo"], [data-k="bmin"], [data-k="clubs"], [data-k="last"], [data-k="src"], [data-k="range"]) { display: none; }',
       '}'
     ].join('\n');

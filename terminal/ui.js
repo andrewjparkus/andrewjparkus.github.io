@@ -572,10 +572,11 @@
       '<linearGradient id="omb' + uid + '" x1="0" y1="1" x2="1" y2="0"><stop offset="0" style="stop-color:var(--dn);stop-opacity:.08"/><stop offset=".5" style="stop-color:var(--pn);stop-opacity:0"/><stop offset="1" style="stop-color:var(--up);stop-opacity:.09"/></linearGradient>' +
       '<clipPath id="omc' + uid + '"><rect x="' + x0 + '" y="' + y0 + '" width="' + (x1 - x0) + '" height="' + (y1 - y0) + '"/></clipPath></defs>';
     s += '<rect x="' + x0 + '" y="' + y0 + '" width="' + (x1 - x0) + '" height="' + (y1 - y0) + '" fill="url(#omb' + uid + ')"/>';
-    for (v = -Math.floor(xr); v <= xr; v += 1) if (v) s += '<line class="gl" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + y0 + '" y2="' + y1 + '" opacity="' + (v % 2 ? .45 : 1) + '"/>';
-    for (v = -Math.floor(yr); v <= yr; v += 1) if (v) s += '<line class="gl" x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" opacity="' + (v % 2 ? .45 : 1) + '"/>';
-    for (v = -Math.floor(xr / 2) * 2; v <= xr; v += 2) s += '<text class="tk" x="' + X(v).toFixed(1) + '" y="' + (y1 + 13) + '" text-anchor="middle">' + (v ? T.sg(v, 0) : '0') + '</text>';
-    for (v = -Math.floor(yr / 2) * 2; v <= yr; v += 2) s += '<text class="tk" x="' + (x0 - 7) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end">' + (v ? T.sg(v, 0) : '0') + '</text>';
+    var gs = Math.max(xr, yr) > 12 ? 2 : 1, ts = 2 * gs;   // wide spreads (G League) step the grid by 2 and the ticks by 4
+    for (v = -Math.floor(xr / gs) * gs; v <= xr; v += gs) if (v) s += '<line class="gl" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + y0 + '" y2="' + y1 + '" opacity="' + ((v / gs) % 2 ? .45 : 1) + '"/>';
+    for (v = -Math.floor(yr / gs) * gs; v <= yr; v += gs) if (v) s += '<line class="gl" x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" opacity="' + ((v / gs) % 2 ? .45 : 1) + '"/>';
+    for (v = -Math.floor(xr / ts) * ts; v <= xr; v += ts) s += '<text class="tk" x="' + X(v).toFixed(1) + '" y="' + (y1 + 13) + '" text-anchor="middle">' + (v ? T.sg(v, 0) : '0') + '</text>';
+    for (v = -Math.floor(yr / ts) * ts; v <= yr; v += ts) s += '<text class="tk" x="' + (x0 - 7) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end">' + (v ? T.sg(v, 0) : '0') + '</text>';
     s += '<g clip-path="url(#omc' + uid + ')">';
     [-12, -8, -4, 0, 4, 8, 12].forEach(function (c) { s += '<line class="' + (c ? 'iso' : 'iso0') + '" x1="' + X(c + yr) + '" y1="' + Y(-yr) + '" x2="' + X(c - yr) + '" y2="' + Y(yr) + '"/>'; });
     s += '</g>';
@@ -600,12 +601,13 @@
       boxes.push(best.b); p.lab = best.k;
     });
     P.slice().sort(function (a, b) { return (a.t.x + a.t.y) - (b.t.x + b.t.y); }).forEach(function (p) {
-      var t = p.t, l = T.LOGO[t.tri], col = T.color(t.tri), tip = t.tip || t.tri, tm = T.TM[t.tri], k = p.lab;
-      s += '<g class="mk" data-href="' + T.href('team', [t.tri]) + '" data-tip="' + esc(tip) + '" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')">' +
-        '<title>' + esc(tm ? tm.city + ' ' + tm.name : t.tri) + '</title>' +
+      /* optional per-point overrides (round 6, G League): key (T.LOGO key), col, href, label, name */
+      var t = p.t, key = t.key || t.tri, l = T.LOGO[key], col = t.col || T.color(t.tri), tip = t.tip || t.tri, tm = T.TM[t.tri], k = p.lab;
+      s += '<g class="mk" data-href="' + (t.href || T.href('team', [t.tri])) + '" data-tip="' + esc(tip) + '" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')">' +
+        '<title>' + esc(t.name || (tm ? tm.city + ' ' + tm.name : t.tri)) + '</title>' +
         '<circle r="' + R + '" fill="' + col + '" fill-opacity=".22" stroke="' + col + '" stroke-opacity=".75"/>' +
-        (l ? '<image href="' + T.lsrc(t.tri) + '" x="' + (-R + 3) + '" y="' + (-R + 3) + '" width="' + (2 * R - 6) + '" height="' + (2 * R - 6) + '"/>' : '') +
-        '<text x="' + k[0] + '" y="' + k[1] + '" text-anchor="' + k[2] + '">' + t.tri + '</text></g>';
+        (l ? '<image href="' + T.lsrc(key) + '" x="' + (-R + 3) + '" y="' + (-R + 3) + '" width="' + (2 * R - 6) + '" height="' + (2 * R - 6) + '"/>' : '') +
+        '<text x="' + k[0] + '" y="' + k[1] + '" text-anchor="' + k[2] + '">' + esc(t.label || t.tri) + '</text></g>';
     });
     return s + '</svg>';
   };

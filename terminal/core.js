@@ -653,7 +653,8 @@
   var NAVK = null;
   function drawNav(k) {
     var el = document.getElementById('nav'); if (!el || NAVK === k) return;
-    NAVK = k; el.setAttribute('aria-label', (T.LEAGUES.filter(function (l) { return l.k === k; })[0] || T.LEAGUES[0]).l + ' pages');
+    NAVK = k; if (STRIPK !== k) { STRIPK = k; strip(); }
+    el.setAttribute('aria-label', (T.LEAGUES.filter(function (l) { return l.k === k; })[0] || T.LEAGUES[0]).l + ' pages');
     el.innerHTML = T.navFor(k).map(function (n) { return '<a href="' + (n[2] || '#/' + n[0]) + '" data-code="' + n[0] + '">' + n[1] + '</a>'; }).join('');
   }
   T.setNav = function (k, code) { drawNav(k || 'nba'); setNav(code); };
@@ -1020,14 +1021,34 @@
 
   /* ---------- scores strip: last results day + next slate day, every cell links ----------
      day labels link to that day's scoreboard, 'All games ›' ends the row; ‹ › scroll it when it overflows (round 3) */
+  /* round 7 (7 Dec): the strip follows the league. T.stripSrc[k]() -> Promise of {label, tip, all, days: [{k: 'Final' | 'Next',
+     d, href, g: [{href, h, a, hs, as, x, hl, al}]}]} (h/a printed codes, hl/al logo html); the NBA builds its own row below. */
+  var STRIPK = 'nba', STRIPN = 0; T.stripSrc = {};
+  function cell(h, a, hs, as, x, hl, al) {
+    var done = hs != null, hw = done && hs > as;
+    return '<span class="lg2">' + (al != null ? al : T.logo(a, '', '')) + '</span><span class="' + (done && !hw ? 'w' : '') + '">' + T.esc(a) + '</span><span class="n' + (done && !hw ? ' w' : '') + '">' + (done ? as : '') + '</span>' +
+      '<span>' + (hl != null ? hl : T.logo(h, '', '')) + '</span><span class="' + (hw ? 'w' : '') + '">' + T.esc(h) + '</span><span class="n' + (hw ? ' w' : '') + '">' + (done ? hs : '') + '</span>' + (x ? '<span></span><span class="x">' + x + '</span>' : '');
+  }
+  function stripDraw(el, lab, tip, html, all) {
+    el.innerHTML = '<span class="slg" data-tip="' + T.esc(tip) + '">' + T.esc(lab) + '</span><div class="ss">' + html + '<a class="sall" href="' + all + '">All games ›</a></div><span class="sarw"><button type="button" class="sarr" data-d="-1" aria-label="Earlier games">‹</button><button type="button" class="sarr" data-d="1" aria-label="Later games">›</button></span>';
+    var ss = el.querySelector('.ss'); ss.addEventListener('scroll', stripEdges, { passive: true });
+    stripEdges();
+  }
   function strip() {
     var el = document.getElementById('strip'); if (!el) return;
+    var n = ++STRIPN, src = STRIPK !== 'nba' && T.stripSrc[STRIPK];
+    if (src) {
+      var st = document.getElementById('stale'); if (st) st.remove();   // the Desk-ahead note is about NBA box scores
+      Promise.resolve(src()).then(function (m) {
+        if (n !== STRIPN || !m) return;
+        stripDraw(el, m.label, m.tip, (m.days || []).map(function (d) {
+          return '<a class="sl" href="' + d.href + '">' + d.k + '<b>' + T.esc(T.day(d.d)) + '</b></a>' + d.g.map(function (g) { return '<a class="sg" href="' + g.href + '">' + cell(g.h, g.a, g.hs, g.as, g.x, g.hl, g.al) + '</a>'; }).join('');
+        }).join(''), m.all);
+      }, function () { });
+      return;
+    }
+    if (!H) return;
     var fin = H.finals || [], last = fin.length ? fin[fin.length - 1][0] : null, html = '';
-    var cell = function (h, a, hs, as, x) {
-      var done = hs != null, hw = done && hs > as;
-      return '<span class="lg2">' + T.logo(a, '', '') + '</span><span class="' + (done && !hw ? 'w' : '') + '">' + a + '</span><span class="n' + (done && !hw ? ' w' : '') + '">' + (done ? as : '') + '</span>' +
-        '<span>' + T.logo(h, '', '') + '</span><span class="' + (hw ? 'w' : '') + '">' + h + '</span><span class="n' + (hw ? ' w' : '') + '">' + (done ? hs : '') + '</span>' + (x ? '<span></span><span class="x">' + x + '</span>' : '');
-    };
     if (last) {
       html += '<a class="sl" href="' + T.href('games', [last]) + '">Final<b>' + T.esc(T.day(last)) + '</b></a>';
       fin.filter(function (f) { return f[0] === last; }).forEach(function (f) { var id = T.gidFor(f[0], f[1], f[2]); html += '<a class="sg" href="' + (id ? T.href('game', [id]) : T.href('games', [f[0]])) + '">' + cell(f[1], f[2], f[3], f[4]) + '</a>'; });
@@ -1037,9 +1058,8 @@
       html += '<a class="sl" href="' + T.href('games', [nd]) + '">Next<b>' + T.esc(T.day(nd)) + '</b></a>';
       sl.filter(function (x) { return x.g.date === nd; }).forEach(function (x) { html += '<a class="sg" href="' + T.href('game', [x.g.id]) + '">' + cell(x.g.home, x.g.away, null, null, T.tipET(x.g.utc) + (x.m != null ? ' · ' + T.esc(T.vegas.line(x.g.home, x.g.away, x.m)) : '')) + '</a>'; });
     }
-    el.innerHTML = '<div class="ss">' + html + '<a class="sall" href="#/games">All games ›</a></div><span class="sarw"><button type="button" class="sarr" data-d="-1" aria-label="Earlier games">‹</button><button type="button" class="sarr" data-d="1" aria-label="Later games">›</button></span>';
-    var ss = el.firstChild; ss.addEventListener('scroll', stripEdges, { passive: true });
-    stripEdges(); staleNote();
+    stripDraw(el, 'NBA', 'NBA scores: last results day and next slate', html, '#/games');
+    staleNote();
   }
   function stripEdges() {
     var el = document.getElementById('strip'), ss = el && el.querySelector('.ss'); if (!ss || !window.UI || !UI.edges) return;

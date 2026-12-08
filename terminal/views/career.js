@@ -31,6 +31,7 @@
     '.carx tr.cur td.sea { color: var(--tx); font-weight: 600; }',
     '.carx tr.ev td { height: auto; padding: 3px 10px 7px; border-bottom: 1px solid var(--ln); }',
     '.carx tr.ev:hover { background: none; }',
+    '.carx tr.po td { color: var(--mu); }',
     '.carx .evs { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 11px/1.45 var(--mono); color: var(--mu); white-space: normal; }',
     '.carx .evs span b { color: var(--tx2); font-weight: 500; }',
     '.carx .evs .dr b { color: var(--amt); }',
@@ -105,10 +106,15 @@
     s.forEach(function (r, i) {
       var y = sStart(r[1]);
       evYears.forEach(function (ey) { if (ey < y && !years[ey] && !done[ey]) html += evRow(ey); });
+      var po = null, sp = r[9];   /* box-filled seasons with playoffs: 6 regular-season values, then 6 playoff values */
+      if (sp) { po = r.slice(0, 3).concat(sp.slice(6)); r = r.slice(0, 3).concat(sp.slice(0, 6)); }
       var box = num(r[5]), cur = y === last && r[0] !== 'FIBA_NT';
       html += '<tr class="' + [box ? '' : 'oth', cur ? 'cur' : ''].join(' ').trim() + '"><td class="sea">' + esc(sLab(r[1])) + '</td><td><span class="lgt ' + esc(r[0]) + '">' + esc(lgName(r[0])) + '</span></td><td>' + teamCell(r[0], r[2]) + '</td>' +
         '<td class="n" data-k="gp">' + (num(r[3]) ? r[3] : D) + '</td><td class="n" data-k="mpg">' + (num(r[4]) ? T.fx(r[4], 1) : D) + '</td>' +
         '<td class="n" data-k="pts">' + (box ? T.fx(r[5], 1) : D) + '</td><td class="n" data-k="reb">' + (num(r[6]) ? T.fx(r[6], 1) : D) + '</td><td class="n" data-k="ast">' + (num(r[7]) ? T.fx(r[7], 1) : D) + '</td><td class="n" data-k="ts">' + (num(r[8]) ? T.fx(r[8], 1) : D) + '</td></tr>';
+      if (po) html += '<tr class="po"><td></td><td></td><td>Playoffs</td>' + [['gp', 3, 0], ['mpg', 4, 1], ['pts', 5, 1], ['reb', 6, 1], ['ast', 7, 1], ['ts', 8, 1]].map(function (c) {
+        var v = po[c[1]]; return '<td class="n" data-k="' + c[0] + '">' + (num(v) ? (c[2] ? T.fx(v, 1) : v) : D) + '</td>';
+      }).join('') + '</tr>';
       var nx = s[i + 1]; if (!nx || sStart(nx[1]) !== y) html += evRow(y);
     });
     evYears.forEach(function (ey) { if (!done[ey]) html += evRow(ey); });
@@ -292,7 +298,7 @@
       if (!el.isConnected) return;
       var s = p.s || [], c = p.c || [];
       var html = UI.section({ label: 'Career <i>· by season</i>', meta: UI.asof((meta.built || '').slice(0, 10) || T.meta.asof, 'built '), head: countLine(s),
-        body: s.length ? table(p) + '<p class="note cnote">College, G League and NBA rows have per-game numbers; other leagues show games and minutes only. Draft and G League moves sit under their season.</p>' : UI.empty('', 'No seasons on record.') });
+        body: s.length ? table(p) + '<p class="note cnote">College, G League and NBA rows have per-game numbers; other leagues have them where box files cover the season, and otherwise games and minutes. Where such a league season had playoffs, its line is the regular season and the playoffs sit under it. Draft and G League moves sit under their season.</p>' : UI.empty('', 'No seasons on record.') });
       if (bd) html += bandSection(bd);
       if (c.length) html += UI.section({ label: 'Rating by league <i>· each on its own scale</i>', meta: UI.asof(meta.curve_asof, 'curve as of '), head: chartHead(c),
         body: '<div class="tlw" id="cartl"></div><p class="note cnote">Points per 100 possessions against an average player in that league. The scales differ, so a college number and an NBA number are not comparable. Shaded band = uncertainty.</p>' });
