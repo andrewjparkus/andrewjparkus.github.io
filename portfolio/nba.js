@@ -20,28 +20,3 @@ document.addEventListener('click', async (event) => {
     button.hidden = false;
   }
 });
-
-// MVP odds chart: crosshair + tooltip for the nearest day.
-(() => {
-  const el = document.getElementById('mvp-data');
-  if (!el) return;
-  const { dates, series, box: [x0, x1, w] } = JSON.parse(el.textContent);
-  const plot = el.parentElement.querySelector('.mvp-plot');
-  const svg = plot.querySelector('svg'), cross = svg.querySelector('.cross'), tip = plot.querySelector('.mvp-tip');
-  const fmt = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const show = (event) => {
-    const r = svg.getBoundingClientRect(), vx = (event.clientX - r.left) * w / r.width;
-    const i = Math.max(0, Math.min(dates.length - 1, Math.round((vx - x0) / (x1 - x0) * (dates.length - 1))));
-    const cx = x0 + (x1 - x0) * i / (dates.length - 1);
-    cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
-    tip.innerHTML = `<b>Through ${fmt(dates[i])}</b>` + [...series].sort((a, b) => b.p[i] - a.p[i]).map((s) =>
-      `<div class="row"><span class="sw" style="background:${s.color}"></span>${s.name}<span>${(s.p[i] * 100).toFixed(1)}%</span></div>`).join('');
-    tip.hidden = false;
-    const px = cx * r.width / w, tw = tip.offsetWidth;
-    tip.style.left = `${px + 14 + tw > r.width ? px - 14 - tw : px + 14}px`;
-  };
-  const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
-  const hit = svg.querySelector('.hit');
-  hit.addEventListener('pointermove', show);
-  hit.addEventListener('pointerleave', hide);
-})();

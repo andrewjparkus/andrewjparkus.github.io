@@ -17,11 +17,11 @@
 .capturing .nba-table-wrap { overflow:visible; }
 .capturing .png-only { display:block; }
 
-.nba-table { width:100%; min-width:80rem; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
+.nba-table { width:100%; min-width:70rem; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
 .nba-table th, .nba-table td { padding:.5rem .36rem; white-space:nowrap; border-bottom:1px solid #e7e9e5; vertical-align:middle; text-align:center; }
 .nba-table thead th { color:#626963; font-size:.7rem; font-weight:600; letter-spacing:.05em; text-transform:uppercase; padding-block:.45rem; }
 .nba-table thead .groups th { color:#8a908b; font-size:.66rem; border-bottom:0; padding-bottom:0; text-align:left; }
-/* dividers: hairlines between columns, a dark rule between sections (Per game / Shooting / Efficiency / BPM) */
+/* dividers: hairlines between columns, a dark rule between sections (Role / Per game / Shooting / BPM) */
 .nba-table thead tr:last-child th { border-bottom:1px solid #8f968e; }
 .nba-table td, .nba-table thead tr:last-child th { border-right:1px solid #d3d7d1; }
 .nba-table .g-start, .nba-table td.stat.g-start { border-left:2px solid #6f766f; }
@@ -31,10 +31,6 @@
 /* stat columns: equal widths, centred; shaded cells keep hairline column rules */
 .nba-table .stat { width:3.2rem; min-width:3.2rem; color:#1f2320; }
 .nba-table td.stat { border-bottom:1px solid #fbfbfa; border-right:1px solid #c3c8c2; font-weight:500; }
-.nba-table .stat.shot { width:6.6rem; min-width:6.6rem; }
-.nba-table .split { display:inline-grid; grid-template-columns:2.3em 5.5em; column-gap:.3em; align-items:baseline; }
-.nba-table .split b { font-weight:600; text-align:right; }
-.nba-table .split .ma { text-align:left; color:#454b46; font-weight:400; }
 
 .nba-table .tier { width:1.9rem; padding:0; border-right:1px solid #e7e9e5; }
 .nba-table .tier span { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); color:#606760; font-size:.68rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
@@ -60,27 +56,3 @@
   .nba-table th.player { position:sticky; left:0; z-index:1; background:#fbfbfa; }
 }
 @media (max-width:540px) { .nba-head { align-items:start; flex-direction:column; gap:.35rem; } .nba-table { font-size:.82rem; } }
-
-/* MVP odds line chart */
-.mvp-chart { margin-top:.8rem; }
-.mvp-legend { display:flex; flex-wrap:wrap; gap:.4rem 1.3rem; margin:0 0 .5rem; padding:0; list-style:none; font-size:.84rem; color:#3a403c; }
-.mvp-legend li { display:flex; align-items:center; gap:.45rem; }
-.mvp-legend .sw { width:.85rem; height:3px; border-radius:2px; }
-.mvp-plot { position:relative; }
-.mvp-plot svg { display:block; width:100%; height:auto; font-family:'DM Sans', Arial, sans-serif; font-variant-numeric:tabular-nums; }
-.mvp-plot .grid { stroke:#e7e9e5; stroke-width:1; }
-.mvp-plot .grid.base { stroke:#8f968e; }
-.mvp-plot .ytick { fill:#7c827d; font-size:12px; text-anchor:end; }
-.mvp-plot .xtick { fill:#7c827d; font-size:12px; text-anchor:middle; }
-.mvp-plot .line { fill:none; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
-.mvp-plot .end { stroke:#fbfbfa; stroke-width:2; }
-.mvp-plot .endlab { fill:#1f2320; font-size:13px; font-weight:600; }
-.mvp-plot .endval { fill:#565c57; font-weight:400; }
-.mvp-plot .cross { stroke:#8f968e; stroke-width:1; }
-.mvp-plot .hit { fill:transparent; cursor:crosshair; }
-.mvp-tip { position:absolute; top:.4rem; pointer-events:none; background:#fff; border:1px solid #d9ddd8; border-radius:4px; padding:.45rem .6rem; font-size:.8rem; line-height:1.45; color:#1f2320; box-shadow:0 2px 6px rgba(0,0,0,.06); white-space:nowrap; font-variant-numeric:tabular-nums; }
-.mvp-tip b { display:block; font-weight:600; margin-bottom:.15rem; }
-.mvp-tip .row { display:flex; align-items:center; gap:.45rem; }
-.mvp-tip .row span:last-child { margin-left:auto; padding-left:1rem; }
-.mvp-tip .sw { width:.7rem; height:3px; border-radius:2px; }
-.capturing .mvp-chart { width:64rem; }
