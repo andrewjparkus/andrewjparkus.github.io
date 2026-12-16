@@ -1,0 +1,97 @@
+/* theme tokens: light is the original page; [data-theme] on <html> is set before paint by the inline head script */
+:root {
+  --bg:#fbfbfa; --ink:#1f2320; --ink-2:#414844; --ink-3:#4a504b; --team:#3a403c; --muted:#565c57; --head:#626963; --faint:#8a908b; --rank:#7c827d; --tier:#606760;
+  --rule:#d9ddd8; --hair:#e7e9e5; --col-rule:#d3d7d1; --stat-rule:#c3c8c2; --head-rule:#8f968e; --divider:#6f766f; --band:#9aa199;
+  --face:#e8eae6; --btn-border:#c9cec8; --hover:#172c3a; --focus:#365b73;
+}
+[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#121416; --ink:#e9ecea; --ink-2:#c4cac6; --ink-3:#aab1ac; --team:#d3d8d4; --muted:#9aa19c; --head:#9aa19c; --faint:#7d847f; --rank:#7d847f; --tier:#9aa19c;
+  --rule:#2e3336; --hair:#24282b; --col-rule:#2a2f32; --stat-rule:#121416; --head-rule:#5b6360; --divider:#6c746f; --band:#59615c;
+  --face:#2a2f32; --btn-border:#3a4044; --hover:#ffffff; --focus:#7fa6c2;
+}
+/* style.css colours this page uses, restated for dark */
+html[data-theme="dark"] { background:var(--bg); color:var(--ink); }
+[data-theme="dark"] .headline, [data-theme="dark"] a { color:var(--ink-2); }
+[data-theme="dark"] a { text-decoration-color:#5d645f; }
+[data-theme="dark"] a:hover, [data-theme="dark"] .site-tabs a:hover { color:var(--hover); }
+[data-theme="dark"] .site-tabs { border-bottom-color:var(--rule); }
+[data-theme="dark"] .site-tabs a { color:var(--muted); }
+[data-theme="dark"] .site-tabs a[aria-current="page"] { color:var(--ink); box-shadow:inset 0 -2px var(--ink-2); }
+[data-theme="dark"] a:focus-visible { outline-color:var(--focus); }
+
+.theme-btn { margin-left:auto; padding:.5rem 0 .55rem; font:400 .94rem/1.5 'DM Sans', Arial, sans-serif; color:#60655f; background:none; border:0; cursor:pointer; }
+[data-theme="dark"] .theme-btn { color:var(--muted); }
+.theme-btn::after { content:'Dark mode'; }
+[data-theme="dark"] .theme-btn::after { content:'Light mode'; }
+.theme-btn:hover { color:var(--hover); text-decoration:underline; text-underline-offset:.23em; }
+.theme-btn:focus-visible { outline:2px solid var(--focus); outline-offset:4px; }
+
+/* main hugs the widest table (no stretched Player column); note + footer wrap to it instead of widening it */
+.nba-page main { width:fit-content; max-width:calc(100% - 3rem); }
+.nba-note, .nba-source { contain:inline-size; }
+.nba-head { display:flex; align-items:end; justify-content:space-between; gap:2rem; margin-top:1.8rem; }
+.nba-head h1 { font-size:clamp(3rem,6vw,4.4rem); }
+.nba-date, .nba-note, .nba-source, .png-only { color:var(--muted); font-size:.875rem; }
+.nba-section { margin-top:3.2rem; }
+.nba-section-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding-bottom:.55rem; border-bottom:1px solid var(--rule); }
+.nba-section h2 { padding:0; border:0; }
+.png-only { display:none; }
+/* class picker inside the year board's heading: reads as heading text, dashed underline + chevron mark it as a control */
+.year-pick { field-sizing:content; appearance:none; font:inherit; color:inherit; letter-spacing:inherit; background:no-repeat right .15rem center / .7rem url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a908b' stroke-width='1.6'/%3E%3C/svg%3E"); border:0; border-bottom:1px dashed var(--faint); border-radius:0; padding:0 1.15rem .12rem 0; cursor:pointer; }
+.year-pick:hover { border-bottom-color:var(--ink-2); }
+.year-pick:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.capturing .year-pick { background-image:none; border-bottom:0; padding-right:0; }
+.png-btn { font:500 .8rem/1 'DM Sans', Arial, sans-serif; color:var(--ink-2); background:none; border:1px solid var(--btn-border); border-radius:4px; padding:.45rem .7rem; cursor:pointer; }
+.png-btn:hover { border-color:var(--ink-2); color:var(--hover); }
+.png-btn:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.nba-table-wrap { overflow-x:auto; margin-top:.6rem; border-bottom:1px solid var(--rule); }
+.nba-table-wrap:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+
+/* capture mode for PNG export: whole table, byline instead of the button */
+.nba-section.capturing { width:max-content; padding:1.4rem 1.6rem 1.6rem; margin-top:0; background:var(--bg); }
+.capturing .nba-table-wrap { overflow:visible; }
+.capturing .png-only { display:block; }
+
+.nba-table { width:100%; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
+.nba-table th, .nba-table td { padding:.5rem .36rem; white-space:nowrap; border-bottom:1px solid var(--hair); vertical-align:middle; text-align:center; }
+.nba-table thead th { color:var(--head); font-size:.7rem; font-weight:600; letter-spacing:.05em; text-transform:uppercase; padding-block:.45rem; }
+.nba-table thead .groups th { color:var(--faint); font-size:.66rem; border-bottom:0; padding-bottom:0; text-align:left; }
+/* dividers: hairlines between columns, a dark rule between sections (Role / Per game / Shooting / BPM) */
+.nba-table thead tr:last-child th { border-bottom:1px solid var(--head-rule); }
+.nba-table td, .nba-table thead tr:last-child th { border-right:1px solid var(--col-rule); }
+.nba-table .g-start, .nba-table td.stat.g-start { border-left:2px solid var(--divider); }
+.nba-table thead .groups th.g-start { padding-left:.6rem; border-left:2px solid var(--divider); }
+.nba-table thead tr:last-child th:last-child, .nba-table td:last-child { border-right:0; }
+
+/* stat columns: equal widths, centred; shaded cells keep hairline column rules; heat per theme from --hl / --hd */
+.nba-table .stat { width:3.2rem; min-width:3.2rem; color:var(--ink); }
+.nba-table td.stat { border-bottom:1px solid var(--bg); border-right:1px solid var(--stat-rule); font-weight:500; background:var(--hl); }
+[data-theme="dark"] .nba-table td.stat { background:var(--hd); }
+
+.nba-table .tier { width:1.9rem; padding:0; border-right:1px solid var(--hair); }
+.nba-table .tier span { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); color:var(--tier); font-size:.68rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
+.nba-table .rank { color:var(--rank); width:1.6rem; }
+.nba-table .band td, .nba-table .band th:not(.tier) { border-bottom:2px solid var(--band); }
+
+/* one Player width for all three boards (fits Shai Gilgeous-Alexander) so the tables line up */
+.nba-table th.player { width:15.5rem; text-align:left; font-weight:400; padding-block:.35rem; }
+.nba-table th.player a { display:flex; align-items:center; gap:.7rem; color:inherit; text-decoration:none; font-size:inherit; }
+.nba-table th.player a:hover .name { text-decoration:underline; text-underline-offset:.2em; }
+.face { position:relative; flex:none; width:2.8rem; height:2.8rem; border-radius:50%; overflow:hidden; background:var(--face); }
+.face img { position:absolute; left:50%; bottom:0; width:3.85rem; height:auto; max-width:none; transform:translateX(-50%); }
+.nba-table .name { color:var(--ink); font-weight:600; font-size:.93rem; }
+
+.nba-table td.age, .nba-table td.rec, .nba-table td.pos { color:var(--ink-3); }
+.nba-table td.team { font-weight:550; color:var(--team); }
+.nba-table td.team img { width:1.65rem; height:1.65rem; object-fit:contain; max-width:none; vertical-align:middle; margin-right:.45rem; }
+.logo-d, [data-theme="dark"] .logo-l { display:none; }
+[data-theme="dark"] .logo-d { display:inline; }
+
+.nba-note { margin:1.1rem 0 0; }
+.nba-source { margin-top:3.5rem; padding-top:1rem; border-top:1px solid var(--rule); line-height:1.5; }
+@media (max-width:760px) {
+  .nba-page main { max-width:calc(100% - 2rem); }
+  .nba-table th.player { position:sticky; left:0; z-index:1; background:var(--bg); }
+}
+@media (max-width:540px) { .nba-head { align-items:start; flex-direction:column; gap:.35rem; } .nba-table { font-size:.82rem; } }
