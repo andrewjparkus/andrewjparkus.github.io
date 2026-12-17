@@ -129,7 +129,7 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 /* Courses side by side, recital rep labels (2026-12-17) */
 .course-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 2rem; }
 .course-group li { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; }
-@media (max-width: 540px) { .course-list { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .course-list { grid-template-columns: 1fr; } }
 .hobby + .hobby { margin-top: 1.4rem; }
 .hobby > h3 { font: 550 1rem/1.5 'DM Sans', Arial, sans-serif; }
 .hobby .subroles { margin-top: .5rem; }
