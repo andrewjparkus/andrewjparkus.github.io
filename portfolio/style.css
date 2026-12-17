@@ -129,11 +129,21 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .hobby h4 { margin: 0; font: 550 1rem/1.5 'Hanken Grotesk', Arial, sans-serif; }
 .course-group li a { text-decoration: none; }
 .course-group li a:hover { text-decoration: underline; }
-.rep-term { margin: .55rem 0 .1rem; font-size: .875rem; font-weight: 550; letter-spacing: .05em; text-transform: uppercase; color: #565c57; }
-.rep-list { max-width: 32rem; margin: 0; color: #434a45; }
-.rep-list dt { margin-top: .35rem; color: #262927; }
-.rep-list dd { display: flex; justify-content: space-between; gap: 1rem; margin: .05rem 0 0 1rem; }
-.rep-list dd span:last-child { flex: none; font-size: .875rem; color: #565c57; font-variant-numeric: tabular-nums; }
 .bullets { margin: .3rem 0 0; padding-left: 1.1rem; color: #434a45; }
 .bullets li::marker { color: #7d8c80; }
-.rep + .rep { margin-top: .9rem; }
+.rep { width: 100%; max-width: 34rem; margin-top: .2rem; border-collapse: collapse; color: #434a45; }
+.rep th, .rep td { padding: .1rem 0; text-align: left; vertical-align: baseline; font-weight: 400; }
+.rep th[scope="row"] { width: 7.5rem; padding-right: 1rem; color: #262927; }
+.rep td:last-child { padding-left: 1rem; text-align: right; white-space: nowrap; font-size: .875rem; color: #565c57; font-variant-numeric: tabular-nums; }
+.rep .rep-term th { padding: .7rem 0 .15rem; font-size: .875rem; font-weight: 550; letter-spacing: .05em; text-transform: uppercase; color: #565c57; }
+.rep tbody:first-child .rep-term th { padding-top: .3rem; }
+.rep .rep-note td { padding: 0 0 .15rem; white-space: normal; font-size: .875rem; color: #565c57; text-align: left; }
+@media (max-width: 540px) {
+  .rep, .rep tbody { display: block; }
+  .rep tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; }
+  .rep th { grid-column: 1 / -1; }
+  .rep th[scope="row"] { width: auto; padding: .35rem 0 0; }
+  .rep th[scope="row"]:empty { display: none; }
+  .rep td:first-of-type { padding-left: .8rem; }
+  .rep .rep-note td { grid-column: 1 / -1; padding-left: .8rem; }
+}
