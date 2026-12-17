@@ -20,7 +20,7 @@ html[data-theme="dark"] { background:var(--bg); color:var(--ink); }
 [data-theme="dark"] .site-tabs a[aria-current="page"] { color:var(--ink); box-shadow:inset 0 -2px var(--ink-2); }
 [data-theme="dark"] a:focus-visible { outline-color:var(--focus); }
 
-.theme-btn { margin-left:auto; padding:.5rem 0 .55rem; font:400 .94rem/1.5 'DM Sans', Arial, sans-serif; color:#60655f; background:none; border:0; cursor:pointer; }
+.theme-btn { margin-left:auto; padding:.5rem 0 .55rem; font:400 .94rem/1.5 'Hanken Grotesk', Arial, sans-serif; color:#60655f; background:none; border:0; cursor:pointer; }
 [data-theme="dark"] .theme-btn { color:var(--muted); }
 .theme-btn::after { content:'Dark mode'; }
 [data-theme="dark"] .theme-btn::after { content:'Light mode'; }
@@ -42,7 +42,7 @@ html[data-theme="dark"] { background:var(--bg); color:var(--ink); }
 .year-pick:hover { border-bottom-color:var(--ink-2); }
 .year-pick:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 .capturing .year-pick { background-image:none; border-bottom:0; padding-right:0; }
-.png-btn { font:500 .8rem/1 'DM Sans', Arial, sans-serif; color:var(--ink-2); background:none; border:1px solid var(--btn-border); border-radius:4px; padding:.45rem .7rem; cursor:pointer; }
+.png-btn { font:500 .8rem/1 'Hanken Grotesk', Arial, sans-serif; color:var(--ink-2); background:none; border:1px solid var(--btn-border); border-radius:4px; padding:.45rem .7rem; cursor:pointer; }
 .png-btn:hover { border-color:var(--ink-2); color:var(--hover); }
 .png-btn:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .nba-table-wrap { overflow-x:auto; margin-top:.6rem; border-bottom:1px solid var(--rule); }
