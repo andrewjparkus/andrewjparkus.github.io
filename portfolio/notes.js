@@ -11,16 +11,16 @@ const mark = () => {
   if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - n.height / 3;
 };
 
-// Proofs are folded. A link to something inside one opens it, and printing opens them all.
+// Proofs, derivations and solutions are folded. A link to something inside one opens it, and printing opens them all.
 const reveal = hash => {
   const target = document.getElementById(hash.slice(1)), proof = target?.closest('details:not([open])');
   if (proof) { proof.open = true; target.scrollIntoView(); }
 };
 addEventListener('click', e => { const a = e.target.closest('a[href*="#"]'); if (a?.pathname === location.pathname) reveal(a.hash); });
 addEventListener('hashchange', () => reveal(location.hash));
-addEventListener('beforeprint', () => { for (const d of document.querySelectorAll('.proof')) d.open = true; });
+addEventListener('beforeprint', () => { for (const d of document.querySelectorAll('.prose details')) d.open = true; });
 
-// Reading progress, counted in words of text (formulas are left out). A folded proof counts once you pass it.
+// Reading progress, counted in words of text (formulas are left out). Folded text counts once you pass it.
 const texts = [], prose = document.querySelector('.prose');
 const walk = document.createTreeWalker(prose, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, n =>
   n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches('.katex, svg, .num') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
@@ -49,7 +49,8 @@ const progress = () => {
   pct.textContent = `${Math.floor(bar.value)}%`;
   words.textContent = `${read.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} words`;
 };
-const update = () => { mark(); progress(); };
+const top_ = document.querySelector('.top');
+const update = () => { mark(); progress(); top_.hidden = scrollY < innerHeight; };
 addEventListener('scroll', update, { passive: true });
 addEventListener('resize', update);
 addEventListener('toggle', update, true);

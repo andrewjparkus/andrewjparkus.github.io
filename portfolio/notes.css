@@ -81,13 +81,18 @@
 /* KaTeX draws the box over the formula, hence multiply */
 .katex .fbox { border-color: #d3bd98; background: #fdf6ec; mix-blend-mode: multiply; }
 :is(.theorem, .proposition, .example, .solution) .fbox { border-color: var(--ink); background: none; }
-:is(.solution, .remark) .label { font-weight: 400; font-style: italic; }
-/* Proofs are folded; the arrow is the browser's own */
-.proof { margin: .8rem 0; }
-.proof summary { width: fit-content; padding: .1rem .3rem .1rem 0; font-style: italic; cursor: pointer; }
-.proof summary::marker { color: #60655f; }
-.proof summary:hover { color: #365b73; }
-.proof[open]::after { content: ''; display: block; width: .6em; height: .6em; margin: -.4rem 0 0 auto; border: 1px solid #60655f; }
+.remark .label { font-weight: 400; font-style: italic; }
+/* Proofs, derivations and solutions are folded; the arrow is the browser's own */
+:is(.proof, .derivation) { margin: .8rem 0; }
+.prose summary { width: fit-content; padding: .1rem .3rem .1rem 0; font-style: italic; cursor: pointer; }
+.prose summary::marker { color: #60655f; }
+.prose summary:hover { color: #365b73; }
+:is(.proof, .derivation)[open]::after { content: ''; display: block; width: .6em; height: .6em; margin: -.4rem 0 0 auto; border: 1px solid #60655f; }
+
+/* Back to the top */
+.top { position: fixed; top: 1.25rem; right: max(1rem, 50% - 41rem); z-index: 2; padding: .3rem .6rem; border: 1px solid #cdd2cc; border-radius: 3px; background: #fbfbfa; color: #565c57; font: .875rem 'CMU Serif', 'Latin Modern Roman', Georgia, serif; text-decoration: none; }
+.top:hover { color: #172c3a; border-color: #8d958f; }
+.top[hidden] { display: none; }
 
 .prose figure { margin: 2rem 0; padding: .5rem 0; scroll-margin-top: 1.5rem; }
 .prose figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
@@ -102,9 +107,10 @@
 @media (max-width: 1000px) {
   .reader { grid-template-columns: minmax(0, 51rem); justify-content: center; }
   .contents { position: static; max-height: none; }
+  .eq:has(.tag) .katex-html { width: max-content; min-width: 100%; padding-right: 4rem; box-sizing: border-box; }  /* long equations scroll, number included */
 }
 @media print {
-  .site-tabs, .courses, .contents { display: none !important; }
+  .site-tabs, .courses, .contents, .top { display: none !important; }
   .reader { display: block; }
   .eq, figure, .theorem, .definition, .proposition { break-inside: avoid; }
 }
