@@ -17,7 +17,7 @@
 .png-btn { font:inherit; font-size:.875rem; line-height:1; color:var(--ink-2); background:none; border:1px solid var(--btn-border); border-radius:4px; padding:.45rem .7rem; cursor:pointer; }
 .png-btn:hover { border-color:var(--ink-2); color:var(--hover); }
 .png-btn:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-.nba-table-wrap { overflow-x:auto; margin-top:.6rem; border-bottom:1px solid var(--rule); }
+.nba-table-wrap { position:relative; overflow-x:auto; margin-top:.6rem; border-bottom:1px solid var(--rule); }
 .nba-table-wrap:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 
 /* capture mode for PNG export: whole table, byline instead of the button */
@@ -42,6 +42,12 @@
 
 .nba-table .tier { width:1.9rem; padding:0; border-right:1px solid var(--hair); }
 .nba-table .tier span { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); color:var(--tier); font-size:.75rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+.nba-table .move { width:2rem; min-width:2rem; padding-inline:.2rem; border-right:0; font-size:.8125rem; font-weight:700; }
+.move.up { color:#2c7a4b; } .move.down { color:#b23a3a; }
+.move.up::before, .move.down::before { content:""; display:inline-block; margin-right:.25rem; vertical-align:.08em; border:.27rem solid transparent; }
+.move.up::before { border-top:0; border-bottom:.45rem solid currentColor; }
+.move.down::before { border-bottom:0; border-top:.45rem solid currentColor; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .nba-table .rank { color:var(--rank); width:1.6rem; }
 .nba-table .band td, .nba-table .band th:not(.tier) { border-bottom:2px solid var(--band); }
 

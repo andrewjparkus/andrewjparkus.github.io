@@ -46,7 +46,7 @@ async function refreshApRank(name, url) {
     throw new Error('Complete AP poll unavailable');
   }
   const rank = ranks.find((row) => String(row.team.id) === '150' && row.current <= 25)?.current;
-  updateText(`[data-ap-rank="${name}"]`, rank ? `AP No. ${rank}` : 'AP NR');
+  updateText(`[data-ap-rank="${name}"]`, rank ? `AP #${rank}` : 'AP NR');
 }
 
 // On any failure the saved text in the page stays.
