@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Calendar — Andrew Park</title>
+  <link rel="icon" href="/portfolio/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/portfolio/style.css">
+  <style>
+:root{--surface:#fff;--ink:#262927;--muted:#5d645f;--line:#d9ddd8;--line-soft:#e8eae6;--bad:#d1121f}
+main{width:min(100% - 3rem,1370px);margin-top:clamp(2rem,4vh,3rem)} .site-tabs{margin-top:0} #tab-schedule{margin-top:1.6rem}
+#tab-schedule h1{font-size:1.65rem;letter-spacing:0}
+#tab-schedule .tab-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px}
+.btn,.input{font:inherit;font-size:15px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:7px 12px;cursor:pointer}
+.btn:hover,.input:hover{border-color:var(--muted)} .btn:focus-visible,.input:focus-visible{outline:2px solid #365b73;outline-offset:2px}
+
+#tab-schedule{--c-int:#d1121f;--c-class:#7420c4;--c-life:#067a34;--c-sport:#1d4ed8;--brk:#f3f4f1}
+#tab-schedule .tab-head{align-items:center}
+#tab-schedule .blk{margin-top:20px}
+@media (min-width:1220px){#tab-schedule .tab-head,#tab-schedule .blk{width:min(calc(100vw - 48px),1370px);margin-left:calc(50% - min(50vw - 24px,685px))}}
+#tab-schedule .mnav{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#tab-schedule .mnav select{font-size:17px;padding:5px 8px}
+#tab-schedule #schedule-sports{border-color:transparent;background:none;color:var(--muted)}
+#tab-schedule #schedule-sports:hover{color:var(--ink);text-decoration:underline;text-underline-offset:.23em}
+#tab-schedule .mnav .btn:disabled{opacity:.35;cursor:default}
+#tab-schedule .cal-wrap{overflow-x:auto;max-width:100%;background:var(--surface);border:1px solid var(--line)}
+#tab-schedule table.cal{border-collapse:collapse;width:100%;min-width:900px;table-layout:fixed}
+#tab-schedule .cal th{text-align:left;font-weight:400;padding:11px 12px 10px;border-bottom:1px solid var(--line)}
+#tab-schedule .cal th.dow{width:62px}
+#tab-schedule .cal th .rng{display:block;font-size:18px;color:var(--ink)}
+#tab-schedule .cal td{vertical-align:top;padding:8px 12px 10px;border-top:1px solid var(--line-soft);border-left:1px solid var(--line-soft);height:82px}
+#tab-schedule .cal tbody tr:first-child td{border-top:0}
+#tab-schedule .cal td.dow{border-left:0;white-space:nowrap;overflow-wrap:normal;font-size:15px;line-height:22px;color:var(--muted)}
+#tab-schedule .d{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+#tab-schedule .d .tag{font-size:13px;font-style:italic;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tab-schedule .d b{display:inline-block;font-weight:400;font-size:15px;line-height:22px;color:var(--muted)}
+#tab-schedule td.brk{background:var(--brk)}
+#tab-schedule td.today .d b{font-weight:700;color:var(--ink);box-shadow:inset 0 -2px var(--ink)}
+#tab-schedule td.past>*{opacity:.45}
+#tab-schedule ul.ev{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+#tab-schedule ul.ev li{display:flex;align-items:baseline;margin:0;min-width:0;font-size:15px;line-height:1.4}
+#tab-schedule ul.ev .t{flex:1;min-width:0}
+#tab-schedule ul.ev .tm{font-size:13.5px;font-weight:400;color:var(--muted);white-space:nowrap;padding-left:8px;-webkit-text-stroke:0}
+#tab-schedule ul.ev img{width:20px;height:20px;object-fit:contain;vertical-align:-5px;margin-right:4px}
+#tab-schedule .k-work,#tab-schedule .k-interview,#tab-schedule .k-maybe{color:var(--c-int)}
+#tab-schedule .k-maybe .t{font-style:italic;opacity:.7}
+#tab-schedule .k-course,#tab-schedule .k-grading,#tab-schedule .k-timecard,#tab-schedule .k-exam,#tab-schedule .k-final{color:var(--c-class)}
+#tab-schedule .k-piano,#tab-schedule .k-poker,#tab-schedule .k-life{color:var(--c-life)}
+#tab-schedule .k-work .t,#tab-schedule .k-course .t,#tab-schedule .k-interview .t,#tab-schedule .k-timecard .t,#tab-schedule .k-exam .t,#tab-schedule .k-final .t,#tab-schedule .k-travel .t,#tab-schedule .k-piano .t,#tab-schedule .k-poker .t,#tab-schedule .k-life .t,#tab-schedule li.home .t,#tab-schedule li.big .t{font-weight:700}
+#tab-schedule .k-exam .t,#tab-schedule .k-final .t,#tab-schedule li.big .t{font-size:17px}
+#tab-schedule .k-duke,#tab-schedule .k-mbb,#tab-schedule .k-mavs{color:var(--c-sport);-webkit-text-stroke:.3px}
+#tab-schedule .k-acad{color:var(--muted)}
+#tab-schedule .k-acad .t{font-style:italic}
+#tab-schedule .cals.nosport li.k-duke:not(.home),#tab-schedule .cals.nosport li.k-mbb:not(.home),#tab-schedule .cals.nosport li.k-mavs{display:none}
+@media (max-width:900px){#tab-schedule table.cal{min-width:1240px}}
+@media (max-width:640px){#tab-schedule .mnav select{font-size:16px}#tab-schedule #schedule-sports{order:1;padding-inline:4px}}
+#tab-schedule .tab-head,#tab-schedule .blk{width:auto;margin-left:0}
+@media (max-width:540px){.site-tabs{gap:.6rem;font-size:.875rem;flex-wrap:nowrap}}
+  </style>
+</head>
+<body>
+  <main>
+    <nav class="site-tabs" aria-label="Pages"><a href="/">Profile</a><a href="/portfolio/music.html">Music</a><a href="/portfolio/writing.html">Writing</a><a href="/portfolio/nba.html">NBA</a><a href="/portfolio/notes.html">Notes</a><a href="/calendar/" aria-current="page">Calendar</a></nav>
+    <section class="tab" id="tab-schedule" data-tab="schedule">
+  <div class="tab-head"><h1>Calendar</h1>
+    <div class="mnav">
+      <button type="button" class="btn" id="schedule-sports" aria-pressed="true">Hide sports</button>
+      <button type="button" class="btn" id="schedule-prev" aria-label="Previous four weeks">&larr;</button>
+      <select class="input" id="schedule-month" aria-label="Weeks"></select>
+      <button type="button" class="btn" id="schedule-next" aria-label="Next four weeks">&rarr;</button>
+    </div>
+  </div>
+  <div class="blk">
+    <div class="cals"></div>
+  </div>
+</section>
+  </main>
+  <script>
+var Dash={store:{get:function(k){try{return JSON.parse(localStorage.getItem('cal-'+k))}catch(e){return null}},set:function(k,v){try{localStorage.setItem('cal-'+k,JSON.stringify(v))}catch(e){}}},onTab:function(n,f){f(document.getElementById('tab-'+n))}};
+
+(function(){
+  var E={
+  12:{
+    19:[['life','Family Lunch','11 AM'],['mavs','Mavs vs. Bulls','8 PM']],
+    20:[['life','Philip Food','Dinner']],
+    21:[['life','Tristan/Brandon Hangout']],
+    22:[['mavs','Mavs @ Warriors','10:30 PM']],
+    23:[['life','Samson et Dalila, Met Opera','7:30 PM'],['mavs','Mavs @ Kings','10 PM']],
+    26:[['mavs','Mavs vs. Suns','8 PM']],
+    29:[['mavs','Mavs vs. Heat','8 PM']],
+  },
+  1:{
+    1:[['mavs','Mavs @ Rockets','8:30 PM']],
+    2:[['mavs','Mavs @ Hawks','7:30 PM']],
+    4:[['work','First Day of Work','','big'],['mavs','Mavs @ Pelicans','8 PM']],
+    7:[['mavs','Mavs vs. Blazers','8 PM']],
+    8:[['mavs','Mavs vs. Suns','9:30 PM']],
+    10:[['mavs','Mavs @ Grizzlies','6 PM']],
+    12:[['mavs','Mavs @ Grizzlies','8 PM']],
+    14:[['mavs','Mavs @ Pistons','7 PM']],
+    16:[['mavs','Mavs @ Knicks','7:30 PM']],
+    18:[['mavs','Mavs vs. Thunder','8 PM']],
+    19:[['mavs','Mavs vs. Hornets','8 PM']],
+    22:[['mavs','Mavs @ Pelicans','8 PM']],
+    23:[['mavs','Mavs vs. Cavs','8 PM']],
+    25:[['mavs','Mavs @ Bulls','8 PM']],
+    27:[['mavs','Mavs @ Raptors','7:30 PM']],
+    29:[['mavs','Mavs vs. Pistons','8 PM']],
+    31:[['mavs','Mavs vs. Rockets','8:30 PM']],
+  },
+  2:{
+    1:[],
+    2:[['mavs','Mavs vs. Raptors','8 PM']],
+    4:[['mavs','Mavs @ Nuggets','10 PM']],
+    6:[['mavs','Mavs vs. Jazz','3 PM']],
+    7:[['mavs','Mavs vs. Clippers','4:30 PM']],
+    9:[['mavs','Mavs vs. Spurs','8 PM']],
+    11:[['mavs','Mavs vs. Blazers','8 PM']],
+    13:[['mavs','Mavs @ Hornets','3 PM']],
+    15:[['mavs','Mavs vs. 76ers','2:30 PM']],
+    17:[['mavs','Mavs @ Magic','7 PM']],
+    25:[['mavs','Mavs @ Warriors','10 PM']],
+    26:[['mavs','Mavs @ Blazers','10 PM']],
+    28:[['mavs','Mavs vs. Lakers','3:30 PM']],
+  },
+  3:{
+    2:[['mavs','Mavs vs. Warriors','8 PM']],
+    4:[['mavs','Mavs vs. Knicks','9:30 PM']],
+    8:[['mavs','Mavs @ Thunder','9:30 PM']],
+    9:[['mavs','Mavs vs. Grizzlies','8 PM']],
+    11:[['mavs','Mavs vs. Wizards','8 PM']],
+    13:[['mavs','Mavs vs. Pelicans','8 PM']],
+    15:[['mavs','Mavs vs. Hawks','9:30 PM']],
+    17:[['mavs','Mavs @ Thunder','7:30 PM']],
+    19:[['mavs','Mavs @ Spurs','8 PM']],
+    21:[['mavs','Mavs @ Lakers','10 PM']],
+    22:[['mavs','Mavs @ Clippers','10:30 PM']],
+    24:[['mavs','Mavs @ Wolves','8 PM']],
+    26:[['mavs','Mavs vs. Pelicans','8 PM']],
+    28:[['mavs','Mavs @ Wizards','6 PM']],
+    29:[['mavs','Mavs @ Bucks','8 PM']],
+    31:[['mavs','Mavs vs. Nuggets','9:30 PM']],
+  },
+  4:{
+    2:[['mavs','Mavs vs. Kings','8 PM']],
+    4:[['mavs','Mavs vs. Wolves','3 PM']],
+    6:[['mavs','Mavs @ Lakers','10 PM']],
+    7:[['mavs','Mavs @ Blazers','10 PM']],
+    9:[['mavs','Mavs @ Kings','10 PM']],
+    11:[['mavs','Mavs vs. Grizzlies','8:30 PM']],
+  },
+  };
+  var BREAKS=[];
+  var END=new Date(2027,5,5), MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var LOGO={Mavs:'DAL','76ers':'PHI',Blazers:'POR',Bucks:'MIL',Bulls:'CHI',Cavs:'CLE',Celtics:'BOS',Clippers:'LAC',Grizzlies:'MEM',Hawks:'ATL',Heat:'MIA',Hornets:'CHA',Jazz:'UTAH',Kings:'SAC',Knicks:'NY',Lakers:'LAL',Magic:'ORL',Nets:'BKN',Nuggets:'DEN',Pacers:'IND',Pelicans:'NO',Pistons:'DET',Raptors:'TOR',Rockets:'HOU',Spurs:'SA',Suns:'PHX',Thunder:'OKC',Warriors:'GS',Wizards:'WSH',Wolves:'MIN'};
+  function logos(s){return s.split(' ').map(function(w){return (LOGO[w]?'<img src="logos/'+LOGO[w]+'.png" alt="">':'')+w}).join(' ')}
+  function nowET(){return new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}))}
+  Dash.onTab('schedule',function(root){
+    var now=nowET();
+    var n=now.getFullYear()*1e4+(now.getMonth()+1)*100+now.getDate();
+    var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+    var s0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    var day=function(o){return new Date(s0.getFullYear(),s0.getMonth(),s0.getDate()-s0.getDay()+o)};
+    var fmt=function(dt){return MN[dt.getMonth()]+' '+dt.getDate()};
+    var rng=function(a,b){return fmt(a)+'–'+(a.getMonth()===b.getMonth()?b.getDate():fmt(b))};
+    var brk=function(dt){return BREAKS.filter(function(x){return dt>=x[1]&&dt<=x[2]})[0]};
+    function cell(dt,first){
+      var m=dt.getMonth()+1, d=dt.getDate();
+      var v=dt.getFullYear()*1e4+m*100+d, cls=[];if(v<n)cls.push('past');if(v===n)cls.push('today');var bk=brk(dt);if(bk)cls.push('brk');
+      var tag=bk&&(first||+dt===+bk[1])?'<span class="tag">'+bk[0]+'</span>':'';
+      var h='<td class="'+cls.join(' ')+'"><div class="d"><b>'+d+'</b>'+tag+'</div><ul class="ev">';
+      ((E[m]||{})[d]||[]).forEach(function(e,i){
+        h+='<li class="k-'+e[0]+(e[3]?' '+e[3]:'')+'"><span class="t" title="'+esc(e[1]+(e[2]?' · '+e[2]:''))+'">'+(e[0]==='mavs'?logos(e[1]):esc(e[1]))+'</span>'+(e[2]?'<span class="tm">'+e[2]+'</span>':'')+'</li>';
+      });
+      return h+'</ul></td>';
+    }
+    var blocks=[];
+    for(var o=0;day(o)<=END;o+=7){var lb=blocks[blocks.length-1];if(lb&&lb.w.length<4)lb.w.push(o);else blocks.push({w:[o]})}
+    var cals=root.querySelector('#tab-schedule .cals'), sb=root.querySelector('#schedule-sports');
+    var sel=root.querySelector('#schedule-month'), prev=root.querySelector('#schedule-prev'), next=root.querySelector('#schedule-next'), cur=0;
+    sel.innerHTML=blocks.map(function(bl,i){return '<option value="'+i+'">'+fmt(day(bl.w[0]))+' – '+fmt(day(bl.w[bl.w.length-1]+6))+'</option>'}).join('');
+    function show(i){
+      cur=Math.max(0,Math.min(blocks.length-1,i));
+      var bl=blocks[cur], W=bl.w.length, o0=bl.w[0], t='<thead><tr><th class="dow"></th>';
+      bl.w.forEach(function(o){t+='<th'+(o===0?' class="now"':'')+'><span class="rng">'+rng(day(o),day(o+6))+'</span></th>'});
+      t+='</tr></thead><tbody>';
+      for(var r=0;r<7;r++){t+='<tr><td class="dow">'+DOW[r]+'</td>';for(var w2=0;w2<W;w2++)t+=cell(day(o0+7*w2+r),!w2&&!r);t+='</tr>'}
+      cals.innerHTML='<div class="cal-wrap"><table class="cal">'+t+'</tbody></table></div>';
+      sel.value=cur;prev.disabled=!cur;next.disabled=cur===blocks.length-1;
+    }
+    show(0);
+    sel.addEventListener('change',function(){show(+sel.value)});
+    prev.addEventListener('click',function(){show(cur-1)});
+    next.addEventListener('click',function(){show(cur+1)});
+    document.addEventListener('keydown',function(e){
+      if(root.hidden||e.altKey||e.ctrlKey||e.metaKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
+      if(e.key==='ArrowLeft')show(cur-1);else if(e.key==='ArrowRight')show(cur+1);
+    });
+    function sports(on){cals.classList.toggle('nosport',!on);sb.setAttribute('aria-pressed',on?'true':'false');sb.textContent=on?'Hide sports':'Show sports'}
+    sports(Dash.store.get('schedule-sports')!==false);
+    sb.addEventListener('click',function(){var on=cals.classList.contains('nosport');sports(on);Dash.store.set('schedule-sports',on)});
+  });
+})();
+  </script>
+</body>
+</html>
