@@ -24,6 +24,13 @@
 .contents a:hover { text-decoration: underline; }
 .contents a[aria-current] { color: #172c3a; font-weight: 700; }
 
+/* Reading progress, pinned above the contents */
+.progress { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; margin-bottom: .5rem; padding-bottom: .5rem; background: #fbfbfa; color: #60655f; font-size: .8125rem; }
+.progress progress { appearance: none; flex: 0 0 100%; height: 3px; margin-bottom: .4rem; border: 0; border-radius: 2px; background: #e2e6e1; overflow: hidden; }
+.progress ::-webkit-progress-bar { background: #e2e6e1; }
+.progress ::-webkit-progress-value { background: #365b73; }
+.progress ::-moz-progress-bar { background: #365b73; }
+
 /* Headings */
 .prose { font-size: 1.1875rem; line-height: 1.55; }
 .prose h1, .prose h2, .prose h3, .prose h4 { border: 0; padding: 0; font-family: inherit; font-weight: 700; line-height: 1.2; letter-spacing: 0; text-wrap: balance; scroll-margin-top: 1.5rem; }
