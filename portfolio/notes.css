@@ -1,22 +1,12 @@
 /* Notes page. Built from ~/Code/rome-kits/Personal/Career/math581-notes (edit notes.css there). */
 /* Computer Modern, the face KaTeX sets math in, so words and symbols match. */
-@font-face { font-family: 'CMU Serif'; src: url('notes/fonts/cmu-serif-regular.woff2') format('woff2'); font-display: swap; }
-@font-face { font-family: 'CMU Serif'; src: url('notes/fonts/cmu-serif-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'CMU Serif'; src: url('notes/fonts/cmu-serif-italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
 
-.notes-page { width: min(100% - 4rem, 70rem); margin-top: clamp(2rem, 4vh, 3rem); }
+.notes-page { margin-top: clamp(2rem, 4vh, 3rem); }
 .notes-page .site-tabs { margin-top: 0; }
-.reader { display: grid; grid-template-columns: 14.5rem minmax(0, 51rem); justify-content: space-between; gap: 3rem; margin-top: 2.2rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; }
-/* Switch between the two courses */
-.courses { display: flex; gap: 1.5rem; margin: 1.1rem 0 -.9rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; font-size: .9375rem; }
-.courses a { color: #565c57; text-decoration: none; }
-.courses a:hover { text-decoration: underline; }
-.courses a[aria-current] { color: #172c3a; font-weight: 700; }
-
+.reader { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2.5rem; margin-top: 2.2rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; }
 .num { font-variant-numeric: tabular-nums; color: #60655f; }
 
-/* KaTeX's cut is slightly heavier, so thicken the text to the same weight */
-.reader { -webkit-text-stroke: .18px; }
+/* style.css thickens the text slightly to match KaTeX's heavier cut; leave the math alone */
 .katex { -webkit-text-stroke: 0; }
 
 /* Contents */
@@ -27,6 +17,8 @@
 .contents > ol > li > a { color: #262927; }
 .contents ol ol { margin-left: 1.4rem; }
 .contents ol ol a { grid-template-columns: 1.9rem minmax(0, 1fr); font-size: .8125rem; }
+.contents .course { display: block; margin: 1.1rem 0 .4rem; color: #262927; font-weight: 700; }
+.contents .progress + .course { margin-top: .2rem; }
 .contents a:hover { text-decoration: underline; }
 .contents a[aria-current] { color: #172c3a; font-weight: 700; }
 
@@ -38,15 +30,21 @@
 .progress ::-moz-progress-bar { background: #365b73; }
 
 /* Headings */
-.prose { font-size: 1.1875rem; line-height: 1.55; }
+.prose { font-size: 1.0625rem; line-height: 1.55; }
 .prose h1, .prose h2, .prose h3, .prose h4 { border: 0; padding: 0; font-family: inherit; font-weight: 700; line-height: 1.2; letter-spacing: 0; text-wrap: balance; scroll-margin-top: 1.5rem; }
-.prose h1 { font-size: 2.6rem; }
+.prose h1 { font-size: 2.2rem; }
 .prose header p { margin-top: .8rem; color: #565c57; }
-.prose section { margin-top: 4.5rem; padding-top: 2rem; border-top: 1px solid #8d958f; }
-.prose header + section { margin-top: 2.2rem; }
-.prose h2 { margin: 0 0 .9rem; font-size: 2rem; }
-.prose h3 { margin: 3rem 0 .9rem; font-size: 1.5rem; }
-.prose h4 { margin: 2.1rem 0 .6rem; font-size: 1.1875rem; }
+.prose section { margin-top: 3.8rem; padding-top: 2rem; border-top: 1px solid #8d958f; }
+/* where each course starts */
+.prose .course { margin: 5.5rem 0 0; padding: 1.5rem 0 1.4rem; border: solid #262927; border-width: 5px 0; border-style: double none; text-align: center; scroll-margin-top: 1.5rem; }
+.prose header + .course { margin-top: 2.2rem; }
+.prose .course h2 { margin: .25rem 0; font-size: 2rem; }
+.prose .course p { margin: 0; color: #565c57; }
+.prose .course p:first-child { color: #262927; letter-spacing: .12em; }
+.prose .course + section { margin-top: 0; border-top: 0; }
+.prose h2 { margin: 0 0 .9rem; font-size: 1.6rem; }
+.prose h3 { margin: 3rem 0 .9rem; font-size: 1.25rem; }
+.prose h4 { margin: 1.9rem 0 .5rem; font-size: 1.0625rem; }
 .prose :is(h2, h3, h4) .num { margin-right: .7em; }
 
 /* Text */
@@ -90,13 +88,13 @@
 :is(.proof, .derivation)[open]::after { content: ''; display: block; width: .6em; height: .6em; margin: -.4rem 0 0 auto; border: 1px solid #60655f; }
 
 /* Back to the top */
-.top { position: fixed; top: 1.25rem; right: max(1rem, 50% - 41rem); z-index: 2; padding: .3rem .6rem; border: 1px solid #cdd2cc; border-radius: 3px; background: #fbfbfa; color: #565c57; font: .875rem 'CMU Serif', 'Latin Modern Roman', Georgia, serif; text-decoration: none; }
+.top { position: fixed; top: 1.25rem; right: max(1rem, 50% - 37rem); z-index: 2; padding: .3rem .6rem; border: 1px solid #cdd2cc; border-radius: 3px; background: #fbfbfa; color: #565c57; font: .875rem 'CMU Serif', 'Latin Modern Roman', Georgia, serif; text-decoration: none; }
 .top:hover { color: #172c3a; border-color: #8d958f; }
 .top[hidden] { display: none; }
 
 .prose figure { margin: 2rem 0; padding: .5rem 0; scroll-margin-top: 1.5rem; }
 .prose figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.prose figcaption { max-width: 36rem; margin: .8rem auto 0; font-size: 1.0625rem; line-height: 1.45; }
+.prose figcaption { max-width: 36rem; margin: .8rem auto 0; font-size: .9375rem; line-height: 1.45; }
 
 .table { margin: 1.2rem 0; overflow-x: auto; }
 .prose table { width: 100%; border-collapse: collapse; }
@@ -105,12 +103,13 @@
 .prose thead :is(th, td), .prose tbody:not(:last-child) tr:last-child td { border-bottom-color: #8d958f; }
 
 @media (max-width: 1000px) {
-  .reader { grid-template-columns: minmax(0, 51rem); justify-content: center; }
+  .reader { grid-template-columns: minmax(0, 1fr); }
   .contents { position: static; max-height: none; }
+  .contents ol ol { display: none; }
   .eq:has(.tag) .katex-html { width: max-content; min-width: 100%; padding-right: 4rem; box-sizing: border-box; }  /* long equations scroll, number included */
 }
 @media print {
-  .site-tabs, .courses, .contents, .top { display: none !important; }
+  .site-tabs, .contents, .top { display: none !important; }
   .reader { display: block; }
   .eq, figure, .theorem, .definition, .proposition { break-inside: avoid; }
 }

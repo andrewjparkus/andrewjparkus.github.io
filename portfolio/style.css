@@ -1,18 +1,18 @@
-@font-face { font-family: 'Newsreader'; src: url('newsreader.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
-@font-face { font-family: 'Newsreader'; src: url('newsreader-italic.woff2') format('woff2'); font-style: italic; font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Hanken Grotesk'; src: url('hanken-grotesk.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: 'Hanken Grotesk'; src: url('hanken-grotesk-italic.woff2') format('woff2'); font-style: italic; font-weight: 400 700; font-display: swap; }
-:root { --display-font: 'Newsreader', Georgia, serif; }
+/* Computer Modern everywhere, like the notes (2026-12-17). */
+@font-face { font-family: 'CMU Serif'; src: url('notes/fonts/cmu-serif-regular.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'CMU Serif'; src: url('notes/fonts/cmu-serif-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'CMU Serif'; src: url('notes/fonts/cmu-serif-italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
+:root { --display-font: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; }
 * { box-sizing: border-box; }
 html { background: #fbfbfa; color: #262927; }
-body { margin: 0; font: 400 1rem/1.5 'Hanken Grotesk', Arial, sans-serif; }
+body { margin: 0; font: 400 1.0625rem/1.45 var(--display-font); -webkit-text-stroke: .18px; }
 main { width: min(100% - 4rem, 62rem); margin: clamp(3.5rem, 7vh, 5.5rem) auto 4rem; }
 h1, h2, h3, p { margin: 0; }
 .profile-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2rem; align-items: center; }
 .contact-links { display: grid; justify-items: start; align-content: center; gap: .22rem; margin: 0; }
 .contact-links a { display: inline-flex; align-items: center; gap: .55rem; line-height: 1.5; }
 .contact-links img, .contact-links svg { display: block; width: .88rem; height: .88rem; object-fit: contain; flex: none; }
-h1 { font: 400 clamp(3rem, 6vw, 4.4rem)/1.02 var(--display-font); letter-spacing: -.035em; }
+h1 { font: 400 clamp(3rem, 6vw, 4.4rem)/1.02 var(--display-font); letter-spacing: -.02em; }
 .headline { margin-top: .8rem; color: #414844; }
 .profile-header > img { display: block; width: 7.25rem; height: auto; border-radius: 3px; }
 nav { display: flex; flex-wrap: wrap; gap: 1.3rem; margin-top: 1.1rem; }
@@ -23,12 +23,12 @@ small { font-size: .75em; }
 section { margin-top: 2.6rem; }
 h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem/1.2 var(--display-font); }
 .entry { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.05rem; }
-.entry h3 { font: 550 1rem/1.45 'Hanken Grotesk', Arial, sans-serif; }
+.entry h3 { font: 700 1.0625rem/1.45 var(--display-font); }
 .entry p { color: #565c57; }
-.entry .date { font-size: .875rem; white-space: nowrap; padding-top: .12rem; }
+.entry .date { font-size: .9375rem; white-space: nowrap; padding-top: .12rem; }
 .entry h3 a { color: inherit; font: inherit; text-decoration-thickness: 1px; }
-.blurb { margin-top: .35rem; max-width: 62ch; color: #434a45; font-size: 1rem; }
-.courses { margin-top: .45rem; color: #414844; font-size: 1rem; }
+.blurb { margin-top: .35rem; max-width: 62ch; color: #434a45; }
+.courses { margin-top: .45rem; color: #414844; }
 .courses summary { margin-left: var(--text-inset); width: fit-content; cursor: pointer; padding: .15rem 0; }
 .courses summary:focus-visible { outline: 2px solid #365b73; outline-offset: 3px; }
 .site-tabs { display: flex; gap: 1.6rem; margin: 1.85rem 0 0; border-bottom: 1px solid #d9ddd8; }
@@ -44,10 +44,10 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .course-list { margin-top: .7rem; padding: .1rem 1rem; background: #f3f4f1; }
 .course-group { padding: .8rem 0; }
 .course-group + .course-group { border-top: 1px solid #d9ddd8; }
-.course-group h3 { font: 550 1rem/1.5 'Hanken Grotesk', Arial, sans-serif; }
+.course-group h3 { font: 700 1.0625rem/1.5 var(--display-font); }
 .course-group ul { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1.5rem; padding: 0; margin: .55rem 0 0; }
 .course-group li { line-height: 1.35; }
-.course-group li span { display: block; margin-bottom: .1rem; font-size: .875rem; color: #5d675f; font-variant-numeric: tabular-nums; }
+.course-group li span { display: block; margin-bottom: .1rem; font-size: .9375rem; color: #5d675f; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .profile-section { grid-template-columns: minmax(0, 1fr); gap: .85rem; padding: 1.45rem 0; }
   .profile-section > h2 { font-size: 1.4rem; }
@@ -65,11 +65,11 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
   .entry .date { padding: 0; }
 }
 
-.location { margin-top: .2rem; color: #606760; font-size: 1rem; }
+.location { margin-top: .2rem; color: #606760; }
 .course-group h3 small { color: #626962; font-size: .875rem; font-weight: 400; margin-left: .5rem; }
 .course-group li strong { font-weight: 650; }
 
-.academic-details { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .22rem .85rem; margin: .5rem 0 0; font-size: .875rem; }
+.academic-details { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .22rem .85rem; margin: .5rem 0 0; font-size: .9375rem; }
 .academic-details dt { color: #626a65; }
 .academic-details dd, .academic-details ul { margin: 0; padding: 0; }
 .academic-details ul { list-style: none; }
@@ -79,17 +79,16 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .indented { padding-inline-start: var(--text-inset); }
 .resume-row + .resume-row { margin-top: 1.65rem; }
 .org-logo { width: 2.65rem; height: 2.65rem; justify-self: center; object-fit: contain; }
-.resume-row h3, .resume-row h4 { margin: 0; font: 550 1rem/1.5 'Hanken Grotesk', Arial, sans-serif; }
+.resume-row h3, .resume-row h4 { margin: 0; font: 700 1.0625rem/1.5 var(--display-font); }
 .resume-row h3 a, .resume-row h4 a { color: inherit; font: inherit; }
 .job-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .3rem 1rem; }
 .job-head p { color: #565c57; }
-.job-meta { flex: none; text-align: right; font-size: .875rem; color: #565c57; font-variant-numeric: tabular-nums; }
+.job-meta { flex: none; text-align: right; font-size: .9375rem; color: #565c57; font-variant-numeric: tabular-nums; }
 .job-meta span { display: block; }
 .subroles { margin: .65rem 0 0 .2rem; padding-left: 1rem; border-left: 1px solid #d2d8d3; }
 .subrole { position: relative; }
 .subrole + .subrole { margin-top: 1.05rem; }
 .subrole::before { content: ''; position: absolute; top: .57rem; left: -1.23rem; width: .4rem; height: .4rem; border-radius: 50%; background: #7d8c80; }
-.subrole h4 { font-size: 1rem; }
 @media (max-width: 540px) {
   .profile-section { --logo-column: 2.5rem; --logo-gap: .65rem; }
   .org-logo { width: 2.35rem; height: 2.35rem; }
@@ -109,41 +108,25 @@ h2 { padding-bottom: .55rem; border-bottom: 1px solid #d9ddd8; font: 400 1.65rem
 .course-list { margin: .75rem 0 0 var(--text-inset); padding: 0; background: none; display: grid; gap: 1.1rem; }
 .course-group { padding: 0; }
 .course-group + .course-group { border-top: 0; }
-.course-group h3 { padding-bottom: .35rem; margin-bottom: .45rem; border-bottom: 1px solid #e3e5e1; color: #414844; font-size: .875rem; }
+.course-group h3 { padding-bottom: .35rem; margin-bottom: .45rem; border-bottom: 1px solid #e3e5e1; color: #414844; }
 .course-group ul { display: block; margin: 0; }
 .course-group li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1rem; padding: .18rem 0; line-height: 1.45; }
-.course-group li span { margin: 0; font-size: .875rem; line-height: inherit; }
+.course-group li span { margin: 0; font-size: .9375rem; line-height: inherit; }
 @media (max-width: 540px) {
   .entry .date span { text-align: left; }
   .course-list { margin-left: 0; }
   .course-group li { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; }
 }
 
-/* Courses side by side, recital rep labels (2026-12-17) */
+/* Courses side by side (2026-12-17) */
 .course-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 2rem; }
 .course-group li { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; }
 @media (max-width: 860px) { .course-list { grid-template-columns: 1fr; } }
 .hobby + .hobby { margin-top: 1.4rem; }
-.hobby > h3 { font: 550 1rem/1.5 'Hanken Grotesk', Arial, sans-serif; }
+.hobby > h3 { font: 700 1.0625rem/1.5 var(--display-font); }
 .hobby .subroles { margin-top: .5rem; }
-.hobby h4 { margin: 0; font: 550 1rem/1.5 'Hanken Grotesk', Arial, sans-serif; }
+.hobby h4 { margin: 0; font: 700 1.0625rem/1.5 var(--display-font); }
 .course-group li a { text-decoration: none; }
 .course-group li a:hover { text-decoration: underline; }
 .bullets { margin: .3rem 0 0; padding-left: 1.1rem; color: #434a45; }
 .bullets li::marker { color: #7d8c80; }
-.rep { width: 100%; max-width: 34rem; margin-top: .2rem; border-collapse: collapse; color: #434a45; }
-.rep th, .rep td { padding: .1rem 0; text-align: left; vertical-align: baseline; font-weight: 400; }
-.rep th[scope="row"] { width: 7.5rem; padding-right: 1rem; color: #262927; }
-.rep td:last-child { padding-left: 1rem; text-align: right; white-space: nowrap; font-size: .875rem; color: #565c57; font-variant-numeric: tabular-nums; }
-.rep .rep-term th { padding: .7rem 0 .15rem; font-size: .875rem; font-weight: 550; letter-spacing: .05em; text-transform: uppercase; color: #565c57; }
-.rep tbody:first-child .rep-term th { padding-top: .3rem; }
-.rep .rep-note td { padding: 0 0 .15rem; white-space: normal; font-size: .875rem; color: #565c57; text-align: left; }
-@media (max-width: 540px) {
-  .rep, .rep tbody { display: block; }
-  .rep tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; }
-  .rep th { grid-column: 1 / -1; }
-  .rep th[scope="row"] { width: auto; padding: .35rem 0 0; }
-  .rep th[scope="row"]:empty { display: none; }
-  .rep td:first-of-type { padding-left: .8rem; }
-  .rep .rep-note td { grid-column: 1 / -1; padding-left: .8rem; }
-}

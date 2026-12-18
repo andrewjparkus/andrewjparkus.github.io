@@ -9,7 +9,7 @@ document.addEventListener('click', async (event) => {
   button.hidden = true;
   try {
     // includeQueryParams: headshot URLs differ only by query, and the default cache key drops it (every face came out the same)
-    const url = await htmlToImage.toPng(section, { pixelRatio: 2, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), cacheBust: true, includeQueryParams: true });
+    const url = await htmlToImage.toPng(section, { pixelRatio: 2, backgroundColor: '#fbfbfa', cacheBust: true, includeQueryParams: true });
     const link = Object.assign(document.createElement('a'), { href: url, download: `${button.dataset.file}-${new Date(date).toISOString().slice(0, 10)}.png` });
     link.click();
   } catch (error) {
@@ -20,19 +20,3 @@ document.addEventListener('click', async (event) => {
     button.hidden = false;
   }
 });
-
-// Theme toggle (nav): flips data-theme on <html> and remembers it; the head script applies it before paint.
-document.querySelector('.theme-btn')?.addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem('theme', theme);
-});
-
-// Year board: show the table for the picked class. Runs on load too, since browsers restore a <select> on reload/back.
-const yearPick = document.querySelector('.year-pick');
-const showYear = () => {
-  document.querySelectorAll('#year-board [data-year]').forEach((wrap) => { wrap.hidden = wrap.dataset.year !== yearPick.value; });
-  document.querySelector('#year-board .png-btn').dataset.file = `best-${yearPick.selectedOptions[0].text}-players`;
-};
-yearPick?.addEventListener('change', showYear);
-if (yearPick) showYear();
