@@ -11,7 +11,16 @@ const mark = () => {
   if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - n.height / 3;
 };
 
-// Reading progress, counted in words of text (formulas are left out).
+// Proofs are folded. A link to something inside one opens it, and printing opens them all.
+const reveal = hash => {
+  const target = document.getElementById(hash.slice(1)), proof = target?.closest('details:not([open])');
+  if (proof) { proof.open = true; target.scrollIntoView(); }
+};
+addEventListener('click', e => { const a = e.target.closest('a[href*="#"]'); if (a?.pathname === location.pathname) reveal(a.hash); });
+addEventListener('hashchange', () => reveal(location.hash));
+addEventListener('beforeprint', () => { for (const d of document.querySelectorAll('.proof')) d.open = true; });
+
+// Reading progress, counted in words of text (formulas are left out). A folded proof counts once you pass it.
 const texts = [], prose = document.querySelector('.prose');
 const walk = document.createTreeWalker(prose, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, n =>
   n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches('.katex, svg, .num') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
@@ -21,18 +30,19 @@ while (walk.nextNode()) {
   if (!n) continue;
   const range = document.createRange();
   range.selectNodeContents(walk.currentNode);
-  texts.push({ range, before: total, n });
+  texts.push({ range, before: total, n, proof: walk.currentNode.parentElement.closest('summary') ? null : walk.currentNode.parentElement.closest('details') });
   total += n;
 }
 const bar = document.querySelector('.progress progress'), pct = document.getElementById('pct'), words = document.getElementById('words');
+const rect = t => (t.proof && !t.proof.open ? t.proof : t.range).getBoundingClientRect();
 const progress = () => {
   // The reading line slides from the top of the window to the bottom, so the ends read 0 and 100.
   const y = innerHeight * Math.min(1, Math.max(0, scrollY / (document.documentElement.scrollHeight - innerHeight)));
   let lo = 0, hi = texts.length;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (texts[m].range.getBoundingClientRect().top < y) lo = m + 1; else hi = m; }
+  while (lo < hi) { const m = (lo + hi) >> 1; if (rect(texts[m]).top < y) lo = m + 1; else hi = m; }
   let read = 0;
   if (lo) {
-    const t = texts[lo - 1], r = t.range.getBoundingClientRect();
+    const t = texts[lo - 1], r = rect(t);
     read = t.before + Math.round(t.n * Math.min(1, (y - r.top) / r.height));
   }
   bar.value = 100 * read / total;
@@ -42,4 +52,6 @@ const progress = () => {
 const update = () => { mark(); progress(); };
 addEventListener('scroll', update, { passive: true });
 addEventListener('resize', update);
+addEventListener('toggle', update, true);
+reveal(location.hash);
 update();

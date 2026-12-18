@@ -6,7 +6,7 @@
 
 .notes-page { width: min(100% - 4rem, 70rem); margin-top: clamp(2rem, 4vh, 3rem); }
 .notes-page .site-tabs { margin-top: 0; }
-.reader { display: grid; grid-template-columns: 19.5rem minmax(0, 46rem); justify-content: space-between; gap: 3rem; margin-top: 2.2rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; }
+.reader { display: grid; grid-template-columns: 14.5rem minmax(0, 51rem); justify-content: space-between; gap: 3rem; margin-top: 2.2rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; }
 /* Switch between the two courses */
 .courses { display: flex; gap: 1.5rem; margin: 1.1rem 0 -.9rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; font-size: .9375rem; }
 .courses a { color: #565c57; text-decoration: none; }
@@ -20,13 +20,13 @@
 .katex { -webkit-text-stroke: 0; }
 
 /* Contents */
-.contents { display: block; position: sticky; top: 1.25rem; align-self: start; max-height: calc(100vh - 2.5rem); margin: 0; overflow-y: auto; scrollbar-width: thin; font-size: .9375rem; line-height: 1.25; }
+.contents { display: block; position: sticky; top: 1.25rem; align-self: start; max-height: calc(100vh - 2.5rem); margin: 0; overflow-y: auto; scrollbar-width: thin; font-size: .875rem; line-height: 1.25; }
 .contents ol { list-style: none; margin: 0; padding: 0; }
 .contents > ol > li { margin-bottom: .45rem; }
 .contents a { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); padding: .1rem 0; color: #565c57; text-decoration: none; }
 .contents > ol > li > a { color: #262927; }
 .contents ol ol { margin-left: 1.4rem; }
-.contents ol ol a { grid-template-columns: 2rem minmax(0, 1fr); font-size: .875rem; }
+.contents ol ol a { grid-template-columns: 1.9rem minmax(0, 1fr); font-size: .8125rem; }
 .contents a:hover { text-decoration: underline; }
 .contents a[aria-current] { color: #172c3a; font-weight: 700; }
 
@@ -81,8 +81,13 @@
 /* KaTeX draws the box over the formula, hence multiply */
 .katex .fbox { border-color: #d3bd98; background: #fdf6ec; mix-blend-mode: multiply; }
 :is(.theorem, .proposition, .example, .solution) .fbox { border-color: var(--ink); background: none; }
-:is(.proof, .solution, .remark) .label { font-weight: 400; font-style: italic; }
-.proof::after { content: ''; display: block; width: .6em; height: .6em; margin: -.4rem 0 0 auto; border: 1px solid #60655f; }
+:is(.solution, .remark) .label { font-weight: 400; font-style: italic; }
+/* Proofs are folded; the arrow is the browser's own */
+.proof { margin: .8rem 0; }
+.proof summary { width: fit-content; padding: .1rem .3rem .1rem 0; font-style: italic; cursor: pointer; }
+.proof summary::marker { color: #60655f; }
+.proof summary:hover { color: #365b73; }
+.proof[open]::after { content: ''; display: block; width: .6em; height: .6em; margin: -.4rem 0 0 auto; border: 1px solid #60655f; }
 
 .prose figure { margin: 2rem 0; padding: .5rem 0; scroll-margin-top: 1.5rem; }
 .prose figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
@@ -95,7 +100,7 @@
 .prose thead :is(th, td), .prose tbody:not(:last-child) tr:last-child td { border-bottom-color: #8d958f; }
 
 @media (max-width: 1000px) {
-  .reader { grid-template-columns: minmax(0, 46rem); justify-content: center; }
+  .reader { grid-template-columns: minmax(0, 51rem); justify-content: center; }
   .contents { position: static; max-height: none; }
 }
 @media print {
