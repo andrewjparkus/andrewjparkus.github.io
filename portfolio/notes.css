@@ -7,6 +7,12 @@
 .notes-page { width: min(100% - 4rem, 70rem); margin-top: clamp(2rem, 4vh, 3rem); }
 .notes-page .site-tabs { margin-top: 0; }
 .reader { display: grid; grid-template-columns: 19.5rem minmax(0, 46rem); justify-content: space-between; gap: 3rem; margin-top: 2.2rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; }
+/* Switch between the two courses */
+.courses { display: flex; gap: 1.5rem; margin: 1.1rem 0 -.9rem; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif; font-size: .9375rem; }
+.courses a { color: #565c57; text-decoration: none; }
+.courses a:hover { text-decoration: underline; }
+.courses a[aria-current] { color: #172c3a; font-weight: 700; }
+
 .num { font-variant-numeric: tabular-nums; color: #60655f; }
 
 /* KaTeX's cut is slightly heavier, so thicken the text to the same weight */
@@ -58,6 +64,7 @@
 .eq { margin: .6rem 0; padding: .5rem 0; overflow-x: auto; overflow-y: hidden; scroll-margin-top: 35vh; }
 .eq .katex-display { margin: 0; }
 .eq .tag { color: #60655f; }
+.eq .tag .vlist-t2 { margin-right: 0; }  /* KaTeX's -2px makes the line scroll */
 .eq:target, figure:target { background: #e9eef1; }
 
 /* Color code: blue for definitions, sand for results (theorems, propositions, boxed equations), sage for examples */
@@ -92,7 +99,7 @@
   .contents { position: static; max-height: none; }
 }
 @media print {
-  .site-tabs, .contents { display: none !important; }
+  .site-tabs, .courses, .contents { display: none !important; }
   .reader { display: block; }
   .eq, figure, .theorem, .definition, .proposition { break-inside: avoid; }
 }
