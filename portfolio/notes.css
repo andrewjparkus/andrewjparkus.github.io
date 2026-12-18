@@ -52,17 +52,21 @@
 .eq .katex-display { margin: 0; }
 .eq .tag { color: #60655f; }
 .eq:target, figure:target { background: #e9eef1; }
-.katex .fbox { border-color: #8d958f; }
 
-/* Definitions, theorems and propositions are panels; examples sit between rules */
+/* Color code: blue for definitions, sand for results (theorems, propositions, boxed equations), sage for examples */
+.definition { --tint: #eef3f6; --line: #d2dee5; --ink: #365b73; }
+.theorem, .proposition, .prose { --tint: #f9f3ea; --line: #e6d8c2; --ink: #8a5422; }
+.example, .solution { --tint: #f1f5ef; --line: #d5e0d0; --ink: #4a6848; }
 .label { font-weight: 700; }
-.prose .lead { margin: 0 0 .35rem; font-weight: 700; }
-.theorem, .proposition, .definition { margin: 1.5rem 0; padding: 1rem 1.3rem; border: 1px solid #d9ddd8; border-radius: 3px; background: #f3f4f1; }
-:is(.theorem, .proposition, .definition) > :last-child { margin-bottom: 0; }
-.theorem, .proposition, .definition, .example { scroll-margin-top: 1.5rem; }
-.example { margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid #d9ddd8; }
-.solution { margin: 0 0 2rem; padding-bottom: .5rem; border-bottom: 1px solid #d9ddd8; }
-.solution + .example { margin-top: -2rem; border-top: 0; }
+.prose .lead { margin: 0 0 .35rem; color: var(--ink); font-weight: 700; }
+.theorem, .proposition, .definition, .example, .solution { padding: 1rem 1.3rem; border: 1px solid var(--line); border-radius: 3px; background: var(--tint); scroll-margin-top: 1.5rem; }
+.theorem, .proposition, .definition { margin: 1.5rem 0; }
+.example { margin: 1.8rem 0 0; padding-bottom: .2rem; border-bottom: 0; border-radius: 3px 3px 0 0; }
+.solution { margin: 0 0 1.8rem; padding-top: .2rem; border-top: 0; border-radius: 0 0 3px 3px; }
+:is(.theorem, .proposition, .definition, .example, .solution) > :last-child { margin-bottom: 0; }
+/* KaTeX draws the box over the formula, hence multiply */
+.katex .fbox { border-color: #d3bd98; background: #fdf6ec; mix-blend-mode: multiply; }
+:is(.theorem, .proposition, .example, .solution) .fbox { border-color: var(--ink); background: none; }
 :is(.proof, .solution, .remark) .label { font-weight: 400; font-style: italic; }
 .proof::after { content: ''; display: block; width: .6em; height: .6em; margin: -.4rem 0 0 auto; border: 1px solid #60655f; }
 
