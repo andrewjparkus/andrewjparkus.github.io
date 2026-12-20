@@ -20,8 +20,11 @@
 .nba-table-wrap { position:relative; overflow-x:auto; margin-top:.6rem; border-bottom:1px solid var(--rule); }
 .nba-table-wrap:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 
+/* a narrower table keeps its own width instead of stretching to the All-NBA one */
+.nba-section.hug { width:fit-content; max-width:100%; }
+
 /* capture mode for PNG export: whole table, byline instead of the button */
-.nba-section.capturing { width:max-content; padding:1.4rem 1.6rem 1.6rem; margin-top:0; background:var(--bg); }
+.nba-section.capturing { width:max-content; max-width:none; padding:1.4rem 1.6rem 1.6rem; margin-top:0; background:var(--bg); }
 .capturing .nba-table-wrap { overflow:visible; }
 .capturing .png-only { display:block; }
 
