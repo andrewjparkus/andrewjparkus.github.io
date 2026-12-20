@@ -63,12 +63,16 @@
 .nba-table td.team { color:var(--team); }
 .nba-table td.team img { width:1.65rem; height:1.65rem; object-fit:contain; max-width:none; vertical-align:middle; margin-right:.45rem; }
 
-/* Fixed widths, so the roster table's columns line up with the All-NBA table's: GP and GS take the Team and W–L widths,
-   and Player takes its own plus the two missing columns' (move 2 + rank 1.7 + player 16 = 19.7rem) */
-.nba-table .rank { min-width:1.7rem; } .nba-table th.player { min-width:16rem; }
+/* Fixed widths, so the roster table's stat columns line up with the All-NBA table's: the columns left of MIN add up to
+   34.6rem (plus the tier label) in both. Roster Player fits the longest name with (DTD) */
+.nba-table .rank { min-width:1.7rem; } .nba-table th.player { min-width:17.1rem; }
 .nba-table .age { width:2.8rem; min-width:2.8rem; } .nba-table .team { width:5.1rem; min-width:5.1rem; }
 .nba-table .rec { width:3.2rem; min-width:3.2rem; } .nba-table .pos { width:2.7rem; min-width:2.7rem; }
-@media (min-width:761px) { .nba-table.roster th.player { width:19.7rem; min-width:19.7rem; } }
+.nba-table.roster th.player { min-width:16.4rem; } .roster th.player a { gap:.5rem; }
+.nba-table.roster .team { width:5.6rem; min-width:5.6rem; } .nba-table.roster td.team img { margin-right:.35rem; }
+.roster .ht { width:2.9rem; min-width:2.9rem; } .roster .gp { width:2.1rem; min-width:2.1rem; }
+.nba-table td.ht, .nba-table td.gp { color:var(--ink-3); }
+.nba-table .inj { color:#c22f2f; font-weight:700; }
 .roster td.stat { position:relative; }
 .roster :is(.made,.att) { position:absolute; top:.28rem; font-size:.625rem; line-height:1; color:var(--ink-2); }
 .roster .made { left:.28rem; } .roster .att { right:.28rem; }
