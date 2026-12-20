@@ -20,11 +20,8 @@
 .nba-table-wrap { position:relative; overflow-x:auto; margin-top:.6rem; border-bottom:1px solid var(--rule); }
 .nba-table-wrap:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 
-/* a narrower table keeps its own width instead of stretching to the All-NBA one */
-.nba-section.hug { width:fit-content; max-width:100%; }
-
 /* capture mode for PNG export: whole table, byline instead of the button */
-.nba-section.capturing { width:max-content; max-width:none; padding:1.4rem 1.6rem 1.6rem; margin-top:0; background:var(--bg); }
+.nba-section.capturing { width:max-content; padding:1.4rem 1.6rem 1.6rem; margin-top:0; background:var(--bg); }
 .capturing .nba-table-wrap { overflow:visible; }
 .capturing .png-only { display:block; }
 
@@ -65,6 +62,16 @@
 .nba-table td.age, .nba-table td.rec, .nba-table td.pos { color:var(--ink-3); }
 .nba-table td.team { color:var(--team); }
 .nba-table td.team img { width:1.65rem; height:1.65rem; object-fit:contain; max-width:none; vertical-align:middle; margin-right:.45rem; }
+
+/* Fixed widths, so the roster table's columns line up with the All-NBA table's: GP and GS take the Team and W–L widths,
+   and Player takes its own plus the two missing columns' (move 2 + rank 1.7 + player 16 = 19.7rem) */
+.nba-table .rank { min-width:1.7rem; } .nba-table th.player { min-width:16rem; }
+.nba-table .age { width:2.8rem; min-width:2.8rem; } .nba-table .team { width:5.1rem; min-width:5.1rem; }
+.nba-table .rec { width:3.2rem; min-width:3.2rem; } .nba-table .pos { width:2.7rem; min-width:2.7rem; }
+@media (min-width:761px) { .nba-table.roster th.player { width:19.7rem; min-width:19.7rem; } }
+.roster td.stat { position:relative; }
+.roster :is(.made,.att) { position:absolute; top:.28rem; font-size:.625rem; line-height:1; color:var(--ink-2); }
+.roster .made { left:.28rem; } .roster .att { right:.28rem; }
 
 .nba-note { margin:1.1rem 0 0; }
 .nba-source { margin-top:3.5rem; padding-top:1rem; border-top:1px solid var(--rule); line-height:1.5; }
