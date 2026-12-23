@@ -8,8 +8,9 @@
    5. Biggest moves: arrows from 0 to the projection change vs the moves basis.
    0. My team (R4, only when T.myRoster() is non-null): his players on the slate by expected points + an idle line; without a
       roster, one quiet 'Set your roster in Matchup' link under Slate leaders.
-   Market columns (Mkt/g, Mkt−Sim) appear only when the forward export carries fpm and a slate row has a ladder. Forward rows
-   re-centre the latest run's quantiles and ridge on the forward mean. A sim 3+ days old says so in the honesty line.
+   Ladder blend (20 Dec, CONTRACT 2.6): where the export blended a row toward the prop ladders, T.proj's fp is the blended
+   number and the Sim/g column becomes Proj/g; no ladder price, mean or market-minus-sim gap is shown. Forward and blended rows
+   re-centre the latest run's quantiles and ridge on their mean. A sim 3+ days old says so in the honesty line.
    One quiet honesty line under the header; the old honesty strip lives in the Method fold.
    Projections are the latest sim run through meta.sim_thru (a forward run only when meta.fwd is set), never a forecast. */
 (function () {
@@ -89,7 +90,7 @@
     '  .v-HOME .meth { grid-template-columns: minmax(0, 1fr); }',
     '}',
     '@container pane (max-width: 640px) {',
-    '  .v-HOME .ut [data-k="g"], .v-HOME .ut [data-k="bust"], .v-HOME .ut [data-k="boom"], .v-HOME .ut [data-k="fpm"] { display: none; }',
+    '  .v-HOME .ut [data-k="g"], .v-HOME .ut [data-k="bust"], .v-HOME .ut [data-k="boom"] { display: none; }',
     '  .v-HOME table.dv .own, .v-HOME table.mvr .wnc { display: none; }',
     '}'
   ].join('\n');
@@ -157,7 +158,7 @@
       if (j < 0) return;
       var pg = p.games[j], pr = T.proj(p, pg.i), pp = pg.pp == null ? 1 : pg.pp;
       /* dx: with a forward run the Sim/g number is the forward mean, so the latest run's shape (quantiles, ridge) is re-centred on it */
-      var dx = pr.src === 'fwd' && pr.fp != null ? pr.fp - p.fp : 0;
+      var dx = (pr.src === 'fwd' || pr.nmk) && pr.fp != null ? pr.fp - p.fp : 0;
       rows.push({ p: p, pg: pg, pr: pr, pp: pp, fp: pr.fp, exp: pr.fp * pp, dx: dx, q: dx ? p.q.map(function (v) { return Math.round(v + dx); }) : p.q });
     });
     var lrows = rows.filter(function (r) { return r.pp >= 0.05; });
@@ -177,6 +178,8 @@
       age != null && age > 0 ? ', ' + age + ' day' + (age === 1 ? '' : 's') + ' old' : '';
     var basis = m.fwd ? 'Forward run <b>' + E(m.fwd.tag || m.fwd.run) + '</b> covers ' + m.fwd.games + ' upcoming games; everyone else uses the projection from the latest sim run (through ' + T.day(m.sim_thru) + ageTxt + ').' :
       'Projection from the latest sim run (through <b>' + T.day(m.sim_thru) + '</b>' + ageTxt + ') times P(plays); not a forward run for this slate.';
+    var nBl = rows.filter(function (r) { return r.pr && r.pr.nmk > 0; }).length;
+    if (nBl) basis += ' For ' + nBl + ' player' + (nBl === 1 ? '' : 's') + ' with prop ladders posted, points, rebounds, assists and threes are blended toward them (weight ' + ((m.blend || {}).w != null ? m.blend.w : '') + ').';
     var track = ' <span class="retro">RETRO</span> 2025-26: the sim beat ESPN on ESPN points (RMSE ' + T.fx(h.rmse_sim, 2) + ' vs ' + T.fx(h.rmse_espn, 2) + '), but <b>books beat the sim on points</b>.';
     var head = T.page({
       crumbs: ['Today'], title: 'Today',
@@ -194,21 +197,19 @@
       (risky ? risky + ' of the top ' + top20.length + ' are under 85% to play.' : 'all of the top ' + top20.length + ' are 85%+ to play.') :
       'No projected players on ' + T.day(D) + '.';
     var legend = UI.ridgeKey();
-    /* market column only when the forward export carries it and a row on this slate has a ladder (else 20 blank cells) */
-    var fw = m.fwd, mk = (fw && fw.market) || {};
-    var hasMkt = !!(fw && fw.k && fw.k.indexOf('fpm') >= 0 && rows.some(function (r) { return r.pr && r.pr.nmk > 0 && r.pr.fpm != null; }));
-    var anyFwd = rows.some(function (r) { return r.dx !== 0 || (r.pr && r.pr.src === 'fwd'); });
-    var mkAsof = mk.at ? T.day(String(mk.at).slice(0, 10)) + (!isNaN(Date.parse(mk.at)) && String(mk.at).length > 10 ? ' ' + T.tipET(mk.at) + ' ET' : '') : 'the export (' + T.day(m.built) + ')';
-    var GS = 'If he plays · sim, ESPN pts', GM = 'Market-adjusted';
-    function mkv(r) { return r.pr && r.pr.nmk > 0 && r.pr.fpm != null ? r.pr.fpm : null; }
+    var anyFwd = rows.some(function (r) { return r.pr && r.pr.src === 'fwd'; });   /* dx is also non-zero on blended rows, so not a forward test */
+    var anyBl = rows.some(function (r) { return r.pr && r.pr.nmk > 0; }), bl = m.blend || {};
+    function shTxt(q) { return anyFwd || anyBl ? '. ' + (anyFwd && anyBl ? 'Forward-run and blended rows' : anyFwd ? 'Forward-run rows' : 'Blended rows') + ': the latest run\'s ' + q + ' moved with the row\'s mean' : ''; }
+    var GS = anyBl ? 'If he plays · projection, ESPN pts' : 'If he plays · sim, ESPN pts';
     function slateCols(o) {
       var c = [
         { k: 'n', l: 'Player', get: function (r) { return r.p.n; }, fmt: function (v, r) { return name(r.p, true); } },
         { k: 'g', l: 'Game', get: function (r) { return r.pg.opp; }, fmt: function (v, r) { return '<span class="opp"><i>' + (r.pg.home ? 'vs' : '@') + '</i>' + T.logo(r.pg.opp, '', '') + E(r.pg.opp) + (r.pg.b2b ? '<span class="b2" data-tip="Second night of a back-to-back">B2B</span>' : '') + '</span>'; } },
         { k: 'pp', l: 'Plays', num: true, g: 'Expected', tip: 'P(he plays this game): availability from the injury feed / roster model', fmt: function (v) { return Math.round(v * 100) + '%'; }, cls: function (v) { return v < 0.5 ? 'dn' : v < 0.85 ? 'lowp' : 'mu'; } },
         { k: 'exp', l: 'Exp', num: true, d: 1, g: 'Expected', cls: 'xp', tip: 'Expected ESPN points: per-game projection times P(plays)' },
-        { k: 'fp', l: 'Sim/g', num: true, d: 1, g: GS, cls: 'mu', tip: 'ESPN points per game when he plays (sim' + (anyFwd ? ': the forward run for this game where it covers him, else his last 10 sim games' : ', last 10 sim games') + ')' },
-        { k: 'bust', l: 'Bust', num: true, g: GS, tip: 'q10 of ESPN points if he plays (sorts by q10 × P(plays))' + (anyFwd ? '. Forward-run rows: the latest run\'s q10 moved with the forward mean' : ''), get: function (r) { return r.q[1] * r.pp; }, fmt: function (v, r) { return String(r.q[1]); }, cls: 'mu' },
+        { k: 'fp', l: anyBl ? 'Proj/g' : 'Sim/g', num: true, d: 1, g: GS, cls: 'mu', tip: 'ESPN points per game when he plays (sim' + (anyFwd ? ': the forward run for this game where it covers him, else his last 10 sim games' : ', last 10 sim games') + ')' +
+          (anyBl ? '; where a player has Kalshi prop ladders posted, points, rebounds, assists and threes are blended toward them at weight ' + (bl.w != null ? bl.w : '') + ' (ladders read ' + (bl.snap ? T.day(String(bl.snap).slice(0, 10)) + ' ' + T.tipET(bl.snap) + ' ET' : 'at export') + '; retrodictive, walk-forward: lower squared error than the sim alone on 2025-27 games). Rows without ladders are the sim alone.' : '') },
+        { k: 'bust', l: 'Bust', num: true, g: GS, tip: 'q10 of ESPN points if he plays (sorts by q10 × P(plays))' + shTxt('q10'), get: function (r) { return r.q[1] * r.pp; }, fmt: function (v, r) { return String(r.q[1]); }, cls: 'mu' },
         { k: 'dist', l: UI.ridgeAxis(lo, hi, RW), nosort: true, g: GS, w: RW + 20 + 'px',
           fmt: function (v, r) { return UI.ridge(r.p, { lo: lo, hi: hi, w: RW, h: RH, dx: r.dx }); },
           ctip: function (v, r) {
@@ -216,16 +217,10 @@
             return p.n + ' · ' + p.pos + ' — if he plays: median ' + q[3] + ', q10 ' + q[1] + ', q90 ' + q[5] + ' (q05 ' + q[0] + ', q95 ' + q[6] + ') · min ' + T.fx(r.pr.min, 1) + ' (sd ' + T.fx(p.min[1], 1) + ') · P(plays) ' + T.pct(r.pp) +
               ' · P(40+) ' + T.pct(T.distP(p.fh, -20, 5, 40 - r.dx)) + ' · P(50+) ' + T.pct(T.distP(p.fh, -20, 5, 50 - r.dx)) + (p.dd != null ? ' · P(double-double) ' + T.pct(p.dd) : '') +
               (p.espn && p.espn.fp != null ? ' · ESPN season proj ' + T.fx(p.espn.fp, 1) : '') + (soft != null ? ' · ' + r.pg.opp + ' defence: opponents score ' + T.sg(soft * 100, 1) + '% vs league' : '') +
-              (r.pr.src === 'fwd' ? ' · shape from the latest run, centred on the forward run (' + T.sg(r.dx, 1) + ')' : '');
+              (r.pr.src === 'fwd' ? ' · shape from the latest run, centred on the forward run (' + T.sg(r.dx, 1) + ')' : r.pr.nmk ? ' · shape from the latest run, centred on the ladder-blended projection (' + T.sg(r.dx, 1) + ')' : '');
           } },
-        { k: 'boom', l: 'Boom', num: true, g: GS, tip: 'q90 of ESPN points if he plays (sorts by q90 × P(plays))' + (anyFwd ? '. Forward-run rows: the latest run\'s q90 moved with the forward mean' : ''), get: function (r) { return r.q[5] * r.pp; }, fmt: function (v, r) { return String(r.q[5]); } }
+        { k: 'boom', l: 'Boom', num: true, g: GS, tip: 'q90 of ESPN points if he plays (sorts by q90 × P(plays))' + shTxt('q90'), get: function (r) { return r.q[5] * r.pp; }, fmt: function (v, r) { return String(r.q[5]); } }
       ];
-      if (hasMkt) c.push(
-        { k: 'fpm', l: 'Mkt/g', num: true, g: GM, cls: 'mu', tip: 'Market-adjusted ESPN points per game: the forward run with Kalshi prop-ladder means for points, rebounds, assists and threes blended in at weight ' + (mk.w != null ? mk.w : 0.5) + ' (stl, blk, tov from the sim). Blank without a ladder; the small n/4 is how many of the four ladders exist. Source: Kalshi public prop ladders, as of ' + mkAsof + '.',
-          get: mkv, fmt: function (v, r) { return v == null ? '' : T.fx(v, 1) + '<span class="mk4">' + (r.pr.nmk < 4 ? r.pr.nmk + '/4' : '') + '</span>'; } },
-        { k: 'mks', l: 'Mkt' + T.MINUS + 'Sim', num: true, g: GM, tip: 'Market-adjusted minus the sim\'s forward number, ESPN points per game he plays; coloured only when the gap is 2 or more. Source: Kalshi public prop ladders, as of ' + mkAsof + ', against forward run ' + (fw.tag || fw.run || '') + '.',
-          get: function (r) { var v = mkv(r); return v == null || r.pr.fp == null ? null : v - r.pr.fp; },
-          fmt: function (v) { return v == null ? '' : T.sg(v, 1); }, cls: function (v) { return v != null && Math.abs(v) >= 2 ? T.cls(v) + ' b' : 'mu'; } });
       if (!o || o.espn !== false) c.push({ k: 'espn', l: 'ESPN', num: true, d: 1, g: 'ESPN', tip: 'ESPN season projection, points per game (feed ' + T.day(m.espn_asof) + ')', get: function (r) { return r.p.espn ? r.p.espn.fp : null; } });
       return c;
     }

@@ -1209,7 +1209,7 @@
     ['Defense', ['contested', 'deflections', 'rim_dfga', 'rim_dfg_pct', 'charges']],
     ['Hustle', ['loose', 'screen_ast']]
   ];
-  function per36(q, k) { var v = q.trk && q.trk[k], m = q.adv && q.adv.mpg; if (!num(v)) return null; return k === 'speed' || k === 'rim_dfg_pct' ? v : m ? v / m * 36 : null; }
+  function per36(q, k) { var v = ((k === 'speed' || k === 'rim_dfg_pct' ? q.trk : q.trk36) || {})[k]; return num(v) ? v : null; }
   /* P8: distribution of a tracking stat as a fixed-height histogram (square-root heights, axis capped at the 99th
      percentile so one outlier or a pile of zeros never blows the chart up), the player's value marked */
   function distSvg(o) {

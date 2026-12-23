@@ -71,7 +71,7 @@
     F = T.F = data;
     var pl = data.players;
     if (pl && !Array.isArray(pl) && pl.k) F.players = pl.r.map(function (r) { var o = {}; pl.k.forEach(function (k, i) { o[k] = r[i]; }); return o; });
-    T.meta = F.meta; T.P = {}; T.TM = {}; T.G = F.games; T.W = F.weeks; T.MINOR = F.minor || {}; T.INJR = F.injr || {}; T.FWD = F.fwd || {};
+    T.meta = F.meta; T.P = {}; T.TM = {}; T.G = F.games; T.W = F.weeks; T.MINOR = F.minor || {}; T.INJR = F.injr || {}; T.FWD = F.fwd || {}; T.BL = F.blend || {};
     T.COLORS = {};
     F.teams.forEach(function (t, i) {
       T.TM[t.tri] = t; t.ix = i; T.COLORS[t.tri] = t.color;
@@ -140,8 +140,13 @@
   T.proj = function (p, gi) {
     if (typeof p !== 'object') p = T.P[p]; if (!p) return null;
     var g = gi != null ? T.G[gi] : null, f = g && T.FWD[g.id] && T.FWD[g.id][p.id], o;
-    if (f && T.meta.fwd) { o = { src: 'fwd' }; T.meta.fwd.k.forEach(function (k, i) { o[k] = f[i]; }); return o; }
-    o = { src: 'run', fp: p.fp, min: p.min[0], pp: p.pp }; STATS.forEach(function (s) { o[s] = p.s[s]; }); return o;
+    if (f && T.meta.fwd) { o = { src: 'fwd' }; T.meta.fwd.k.forEach(function (k, i) { o[k] = f[i]; }); }
+    else { o = { src: 'run', fp: p.fp, min: p.min[0], pp: p.pp }; STATS.forEach(function (s) { o[s] = p.s[s]; }); }
+    /* ladder blend (CONTRACT 2.6): the export blended this game's row (the same one picked above) toward the prop ladders;
+       fp becomes the blended number, fps keeps the sim's, nmk = ladders used (1-4). Per-stat numbers stay the sim's. */
+    var b = g && T.BL[g.id] && T.BL[g.id][p.id];
+    if (b && b[0] != null) { o.fps = o.fp; o.fp = b[0]; o.nmk = b[1]; }
+    return o;
   };
   T.slateDay = function (d) { d = d || T.today(); return T.G.filter(function (g) { return g.d === d; }); };
   /* my roster (R4): side A of MTCH's saved matchup (localStorage `ft.mtch` = {a, b, w, mode, src}) as player rows, or null when
