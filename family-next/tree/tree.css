@@ -1,0 +1,46 @@
+/* The family tree. It brings its own colours: one set for the paper of each age. On a page of our site (body.treepage) the site's own tokens lead. */
+.ftree,.ftree [data-age=modern]{--g:#e4e4df;--i:#191a1b;--m:#55575a;--l:rgba(25,26,27,.28);--h:#191a1b;--p:#24496f;--y:#7d3040;--leaf:#f3f2ec}
+.ftree [data-age=colonial]{--g:#d5d6c4;--i:#20241c;--m:#50553f;--l:rgba(150,62,44,.42);--h:#8d3424;--p:#234a6c;--y:#7a2c3a;--leaf:#e9e8d8}
+.ftree [data-age=late]{--g:#dfd9c8;--i:#1f1b15;--m:#5f5747;--l:rgba(31,27,21,.36);--h:#1f1b15;--p:#24476a;--y:#782c39;--leaf:#ece7d8}
+.ftree [data-age=early]{--g:#cfbf9d;--i:#1d1710;--m:#463b27;--l:rgba(29,23,16,.4);--h:#80241a;--p:#1c3f61;--y:#701f2d;--leaf:#e2d5b8}
+.ftree [data-age=goryeo]{--g:#1a2842;--i:#ebe5d6;--m:#c5cad4;--l:rgba(208,170,98,.42);--h:#d6b26c;--p:#9cc0e4;--y:#e6a9a4;--leaf:#25344f}
+.ftree [data-age=silla]{--g:#161615;--i:#efece5;--m:#cac6bc;--l:rgba(239,236,229,.26);--h:#dcb65a;--p:#9cc0e4;--y:#e6a9a4;--leaf:#262624}
+.treepage .ftree [data-age]{--g:var(--pa);--i:var(--ink);--m:var(--mut);--l:var(--ru);--h:var(--hi);--p:var(--pk);--y:var(--yc)}
+.ftree{position:relative;display:flex;flex-direction:column;color:var(--i);background:var(--g);font:400 18px/1.25 var(--show,'Nanum Myeongjo',AppleMyungjo,serif)}
+.ftree *{box-sizing:border-box} .ftree button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;border-radius:0} .ftree em,.ftree i{font-style:normal} .ftree ul,.ftree p{margin:0;padding:0;list-style:none}
+html[data-l=ko] .ftree .en,html[data-l=en] .ftree .ko,html:not([data-l]) .ftree .en{display:none} html[data-l=en] .ftree .ft-two:not(.ft-about) small{display:block} html[data-l=en] .ftree .ft-rail b{white-space:normal} html[data-l=en] .ftree .ft-two-en i{white-space:normal} html[data-l=en] .ftree .ft-two-en small,html[data-l=en] .ftree .ft-long-en small{display:none} html[data-l=en] .ftree .ft-long-en b{white-space:normal;line-height:20px} html[data-l=en] .ftree .ft-wide{letter-spacing:-.09em}
+.ftree .ft-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* the bar over the tree; "처음으로" is always there */
+.ftree .ft-tools{flex:none;display:flex;gap:0 1.6rem;padding:0 var(--gut,1rem);border-bottom:1px solid var(--l);font-size:17px} .ftree .ft-tools button{min-height:44px;color:var(--m);white-space:nowrap} .ftree .ft-tools button:hover{color:var(--i)} .ftree .ft-tools [aria-pressed=true]{color:var(--i);box-shadow:inset 0 -2px var(--i)}
+.ftree .ft-tools [data-do=back]{display:none} .ftree[data-now=road] .ft-tools [data-do=back]{display:block;color:var(--i)}
+.ftree .ft-view{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;position:relative;cursor:grab;outline-offset:-3px} .ftree .ft-view.ft-drag{cursor:grabbing;user-select:none} .ftree .ft-view.ft-drag *{pointer-events:none}
+.ftree .ft-sheet{position:relative;overflow:hidden;overflow:clip} .ftree .ft-paper{position:absolute;left:0;right:0;background:var(--g)}
+/* the left edge */
+.ftree .ft-rail{position:sticky;left:0;z-index:3;float:left;width:var(--rail);height:100%} .ftree .ft-rail div{position:absolute;left:0;right:0;background:var(--g);border-right:1px solid var(--l)} .ftree .ft-rail p{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:16px;line-height:1.12;letter-spacing:-.02em;color:var(--m)} .ftree .ft-rail b{font-weight:400;font-size:17px;color:var(--i);white-space:nowrap} .ftree .ft-rail em{font-size:19px;color:var(--h);margin-bottom:2px}
+/* lines */
+.ftree svg{position:absolute;overflow:visible;pointer-events:none} .ftree path{fill:none;stroke:var(--m);stroke-width:1.5} .ftree path.ft-p{stroke:var(--p)} .ftree path.ft-y{stroke:var(--y)} .ftree path.ft-q{stroke-dasharray:5 4} .ftree path.ft-far{stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
+/* people */
+.ftree .ft-b{position:absolute;z-index:1;width:var(--bw);height:var(--bh);padding:4px 0 0!important;display:flex;flex-direction:column;align-items:center;text-align:center;color:var(--i);background:var(--leaf)!important;border:1px solid var(--l)!important;white-space:nowrap;word-break:keep-all}
+.ftree .ft-b b{font-weight:400;font-size:18px;line-height:22px} .ftree .ft-b small{font:400 16px/19px Hanja,'Noto Serif KR',AppleMyungjo,serif;color:var(--m);letter-spacing:-.02em} .ftree .ft-b i{font-size:16px;line-height:18px;color:var(--m);letter-spacing:-.02em} .ftree .ft-long b{white-space:normal;font-size:17px;line-height:20px} .ftree .ft-long small,.ftree .ft-two small{display:none} .ftree .ft-two i{white-space:normal;letter-spacing:-.06em} .ftree .ft-long b{overflow-wrap:anywhere} .ftree .ft-wrap{white-space:normal}
+.ftree .ft-man.ft-p{border-color:var(--p)!important} .ftree .ft-man.ft-y{border-color:var(--y)!important} .ftree .ft-man.ft-own{border-width:2px!important;padding-top:3px!important}
+.ftree .ft-sib,.ftree .ft-mate{background:var(--g)!important} .ftree .ft-mate{border-color:transparent!important} .ftree .ft-b.ft-q{border-style:dashed!important;border-color:var(--m)!important}
+.ftree .ft-king{--i:#191a1b;--m:#4a4232;background:#f3e9ca!important;border:1px solid #a8832b!important}
+.ftree .ft-has::after{content:'';position:absolute;right:3px;top:3px;width:7px;height:7px;background:var(--h);clip-path:polygon(0 0,100% 0,100% 100%)} .ftree .ft-king::after{background:#80641c}
+.ftree .ft-end{justify-content:center;padding:0!important;border-color:var(--m)!important} .ftree .ft-tight i{letter-spacing:-.1em!important} .ftree .ft-on{outline:3px solid var(--h);outline-offset:1px} .ftree button.ft-b:hover b{text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
+/* tabs: they sit on the box of the person whose family goes on */
+.ftree .ft-t{position:absolute;z-index:2;width:var(--bw);height:var(--tab);display:flex;align-items:center;justify-content:center;font-size:16px;letter-spacing:-.02em;white-space:nowrap;background:var(--g)!important;border:1px solid var(--l)!important;border-bottom:0!important} .ftree .ft-t::before{content:'';position:absolute;inset:-16px 0 0}
+.ftree .ft-t.ft-p{color:var(--p)} .ftree .ft-t.ft-y{color:var(--y)} .ftree .ft-t:hover{text-decoration:underline;text-underline-offset:.2em} .ftree .ft-t.ft-open{color:var(--m)} .ftree .ft-t.ft-long{letter-spacing:-.07em} .ftree .ft-t.ft-stub{height:var(--bh);white-space:normal;padding:0 .5em!important;border:1px dashed var(--m)!important} .ftree .ft-stub::before{content:none}
+.ftree button:focus-visible,.ftree .ft-view:focus-visible{outline:3px solid var(--i);outline-offset:1px;z-index:4} .ftree .ft-view:focus-visible{outline-offset:-3px}
+/* how to read it, in one line; while something wide is open, how to move */
+.ftree .ft-foot{flex:none;padding:0 var(--gut,1rem);border-top:1px solid var(--l);font-size:16px;color:var(--m);line-height:34px;white-space:nowrap;overflow:hidden} .ftree .ft-foot ul{display:flex;gap:1.6rem} .ftree .ft-foot p,.ftree .ft-tell ul{display:none} .ftree .ft-tell p{display:block;color:var(--i)} .ftree .ft-hand{display:none}
+.ftree .ft-foot li::before{content:'';display:inline-block;width:24px;margin-right:.45em;vertical-align:.28em;border-top:1.5px solid var(--i)} .ftree .ft-foot .ft-k2::before{border-top-style:dashed} .ftree .ft-foot .ft-k3::before{height:14px;border:1.5px dashed var(--m);vertical-align:-.1em} .ftree .ft-foot .ft-k4::before{width:9px;height:9px;border:0;background:var(--h);clip-path:polygon(0 0,100% 0,100% 100%);vertical-align:.05em}
+@media (max-width:760px){.ftree .ft-tools{gap:0 1rem;padding:0 .7rem} .ftree[data-now=road] [data-do=all]{display:none} .ftree .ft-b b{font-size:17px;letter-spacing:-.03em} .ftree .ft-long b{font-size:16px} .ftree .ft-b i{letter-spacing:-.05em} .ftree .ft-rail p,.ftree .ft-rail b{font-size:16px;letter-spacing:-.05em} .ftree .ft-rail em{font-size:17px} .ftree .ft-foot{padding:0 .7rem} .ftree .ft-foot ul{gap:.9rem;letter-spacing:-.03em} .ftree .ft-foot .ft-k4{display:none}}
+@media (max-width:760px){html[data-l=en] .ftree .ft-wide{display:none} html[data-l=en] .ftree .ft-near{letter-spacing:-.09em} html[data-l=en] .ftree .ft-long-en b{font-size:16px;letter-spacing:-.06em}}
+@media (max-width:374px){.ftree .ft-t.ft-long{letter-spacing:-.13em}}
+@media (hover:none){.ftree .ft-hand{display:inline} .ftree .ft-mouse{display:none}}
+.ftree .ft-print{display:none}
+@media print{.ftree [data-age],.treepage .ftree [data-age],.ftree{--g:#fff;--i:#000;--m:#333;--l:#0006;--h:#000;--p:#123a63;--y:#6d1f2f;--leaf:#fff} .ftree>:not(.ft-print){display:none!important} .ftree .ft-print{display:block} .ftree .ft-page{overflow:hidden;break-after:page;break-inside:avoid} .ftree .ft-page:last-child{break-after:auto} .ftree .ft-king{background:#fff!important} .ftree .ft-rail{position:absolute}}
+/* the page that is nothing but the tree */
+.treepage{height:100dvh;overflow:hidden;display:flex;flex-direction:column} .treepage .mast{flex:none} .treepage main{flex:1;min-height:0;display:flex;flex-direction:column} .treepage #tree{flex:1;min-height:0} .treepage .foot-out{display:none}
+.treepage .wait{padding:3rem var(--gut);color:var(--mut)} .treepage h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media print{.treepage{height:auto;overflow:visible;display:block} .treepage main{display:block}}
