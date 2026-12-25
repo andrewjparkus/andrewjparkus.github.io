@@ -48,7 +48,7 @@ html[data-l=en] .ftree .ft-rail .ft-reign{white-space:normal} html[data-l=en] .f
 .ftree .ft-key{display:flex;gap:1.4rem;margin-left:auto!important;font-size:17px;color:var(--i);white-space:nowrap} .ftree .ft-key li::before{content:'';display:inline-block;width:30px;margin-right:.45em;vertical-align:.28em;border-top:2px solid var(--i)} .ftree .ft-key .ft-k2::before{border-top-style:dashed} .ftree .ft-key .ft-k3{color:var(--pk,var(--p))} .ftree .ft-key .ft-k4{color:var(--yc,var(--y))} .ftree .ft-key :is(.ft-k3,.ft-k4)::before{border-top:4px solid;vertical-align:.2em}
 @media (max-width:760px){.ftree .ft-tools{padding:.35rem .5rem;gap:.35rem} .ftree .ft-zoom{margin-left:auto} .ftree .ft-tools button{padding:0 .62rem;font-size:17px;min-width:44px;min-height:44px} .ftree .ft-zoom [data-do=in],.ftree .ft-zoom [data-do=out]{width:44px} .ftree .ft-rail p{letter-spacing:-.06em} html[data-l=en] .ftree .ft-rail b{white-space:normal}}
 .ftree .ft-foot{display:none}
-@media (max-width:1100px){.ftree .ft-tools .ft-key{display:none} .ftree .ft-foot{display:block;flex:none;border-top:1px solid var(--l);padding:0 .6rem;line-height:32px} .ftree .ft-key{font-size:16px;margin:0!important;flex-wrap:wrap;gap:0 1.4rem}}
+@media (max-width:1180px){.ftree .ft-tools .ft-key{display:none} .ftree .ft-foot{display:block;flex:none;border-top:1px solid var(--l);padding:0 .6rem;line-height:32px} .ftree .ft-key{font-size:16px;margin:0!important;flex-wrap:wrap;gap:0 1.4rem}}
 @media (max-width:760px){.ftree .ft-key{gap:0 .6rem} .ftree .ft-key li::before{width:14px;margin-right:.3em} html[data-l=en] .ftree .ft-foot{line-height:25px} .ftree .ft-up button{left:calc(50% + 24px)}}
 /* on paper: one sheet, lying, with what the window shows */
 @page{size:A4 landscape;margin:8mm}

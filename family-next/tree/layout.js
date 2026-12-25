@@ -129,17 +129,17 @@ function pack(M, R, at, fams, W, opening) {
 }
 
 function finish(M, R, at, fams, W, opening) {
-  const pad = opening ? 4 : 8, STUB = opening ? 8 : 12, BUS = opening ? 4 : 6, gaps = [];
+  const pad = opening ? 4 : 8, STUB = opening ? 7 : 12, BUS = opening ? 4 : 6, gaps = [];
   // where each line leaves the father and where it comes in: straight if the two boxes stand over each other, else from middle to middle
   for (const f of fams) { const a = f.at, p = f.ports[0], mid = p => p.it.x + (p.lo + p.hi) / 2; f.kx = f.ports.map(mid); f.way = [];
     if (a) { const e = f.e, lanes = R.slice(f.g + 1, f.gp).map(r => r.find(i => i.kind === 'pass' && i.to === f.f).x + 1), up = lanes.length ? lanes[0] : a.x + a.w / 2, lo = Math.max(a.x + e, p.it.x + p.lo), hi = Math.min(a.x + a.w - e, p.it.x + p.hi);
       if (!lanes.length && lo <= hi) f.px = f.kx[0] = Math.max(lo, Math.min(hi, (up + f.kx[0]) / 2)); else { f.px = a.x + a.w / 2; if (!lanes.length && lo - hi < 60 * a.q) { f.px = a.x > p.it.x ? a.x + e : a.x + a.w - e; if (p.lo !== p.hi) f.kx[0] = p.it.x + (a.x > p.it.x ? p.hi : p.lo); } }
       f.way = [f.kx[0], ...lanes, f.px]; f.way.slice(1).forEach((x, i) => (gaps[f.g + i] ||= []).push([f.way[i], x])); } }
   // the room between two rows: lines that run a long way beside each other need it so that they stay apart
-  const apart = opening ? 2.2 : 4, room = l => { let h = 0; l.sort((a, b) => a[0] - b[0]); l.forEach(([a, b], i) => { const d = Math.abs(b - a); if (d < 1) return; h = Math.max(h, d * .035); for (const o of [l[i - 1], l[i + 1]]) if (o && Math.min(Math.max(a, b), Math.max(...o)) > Math.max(Math.min(a, b), Math.min(...o))) h = Math.max(h, apart * d / Math.max(3, Math.min(Math.abs(o[0] - a), Math.abs(o[1] - b)))); }); return Math.min(opening ? 46 : 110, Math.max(opening ? 5 : 10, h)); };
+  const apart = opening ? 2.2 : 4, room = (l, most) => { let h = 0; l.sort((a, b) => a[0] - b[0]); l.forEach(([a, b], i) => { const d = Math.abs(b - a); if (d < 1) return; h = Math.max(h, d * .035); for (const o of [l[i - 1], l[i + 1]]) if (o && Math.min(Math.max(a, b), Math.max(...o)) > Math.max(Math.min(a, b), Math.min(...o))) h = Math.max(h, apart * d / Math.max(3, Math.min(Math.abs(o[0] - a), Math.abs(o[1] - b)))); }); return Math.min(most, Math.max(opening ? 4 : 10, h)); };
   const rows = [], strip = new Map(); for (const f of fams) if (f.under) strip.set(f.g, Math.max(strip.get(f.g) || 0, f.lane)); let y = pad;
   for (let g = R.length - 1; g >= 0; g--) { const h = Math.max(...R[g].map(i => i.h)), r = rows[g] = {g, y, h, from: rows[g + 1] ? rows[g + 1].to : 0, k: R[g][0].k, q: R[g][0].q, n: R[g].filter(i => i.kind !== 'pass').length}; y += h; if (!g) { r.to = y + pad; break; }
-    y += strip.has(g) ? 10 + 6 * strip.get(g) : 3; r.foot = y; const s = room(gaps[g - 1] || []); y += s; r.to = y + 1; y += STUB; }
+    y += strip.has(g) ? 10 + 6 * strip.get(g) : 3; r.foot = y; const s = room(gaps[g - 1] || [], opening ? 46 : g < 13 ? 30 : 64); y += s; r.to = y + 1; y += STUB; }
   const boxes = [], lines = [];
   for (const r of R) for (const it of r) if (it.kind !== 'pass') it.p.forEach((n, k) => { const a = k ? it.half[k - 1] : 0; boxes.push({n, g: it.g, x: it.x, y: rows[it.g].y + a, w: it.w, h: it.half[k] - a, k, of: it.p.length, kind: it.kind, size: it.k, s: it.s, q: it.q}); });
   const spot = new Map(boxes.map(b => [b.n, b]));

@@ -50,7 +50,7 @@ const glide = (left, top) => view.scrollTo({left, top, behavior: still.matches ?
 function beside(top, trunk) {  // how far to the side the window should stand at this height
   const z = Math.max(1, s), W = view.clientWidth, H = view.clientHeight, c = middle()[0], now = view.scrollLeft; if (sheet.offsetWidth <= W + 2) return now;
   const X = b => ox + (b.x + b.w / 2) * z, seen = L.boxes.filter(b => { const y = oy + (b.y + b.h / 2) * z - top; return y > 0 && y < H; }), near = (l, f) => l.reduce((a, b) => !a || f(b) < f(a) ? b : a, null), to = b => X(b) - c, gap = b => Math.abs(to(b) - now);
-  if (trunk) { const own = seen.filter(b => b.n < 0 || M.main.has(b.n) && M.h(b.n) < 0), g = near(own, b => Math.abs(oy + b.y * z - top - H / 2))?.g, l = own.filter(b => b.g === g); if (l.length > 1 && Math.abs(X(l[0]) - X(l[1])) < W - railW()) return (to(l[0]) + to(l[1])) / 2; if (l.length) return to(near(l, gap)); }
+  if (trunk) { const own = seen.filter(b => b.n < 0 || M.main.has(b.n) && M.h(b.n) < 0), g = near(own, b => Math.abs(oy + b.y * z - top - H / 2))?.g, l = own.filter(b => b.g === g); if (l.length && s > .98) return ox + D.mid * z - c; if (l.length > 1 && Math.abs(X(l[0]) - X(l[1])) < W - railW()) return (to(l[0]) + to(l[1])) / 2; if (l.length) return to(near(l, gap)); if (seen.length) return to(near(seen, b => gap(b) + 2 * Math.abs(oy + b.y * z - top - H / 2))); }
   return seen.length && !seen.some(b => { const x = X(b) - now, h = b.w * z * .3; return x - h > railW() && x + h < W; }) ? to(near(seen, gap)) : now;
 }
 
