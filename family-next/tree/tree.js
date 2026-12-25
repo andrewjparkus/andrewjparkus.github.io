@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const T = window.FamilyTreeLayout, R = document.documentElement, esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])), bi = (ko, en) => `<span class="ko" lang="ko">${ko}</span><span class="en" lang="en">${en}</span>`;
-const small = matchMedia('(max-width:760px)'), still = matchMedia('(prefers-reduced-motion:reduce)'), AGE = ['modern', 'colonial', 'late', 'early', 'goryeo', 'silla'], REALM = [null, null, ['조선', 'Joseon'], ['조선', 'Joseon'], ['고려', 'Goryeo'], ['신라', 'Silla']], NAMES = [['오늘', 'Today'], ['부모', 'Parents'], ['조부모', 'Grand\u00adparents'], ['증조', 'Gen. 3'], ['고조', 'Gen. 4']];
+const small = matchMedia('(max-width:760px)'), still = matchMedia('(prefers-reduced-motion:reduce)'), AGE = ['modern', 'colonial', 'late', 'early', 'goryeo', 'silla'], REALM = [null, null, ['조선', 'Joseon'], ['조선', 'Joseon'], ['고려', 'Goryeo'], ['신라', 'Silla']], NAMES = [['오늘', 'Today'], ['부모', 'Parents'], ['조부모', 'Grand<i class="fs-cut">-<br></i>parents'], ['증조', 'Gen. 3'], ['고조', 'Gen. 4']];
 let plan, el, M, L, at, bar, view, sheet, papers, rail, body, disc, walk, onOpen, now = 'default', root = -1, lit = null, ox = 0, oy = 0, today = 0, faces = new Map();
 
 const railW = () => small.matches ? 45 : 98, realmOf = g => (REALM[at[g] ?? 0] || ['오늘'])[0];
