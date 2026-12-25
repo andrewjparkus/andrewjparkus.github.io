@@ -1,15 +1,11 @@
-/* Where everybody stands in the family tree. No DOM, no library: model(kin, people) once, then layout(model, open, options) for every state.
-   One generation = one row. A father stands straight above his child; the wife stands on the outside of her husband (father's side: left, mother's side: right)
-   and her family goes up on the outside of everything her husband has above him. So a family that opens moves nobody of the line it belongs to, and no line can cross.
-   A man's brothers and sisters stand on his inside, his wife's beyond her. Whole families are pushed apart by their outline, row by row (contour packing).
-   Doors (what a tap opens): f<n> the family of the wife n (her father and his fathers with their wives), s<n> the brothers and sisters of n, b<n> the birth family of the adopted n.
-   A tap on a wife's family opens her brothers and sisters with it; a tap on the brothers of a man whose brother's son became his own opens that birth line with them.
-   Measures are "outward" (u) while a block is built, and turn into left and right (x) at the end. */
+/* Where everybody stands in the family tree. No DOM, no library: model(kin, people) once, then layout(model, 'default' | 'all') and circle(model, person, size).
+   One generation = one row. A couple is one box: the husband above, his wife (or wives) under him. The line of his father comes in at the top, the line of a wife's father
+   comes down beside the box and in at her own half. So no line has to cross another: order() puts the people of a row in the order in which their families stand above them.
+   The drawing has two ends, both without a crossing: "read" (every name at reading size; the fullest row decides the width, its boxes stand side by side) and "open" (all of it
+   as wide as the window: a row with few people keeps its reading size, a crowded one is drawn as small as it must be). at(u) is everything between them, 0 = open, 1 = read: every place
+   moves in a straight line, so the order in a row never changes and nothing can cross on the way. Father's side left, mother's side right; every person is there once. */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.FamilyTreeLayout = make(); })(typeof self === 'undefined' ? this : self, function () {
 'use strict';
-const DESK = {bw: 104, bh: 70, tab: 28, rail: 84, cg: 10, sg: 6, bg: 26, line: 26, step: 7, tie: 9, pad: 10}, PHONE = {...DESK, bw: 76, rail: 56, cg: 6, bg: 18, line: 22, pad: 1};
-// bw, bh: a box; tab: the strip over the boxes; cg: between husband and wife; sg: between brothers; bg: between two families; line: room for the lines between two rows; step: one more line beside another; tie: room under a row for the tie to a second wife
-
 // who reigned when: name, first and last year. Silla from its 38th king; 충숙왕 and 충혜왕 reigned twice. Years as Korean books count them (compared on 24 Dec 2026 with Wikipedia's list of monarchs of Korea, which gives 1864 for the change from 철종 to 고종)
 const KINGS = [
   ['신라', 38, '원성왕 Wonseong 785 798,소성왕 Soseong 798 800,애장왕 Aejang 800 809,헌덕왕 Heondeok 809 826,흥덕왕 Heungdeok 826 836,희강왕 Huigang 836 838,민애왕 Minae 838 839,신무왕 Sinmu 839 839,문성왕 Munseong 839 857,헌안왕 Heonan 857 861,경문왕 Gyeongmun 861 875,헌강왕 Heongang 875 886,정강왕 Jeonggang 886 887,진성여왕 Jinseong 887 897,효공왕 Hyogong 897 912,신덕왕 Sindeok 912 917,경명왕 Gyeongmyeong 917 924,경애왕 Gyeongae 924 927,경순왕 Gyeongsun 927 935'],
@@ -19,171 +15,184 @@ const KINGS = [
 
 function model(kin, people) {
   const P = people.p, N = P.length, rel = Array.from({length: N}, (_, n) => kin.rel[n] || {}), set = a => new Set(a || []);
-  const M = {P, N, nx: kin.nx, word: kin.word || {}, dash: set(kin.dash), at: kin.at, end: kin.end, ix: new Map(P.map((p, n) => [p.i, n])), g: n => P[n].g};
+  const M = {P, N, nx: kin.nx, word: kin.word || {}, dash: set(kin.dash), unsure: set(kin.u), at: kin.at, end: kin.end, ix: new Map(P.map((p, n) => [p.i, n])), g: n => P[n].g};
   M.f = n => rel[n].f ? rel[n].f[0] : -1; M.b = n => rel[n].b ? rel[n].b[0] : -1; M.w = n => rel[n].w || []; M.h = n => rel[n].h ? rel[n].h[0] : -1; M.m = n => rel[n].m ? rel[n].m[0] : -1;
   const up = set(); for (let n = 0; n < N; n++) if (kin.nx[n] >= 0) { up.add(n); up.add(kin.nx[n]); }
   M.up = up; M.roots = [...up].filter(n => kin.nx[n] < 0).sort((a, b) => (P[a].s === 'p' ? 0 : 1) - (P[b].s === 'p' ? 0 : 1));
-  // An adopted man x has two fathers. The two lines meet again in one house: M.loop(x) = {top: the last of the birth line, by: his brother in the father's line}
-  M.birth = new Map(); for (let n = 0; n < N; n++) if (M.b(n) >= 0) M.birth.set(M.b(n), n);
-  const loop = new Map(), topOf = new Map(), byOf = new Map();
-  for (const x of M.birth.values()) { const mine = new Map(); for (let a = M.f(x); a >= 0; a = M.f(a)) if (M.f(a) >= 0) mine.set(M.f(a), a);
-    for (let c = M.b(x); c >= 0; c = M.f(c)) if (mine.has(M.f(c))) { const by = mine.get(M.f(c)); loop.set(x, {top: c, by}); topOf.set(c, x); byOf.set(by, x); break; } }
-  M.loop = n => loop.get(n); M.topOf = n => topOf.has(n) ? topOf.get(n) : -1; M.byOf = n => byOf.has(n) ? byOf.get(n) : -1;
+  // An adopted man x has two fathers. The two lines meet again in one house: top = the last of the birth line, by = his brother in the father's line
+  const top = new Map(), by = new Map(), turned = set(); for (let x = 0; x < N; x++) if (M.b(x) >= 0) { const mine = new Map(); for (let a = M.f(x); a >= 0; a = M.f(a)) if (M.f(a) >= 0) mine.set(M.f(a), a);
+    for (let c = M.b(x); c >= 0; c = M.f(c)) if (mine.has(M.f(c))) { const b = mine.get(M.f(c)); top.set(c, b); by.set(b, c); for (let a = M.f(x); ; a = M.f(a)) { turned.add(a); if (a === b) break; } break; } }
+  M.top = top; M.by = by; M.turned = turned;  // turned: the men of the father's line between the two; their wives' families stand on the other side, outside the two lines
   // brothers and sisters, oldest first. An adopted man has two kinds: with his father (sib) and with his birth father (own)
   const all = n => rel[n].s || []; M.sib = n => M.b(n) < 0 ? all(n) : all(n).filter(s => M.f(s) !== M.b(n)); M.own = n => M.b(n) < 0 ? [] : all(n).filter(s => M.f(s) === M.b(n));
-  const mates = l => l.reduce((a, s) => a + 1 + (M.h(s) >= 0 ? 1 : 0), 0);
-  // how many people stand behind each door, and the oldest generation there
-  const door = new Map(), sum = (a, b) => [a[0] + b[0], Math.max(a[1], b[1])], put = (k, v) => { if (v[0]) door.set(k, v); return v; };
-  const wives = n => M.w(n).reduce((a, w) => { const s = put('s' + w, [mates(all(w)), P[w].g]); return sum(sum(a, [1, P[w].g]), M.f(w) >= 0 ? put('f' + w, sum(s, line(M.f(w)))) : s); }, [0, 0]);
-  const near = x => { const l = loop.get(x); return !!l && l.by === M.f(x); };  // the birth father is a brother of the father: he comes with the father's brothers
-  M.near = near; M.birthDoor = x => near(x) ? 's' + M.f(x) : 'b' + x;  // the tab that leads to the birth line
-  function line(n) {  // everybody from n upward, n and his brothers and sisters too
-    let r = sum([1, P[n].g], wives(n)); const end = topOf.has(n), x = M.byOf(n), other = x >= 0 ? loop.get(x).top : -1;
-    if (!end) { const l = M.sib(n), s = [mates(l.filter(o => o !== other)), P[n].g];
-      if (x >= 0 && near(x)) r = sum(r, put('s' + n, sum(s, put('b' + x, birthline(x))))); else { r = sum(r, s); put('s' + n, [mates(l), P[n].g]); } }
-    if (M.b(n) >= 0 && !near(n)) r = sum(r, put('b' + n, birthline(n)));
-    return !end && M.f(n) >= 0 ? sum(r, line(M.f(n))) : r;
-  }
-  const birthline = x => sum(line(M.b(x)), [mates(M.own(x)), 0]);
-  M.total = M.roots.reduce((a, n) => a + line(n)[0], 0); M.door = door;
-  M.first = new Set(M.roots.map(n => 's' + n));  // open at first: the brothers and sisters of the two parents
-  M.all = new Set(door.keys()); M.anc = new Set([...door.keys()].filter(k => k[0] !== 's'));  // everything; all ancestors without brothers and sisters
-  // the time of a generation: the first and last known year of its direct ancestors who are dead and in sight (shown), and who reigned then
+  // the time of a generation: the first and last known year of its direct ancestors who are dead, and who reigned then
   const main = set(); for (let n of M.roots) for (; n >= 0; n = M.f(n)) { main.add(n); for (const w of M.w(n)) main.add(w); } M.main = main;
   M.years = n => { const d = P[n].d; return d ? (Array.isArray(d) ? d : [d, d]) : null; };
   M.alive = n => { const d = M.years(n); return !!d && !/사망|\d–\d/.test(d[0]) && (/현재|19[2-9]\d/.test(d[0]) || kin.at[n] === 0); };
-  M.time = (g, shown) => { const l = shown.filter(n => n >= 0 && P[n].g === g && up.has(n) && M.years(n) && !M.alive(n)); let a = 1e9, b = 0, about = false;
+  M.time = g => { const l = [...up].filter(n => P[n].g === g && M.years(n) && !M.alive(n)); let a = 1e9, b = 0, about = false;
     for (const n of l) { const d = M.years(n); for (const y of d[0].match(/\d{3,4}/g).map(Number)) { if (y < a || y > b) about = about && (y > a && y < b) || /무렵/.test(d[0]); a = Math.min(a, y); b = Math.max(b, y); } }
     if (!b) return null; const old = l.length && kin.at[l[0]] === 5, K = KINGS.filter(k => old ? k.realm === '신라' : k.realm !== '신라' || k.a < 918), last = K.filter(k => k.a < b && (a !== b || k.b >= b) && k.b >= a).pop(), one = a === b ? last : K.find(k => k.b > a && k.a <= b); return {a, b, about, kings: last && one ? [one, last] : null}; };
-  // for a brother, a sister or her husband: the blood relation s, and the ancestor k he or she stands beside
-  M.beside = n => { const s = all(n).length ? n : M.w(n)[0], c = all(s).filter(o => up.has(o)); return [s, c.find(o => M.f(o) >= 0 && kin.nx[M.f(o)] === o) ?? c[0]]; };
-  // the doors on the way to a person, from the two parents on
-  M.way = n => { const out = []; let x = n;
-    if (!up.has(x)) { const [s, k] = M.beside(x); if (M.b(k) >= 0 && M.f(s) === M.b(k)) out.push(M.birthDoor(k)); else { out.push('s' + k); if (M.h(k) >= 0 && M.f(k) >= 0) out.push('f' + k); } x = k; if (M.h(x) >= 0) x = kin.nx[x]; }
-    for (; x >= 0; x = kin.nx[x]) { const c = kin.nx[x]; if (M.birth.has(x)) out.push(M.birthDoor(c)); else if (c >= 0 && M.h(c) >= 0) out.push('f' + c); }
-    return out.reverse(); };
-  // a man's brothers and the line to his birth father would cross: opening the one closes the other
-  M.clash = k => { const n = +k.slice(1), r = []; if (k[0] === 's') { const x = M.byOf(n); if (x >= 0 && near(x)) r.push('s' + x); if (M.b(n) >= 0) r.push(M.birthDoor(n)); } return k[0] === 'b' ? ['s' + n] : r; };
+  M.told = n => { const d = M.years(n); return d && (!M.alive(n) || main.has(n)) ? [d[0].replace(/(\d)–현재/, '$1년생'), d[1].replace(/^(\d+)–Present/, 'b. $1')] : null; };  // the years a box shows: of the dead, and of the living only parents and grandparents
+  M.kids = new Map(); for (const n of up) if (kin.nx[n] >= 0) (M.kids.get(kin.nx[n]) || M.kids.set(kin.nx[n], []).get(kin.nx[n])).push(n);
   return M;
 }
 
-// open or close a door. one: only one family at a time (phone): what is not on the way to this door closes
-function toggle(M, open, key, one) {
-  const o = new Set(open), n = +key.slice(1), x = M.byOf(n), too = key[0] === 'f' ? 's' + n : key[0] === 's' && x >= 0 && M.near(x) ? 'b' + x : key; if (o.has(key)) { o.delete(key); o.delete(too); return o; }
-  if (one) { const keep = new Set(key[0] === 's' ? ['f' + n] : []); for (const k of M.way(n)) { keep.add(k); const y = M.byOf(+k.slice(1)); keep.add(k[0] === 'f' ? 's' + k.slice(1) : k[0] === 's' && y >= 0 ? 'b' + y : k); } for (const k of o) if (!keep.has(k) && !M.first.has(k)) o.delete(k); }
-  for (const k of M.clash(key)) { o.delete(k); const y = k[0] === 's' ? M.byOf(+k.slice(1)) : -1; if (y >= 0 && M.near(y)) o.delete('b' + y); }
-  if (M.door.has(too)) o.add(too); o.add(key); return o;
+/* The words of a box and how wide they are (em, measured in the fonts of the page). Three sizes: 0 name with hanja and years in one line, 1 without hanja, 2 the narrowest: the clan seat of a wife and the two years stand under each other */
+const EM = c => c === '□' ? 1.15 : /[가-힣]/.test(c) ? .885 : /[\u2e80-\u9fff\uf900-\ufaff]/.test(c) ? 1 : /[–]/.test(c) ? .5 : /[\d]/.test(c) ? .49 : /[ .,()]/.test(c) ? .3 : /[A-ZMm]/.test(c) ? .72 : .47, em = s => { let a = 0; for (const c of s) a += EM(c); return a; };
+const SIZE = [{n: 18, y: 16, ln: 22, ly: 19, pad: 7, min: 36}, {n: 17, y: 16, ln: 20, ly: 18, pad: 5, min: 34}, {n: 16, y: 16, ln: 18, ly: 17, pad: 3, min: 32}];
+const cut = s => s.replace(/ ?\(/, ' (').split(' ').flatMap(t => t.length > 4 && !/[(A-Za-z\d]/.test(t) ? [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))] : [t]);
+function words(M, n, k) {  // the lines of one person: [name in Korean, name in English], hanja, [years in Korean, in English]
+  const p = M.P[n], y = M.told(n); if (k < 2) return {n: [[p.h], [p.n || p.h]], j: k ? '' : p.j, y: y ? y.map(s => [s]) : null};
+  return {n: [cut(p.h), p.n ? p.n.split(' ') : cut(p.h)], j: '', y: y ? [y[0].replace(/–(?=\d)/, '– ').split(' '), y[1].replace(/–(?=\d)/, '– ').replace(/(^|–) ?(c\.|d\.|b\.) /g, '$1$2\u00a0').split(' ')] : null};
 }
-const openTo = (M, open, n, one) => M.way(n).reduce((o, k) => o.has(k) ? o : toggle(M, o, k, one), open);  // open every door on the way to a person
+function measure(M, it, k) {
+  const S = SIZE[k]; let w = 0, h = 0; it.half = it.p.map(n => { if (n < 0) { const d = M.end.d; w = Math.max(em(M.end.h) * S.n, ...(d || []).map(s => em(s) * S.y)); return h += d ? 6 + S.ln + S.ly : 34; }
+    const t = words(M, n, k); for (const a of t.n) a.forEach((s, i) => w = Math.max(w, em(s) * S.n + (i ? 0 : t.j ? 5 + em(t.j) * 16 : 0))); if (t.y) for (const a of t.y) for (const s of a) w = Math.max(w, em(s) * S.y);
+    return h += Math.max(S.min, 6 + Math.max(...t.n.map(a => a.length)) * S.ln + (t.y ? Math.max(...t.y.map(a => a.length)) * S.ly : 0)); });  // half: where each of the couple ends
+  it.w = Math.ceil(w) + 2 * S.pad; it.h = h;
+}
 
-function layout(M, open, opt = {}) {
-  const Z = {...DESK, ...opt.size}, {bw, cg, sg, bg} = Z, half = bw / 2, g = M.g;
-  const blk = () => ({it: [], fam: [], tie: [], lo: [], hi: []}), wide = (B, r, a, b) => { B.lo[r] = Math.min(B.lo[r] ?? 1e9, a); B.hi[r] = Math.max(B.hi[r] ?? -1e9, b); };
-  const put = (B, n, u, r, k = 'p') => { B.it.push({n, u, g: r, k}); wide(B, r, u - half, u + half); return u; };
-  const merge = (B, S, t, flip) => { const s = flip ? -1 : 1, v = u => s * u + t;
-    for (const i of S.it) { i.u = v(i.u); B.it.push(i); } for (const f of S.fam) { f.px = v(f.px); f.kids = f.kids.map(v); B.fam.push(f); } for (const e of S.tie) { e.a = v(e.a); e.b = v(e.b); B.tie.push(e); }
-    S.lo.forEach((a, r) => { const p = v(a), q = v(S.hi[r]); wide(B, r, Math.min(p, q), Math.max(p, q)); }); };
-  const out = (B, S, min) => { let t = min; S.lo.forEach((a, r) => { if (B.hi[r] !== undefined) t = Math.max(t, B.hi[r] + bg - a); }); return t; };           // how far outward S must go to stand clear of B
-  const inn = (B, S, min) => { let t = min; S.lo.forEach((a, r) => { if (B.lo[r] !== undefined) t = Math.max(t, bg - S.lo[r] - B.lo[r]); }); return -t; };     // the same inward, for a block that is turned round
-  const birthOpen = n => M.b(n) >= 0 && open.has('b' + n);
-  const sibs = n => { if (!open.has('s' + n) || birthOpen(n)) return []; const x = M.byOf(n); return x >= 0 && birthOpen(x) ? M.sib(n).filter(s => s !== M.loop(x).top) : M.sib(n); };
+const HOOK = 6;  // room beside a box for the line that comes down to the wife's half
+/* Who stands beside whom, row by row, and which families hang together. Everything is written outward (from the middle of the tree to its edge); the father's side is turned round at the end */
+function order(M, all) {
+  const R = [], sides = M.roots.map(root => {
+    const d = M.P[root].s === 'p' ? -1 : 1, rows = [], fams = [], oldest = l => d > 0 ? l : [...l].reverse();
+    const put = (g, it) => { it.g = g; it.s = M.P[root].s; (rows[g] ||= []).push(it); return it; }, sib = (l, g) => oldest(l).forEach(s => { const mate = M.h(s) >= 0 ? [M.h(s)] : M.w(s); put(g, {p: [s, ...mate], kind: 'sib'}); });
+    const fam = (f, g, kids, o) => { if (f < 0 && kids.length < 2) return; const gp = f < 0 ? g : M.g(f); fams.push({f, g, gp, kids, d, ...o}); };
+    const pass = (n, f) => { for (let q = M.g(n) + 1; q < M.g(f); q++) put(q, {p: [], kind: 'pass', w: 2, h: 0, to: f}); };
+    (function man(n, isRoot) {
+      const g = M.g(n), f = M.top.has(n) ? -1 : M.f(n), b = M.b(n), turn = M.turned.has(n), W = turn ? [...M.w(n)].reverse() : M.w(n), S = all ? M.sib(n).filter(s => !M.up.has(s)) : [], O = all ? M.own(n) : [], herSibs = () => { if (all) for (const w of W) sib(M.sib(w), g); }, his = () => { if (!M.top.has(n)) sib(S, g); };
+      const outside = isRoot || !turn && g > 1 && M.main.has(n) && b < 0; let past = null; const herFams = () => { for (const w of W) { const x = M.f(w), l = all ? M.sib(w) : []; fam(x, g, [w, ...l], {n: w, side: 1, under: past}); if (x >= 0) { pass(w, x); man(x); } } };
+      if (turn) herSibs(); else if (!outside) his();
+      put(g, {p: [n, ...M.w(n)], kind: 'man', hook: d * (turn ? -1 : 1), hooks: M.w(n).filter(w => M.f(w) >= 0 || all && M.sib(w).length), two: b >= 0}); sib(O, g); if (outside && !isRoot) his(); if (O.length || outside && !isRoot && S.length) (past = rows[g][rows[g].length - 1]).past = Math.max(1, M.w(n).filter(w => M.f(w) >= 0).length);
+      if (turn || isRoot) his(); if (!turn) herSibs();
+      if (turn) herFams(); if (f >= 0 || S.length && !M.top.has(n)) fam(f, g, [n, ...(M.by.has(n) ? [M.by.get(n)] : []), ...S], {n}); if (f >= 0) { pass(n, f); man(f); }
+      if (b >= 0) { fam(b, g, [n, ...O], {n, birth: 1}); man(b); } if (!turn) herFams();
+    })(root, true);
+    return {d, rows, fams};
+  });
+  const G = Math.max(...sides.map(s => s.rows.length)); for (let g = 0; g < G; g++) R[g] = sides.flatMap(s => { const l = s.rows[g] || []; return s.d < 0 ? [...l].reverse() : l; });
+  R[0] = [{g: 0, p: [-1], kind: 'end'}]; const at = new Map(); for (const r of R) for (const it of r) it.p.forEach((n, k) => at.set(n, [it, k]));
+  return {R, at, fams: sides.flatMap(s => s.fams)};
+}
 
-  // a row of brothers and sisters beside n; side +1 outward, -1 inward. They read from left to right, oldest first
-  function row(B, r, list, d, side, over) {
-    const at = [], step = side * (bw + sg), seq = d * side > 0 ? list : [...list].reverse(); let u = (side > 0 ? B.hi[r] : B.lo[r]) + side * (sg + half);
-    if (over !== undefined) { const off = ((over - u) % (bw + sg) + bw + sg) % (bw + sg); if (over > u && off < bw / 2) u += off; }  // so that one of them stands straight under the father, not a finger's breadth beside him
-    for (const s of seq) { const h = M.h(s), two = h >= 0; if (two && d * side < 0) { put(B, h, u, r); u += side * (bw + cg); }
-      at.push(put(B, s, u, r)); if (two) { if (d * side > 0) put(B, h, u + side * (bw + cg), r); const a = d * side > 0 ? u : u - side * (bw + cg); B.tie.push({g: r, a, b: a + side * (bw + cg), n: s}); if (d * side > 0) u += side * (bw + cg); } u += step; }
-    return at;
-  }
-  function wives(B, n, d) {
-    const r = g(n); let prev = 0, plain = true;
-    for (const w of M.w(n)) {
-      const u = put(B, w, B.hi[r] + (plain ? cg : bg) + half, r); B.tie.push(plain ? {g: r, a: prev, b: u, n: w} : {g: r, a: bw / 4, b: u, n: w, under: 1}); prev = u;
-      const f = M.f(w); if (!open.has((f >= 0 ? 'f' : 's') + w)) continue;
-      const S = f >= 0 && line(f, d), t = S && out(B, S, u), s = row(B, r, sibs(w), d, 1, S ? t : undefined); if (s.length) plain = false;
-      if (S) { merge(B, S, t); B.fam.push({g: r, gp: g(f), px: t, kids: [u, ...s], f, n: w}); } else if (s.length) B.fam.push({g: r, gp: r, px: u, kids: [u, ...s], f: -1, n: w});
-    }
-  }
-  // n at 0, everybody above him, his wives outward with their families, his brothers and sisters inward
-  function line(n, d) {
-    const B = blk(), r = g(n), end = M.topOf(n) >= 0, f = end ? -1 : M.f(n), b = M.b(n), kids = [0]; put(B, n, 0, r);
-    if (f >= 0) { merge(B, line(f, d), 0); for (let k = r + 1; k < g(f); k++) wide(B, k, -4, 4); }
-    if (!end) kids.push(...row(B, r, sibs(n), d, -1));
-    if (b >= 0 && M.birthDoor(n)[0] === 'b') put(B, n, B.lo[r] - sg - half, r, 'stub');
-    if (birthOpen(n)) {  // the birth father's line, turned round, on the inside; its last man hangs beside his brother
-      const own = !M.near(n) || open.has(M.birthDoor(n)) ? row(B, r, M.own(n), d, -1) : [], T = line(b, -d), t = inn(B, T, bw + sg), {by} = M.loop(n); merge(B, T, t, true);
-      B.fam.find(e => e.n === by).kids.push(t); B.fam.push({g: r, gp: g(b), px: t, kids: [-bw / 4, ...own], f: b, n});
-    }
-    if (f >= 0) B.fam.push({g: r, gp: g(f), px: 0, kids, f, n}); else if (kids.length > 1) B.fam.push({g: r, gp: r, px: 0, kids, f: -1, n});
-    wives(B, n, d); return B;
-  }
+/* least squares with order kept: every box as near as possible to where it wants to be (t, with weight v), none nearer to its neighbour than need, all between 0 and W */
+function settle(row, need, W) {
+  const n = row.length, off = [0], B = []; for (let i = 1; i < n; i++) off[i] = off[i - 1] + need[i - 1]; const max = W - off[n - 1] - row[n - 1].w;
+  for (let i = 0; i < n; i++) { let v = row[i].v, s = (row[i].t - off[i]) * v, c = 1; while (B.length && B[B.length - 1][1] / B[B.length - 1][0] >= s / v) { const b = B.pop(); v += b[0]; s += b[1]; c += b[2]; } B.push([v, s, c]); }
+  let i = 0; for (const [v, s, c] of B) { const y = Math.max(0, Math.min(max, s / v)); for (let k = 0; k < c; k++, i++) row[i].x = y + off[i]; }
+}
 
-  const A = blk(); let base = 0, roots = [];
-  if (opt.road !== undefined) road(A, opt.road);
-  else {  // the two parents beside each other, each straight under the father; when brothers opened between the two lines, the lines step apart above the parents
-    const D0 = bw + bg, T = M.roots.map((n, k) => { const d = k ? 1 : -1, B = blk(); put(B, n, 0, g(n)); const s = row(B, g(n), sibs(n), d, 1), f = M.f(n); return {n, d, B, s, f, S: line(f, d)}; });
-    let D = D0; T[0].S.lo.forEach((a, r) => { const b = T[1].S.lo[r]; if (b !== undefined) D = Math.max(D, bg - a - b); });
-    for (const t of T) { const e = (D - D0) / 2; merge(t.B, t.S, e); t.B.fam.push({g: g(t.n), gp: g(t.f), px: e, kids: [0, ...t.s], f: t.f, n: t.n}); merge(A, t.B, t.d * D0 / 2, t.d < 0); }
-    A.tie.push({g: g(T[0].n), a: -D0 / 2, b: D0 / 2, n: T[1].n, root: 1}); if (M.end) { put(A, -1, 0, 0, 'end'); A.fam.push({g: 0, gp: 1, px: 0, kids: [0], f: -2, n: -1}); }
-  }
+const OPEN = 1332, mix = (a, b, u) => a + (b - a) * u;
+function layout(M, view, W0 = OPEN) {
+  const all = view === 'all', {R, at, fams} = order(M, all), rowsum = (row, need) => need.reduce((a, b) => a + b, 0) + row[row.length - 1].w;
+  const needs = (row, q) => row.slice(1).map((b, i) => { const a = row[i], room = (it, side) => it.hook === side ? it.hooks.length * HOOK * q : 0; return a.w + 4 * q + room(a, 1) + room(b, -1) + (a.past || b.past || 0) * HOOK * q + (a.s && b.s && a.s !== b.s ? Math.max(10, 26 * q) : 0); });
+  const size = (row, k) => { for (const it of row) if (it.kind !== 'pass') measure(M, it, k); return rowsum(row, needs(row, 1)); };
+  // reading: the fullest row decides; a row with room gets hanja and larger letters
+  const fullest = Math.max(...R.map(r => size(r, 2))), read = R.map(r => ({k: [0, 1, 2].find(k => size(r, k) <= fullest * [.62, .72, 9][k]), q: 1}));
+  // opening: a row with few people keeps readable names, one line for each person (slim 3: with the years, 4: the name alone); the others are the narrow boxes of reading, made smaller
+  const slim = (row, k) => { for (const it of row) { if (it.kind === 'pass') continue; let w = 0; it.half = it.p.map((n, i) => { if (n < 0) w = em(M.end.h) * 18 + (k === 3 && M.end.d ? 7 + Math.max(...M.end.d.map(em)) * 17 : 0); else { const y = k === 3 && M.told(n); w = Math.max(w, em(M.P[n].h) * 18, em(M.P[n].n || '') * 18, ...(y ? y.map((t, i) => em(i && M.P[n].n || M.P[n].h) * 18 + 7 + em(t) * 17) : [])); } return (i + 1) * 21 + 4; }); it.w = Math.ceil(w) + 12; it.h = it.half[it.half.length - 1]; } };
+  const fit = (row, top) => { const w = row.map(it => it.w), sum = q => { row.forEach((it, i) => it.w = w[i] * q); const r = rowsum(row, needs(row, q)); row.forEach((it, i) => it.w = w[i]); return r; }; let lo = .02, hi = top; if (sum(hi) <= W0) return hi; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (sum(m) <= W0) lo = m; else hi = m; } return lo; };
+  const open = R.map(r => { slim(r, 4); if (rowsum(r, needs(r, 1)) * .84 > OPEN) { size(r, 2); return {k: 2, q: fit(r, 1)}; } const q4 = fit(r, 16 / 18); slim(r, 3); const q3 = fit(r, 16 / 18); return q3 >= Math.min(q4, 15.4 / 18) ? {k: 3, q: q3} : {k: 4, q: q4}; });
+  const state = (S, W, opening) => { R.forEach((r, g) => { const {k, q} = S[g]; if (k > 2) slim(r, k); else size(r, k); for (const it of r) { it.k = k; it.q = q; it.w *= q; it.h *= q; if (it.half) it.half = it.half.map(v => v * q); } }); W = pack(M, R, at, fams, W, opening); return finish(M, R, at, fams, W, opening); };
+  const A = state(open, W0, true), B = state(read, fullest, false), W1 = B.w, ix = new Map(B.boxes.map((b, i) => [b.n, i])), mid = B.mid;
+  // on the way a row keeps the words of the opening until those of reading would stand larger in the same box; so nothing ever stands over the edge of its box
+  const now = u => { if (u >= 1) return B; if (u <= 0) return A; const own = new Map(B.rows.map(r => [r.g, [1, 1]]));
+    const boxes = B.boxes.map((b, i) => { const a = A.boxes[i], w = mix(a.w, b.w, u), h = mix(a.h, b.h, u), f = own.get(b.g); f[0] = Math.min(f[0], w * a.q / a.w, h * a.q / a.h); f[1] = Math.min(f[1], w / b.w, h / b.h); return {...b, x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), w, h}; });
+    const rows = B.rows.map((b, i) => { const a = A.rows[i], [p, q] = own.get(b.g), late = q >= p; return {...b, k: late ? b.k : a.k, q: late ? q : p, y: mix(a.y, b.y, u), h: mix(a.h, b.h, u), from: mix(a.from, b.from, u), to: mix(a.to, b.to, u)}; }), by = new Map(rows.map(r => [r.g, r])); for (const b of boxes) { b.size = by.get(b.g).k; b.q = by.get(b.g).q; }
+    return {w: mix(A.w, B.w, u), h: mix(A.h, B.h, u), rows, boxes, lines: B.lines.map((b, i) => { const a = A.lines[i], go = (l, m) => l && l.map((s, j) => [mix(m[j][0], s[0], u), mix(m[j][1], s[1], u), mix(m[j][2], s[2], u), mix(m[j][3], s[3], u), s[4]]); return {...b, seg: go(b.seg, a.seg), thru: go(b.thru, a.thru)}; })}; };
+  return {view, W0, W1, at: now, ix, mid};
+}
+// where the boxes of every row stand, for one width: the fullest rows leave no choice, all others follow so that the lines are short and as many as possible straight
+function pack(M, R, at, fams, W, opening) {
+  const need = R.map(r => r.slice(1).map((b, i) => { const a = r[i], q = a.q, room = (it, side) => it.hook === side ? it.hooks.length * HOOK * q : 0; return a.w + 4 * q + room(a, 1) + room(b, -1) + (a.past || b.past || 0) * HOOK * q + (a.s && b.s && a.s !== b.s ? Math.max(10, 26 * q) : 0); }));
+  R.forEach((r, g) => { r.reduce((a, it, i) => (it.off = a) + (need[g][i] || 0), 0); const f = W - r[r.length - 1].off - r[r.length - 1].w; r.forEach((it, i) => { it.x = it.even = it.off + f * (i + .5) / r.length; it.r = null; it.tow = null; }); });
+  // at reading size the two main lines go straight up side by side, so that who moves up or down keeps both before him; the sheet is as wide as the rows need on either side of them
+  let mid = 0; if (!opening) { const own = [...M.main].filter(n => M.h(n) < 0).map(n => at.get(n)[0]), end = it => { const r = R[it.g], l = r[r.length - 1]; return l.off + l.w; }; for (const it of own) mid = Math.max(mid, it.s === 'p' ? it.off + it.w + 15 : it.off - 15); W = Math.max(W, ...own.map(it => mid + end(it) - (it.s === 'p' ? it.off + it.w + 15 : it.off - 15))); for (const it of own) it.pin = it.s === 'p' ? mid - 15 - it.w : mid + 15; }
+  // ropes: which box wants to stand over which, and where the line may leave and come in
+  const port = (n, birth) => { const [it, k] = at.get(n), q = it.q; if (k) { const s = it.hook, i = it.hooks.indexOf(n), x = s > 0 ? it.w + (3 + HOOK * i) * q : -(3 + HOOK * i) * q; return [it, x, x]; } const e = Math.min(5 * q, it.w / 4), half = it.w / 2, right = birth === (it.s !== 'p'); return it.two ? right ? [it, half + e, it.w - e] : [it, e, half - e] : [it, e, it.w - e]; };
+  const lanes = new Map(); for (const r of R) for (const it of r) if (it.kind === 'pass') (lanes.get(it.to) || lanes.set(it.to, []).get(it.to)).push(it);
+  const link = (a, a0, a1, b, b0, b1, v) => { const r = {a, b, a0, a1, b0, b1, v}; (a.r ||= []).push(r); (b.r ||= []).push(r); };
+  for (const f of fams) { f.at = f.f >= 0 ? at.get(f.f)[0] : null; f.ports = f.kids.map(n => { const [it, lo, hi] = port(n, !!f.birth); return {it, lo, hi, n}; });
+    if (f.under) { const u = f.under, own = f.ports[0].it, i = own.hooks.indexOf(f.kids[0]), lane = (it, k) => f.d > 0 ? it.w + (3 + HOOK * k) * it.q : -(3 + HOOK * k) * it.q, x = lane(u, i); f.lane = i; f.ports[0] = {...f.ports[0], it: u, lo: x, hi: x, back: {it: own, lo: lane(own, own.hooks.length - 1 - i)}}; }  // two wives: the second's line goes round outside the first's
+    const main = f.ports[0], near = opening ? 1 : [0, 60, 20, 5, 2][f.g] || 1; if (f.at) { const e = Math.min(5 * f.at.q, f.at.w / 4); f.e = e; let last = main; for (const l of lanes.get(f.f) || []) { link(l, 1, 1, last.it, last.lo, last.hi, 1); last = {it: l, lo: 1, hi: 1}; } link(f.at, e, f.at.w - e, last.it, last.lo, last.hi, near);
+      for (const p of f.ports.slice(1)) if (M.up.has(p.n)) link(f.at, e, f.at.w - e, p.it, p.lo, p.hi, 1); }
+    for (const p of f.ports.slice(1)) if (!M.up.has(p.n)) p.it.tow = at.get(f.kids[0])[0]; }
+  const parents = M.roots.map(n => at.get(n)[0]), end = at.get(-1)[0], pairs = new Map([parents, ...(opening ? [] : [M.roots.map(n => at.get(M.f(n))[0])])].flatMap(([a, b]) => [[a, b], [b, a]]));
+  const back = .4, soft = 8, cap = 150, pr = opening ? 4 : 60, even = opening ? .06 : 0;  // tried out against the exact best places (linear programme, 24 Dec 2026): 3 % more level way than the best
+  // look: the direction of this turn (1: from the top down, each box goes to its father; -1: from the bottom up, to its child); hard: 0 all lines equally short, 1 as many as possible quite straight
+  const pull = (row, g, look, hard) => { for (const it of row) { let v = 1e-3 + even, s = it.x * 1e-3 + it.even * even; for (const r of it.r || []) { const low = r.b === it, o = low ? r.a : r.b, me = low ? [r.b0, r.b1] : [r.a0, r.a1], him = low ? [r.a0, r.a1] : [r.b0, r.b1], lo = o.x + him[0] - me[1], hi = o.x + him[1] - me[0], to = it.x < lo ? lo : it.x > hi ? hi : it.x, u = ((look > 0) === low ? 1 : back) * r.v / (1 + hard * Math.min(cap, Math.abs(to - it.x)) / soft); v += u; s += u * to; }
+      if (it.tow) { const to = it.tow.x + it.off - it.tow.off; v += .3; s += .3 * to; } const o = pairs.get(it); if (o) { v += pr; s += pr * (o.x + it.off - o.off); }
+      if (!opening && it.pin !== undefined) { v += 1e4; s += 1e4 * it.pin; } it.v = v; it.t = s / v; } settle(row, need[g], W); };
+  const T0 = 100, T1 = 300; for (let t = 0; t < T1; t++) { const hard = t < T0 ? 0 : (t - T0) / (T1 - T0); if (t % 2) for (let g = R.length - 1; g > 0; g--) pull(R[g], g, 1, hard); else for (let g = 1; g < R.length; g++) pull(R[g], g, -1, hard); }
+  end.x = (parents[0].x + parents[0].w + parents[1].x - end.w) / 2; R.mid = mid; return W;
+}
 
-  // only the road from one person down to a parent of Andrew: one person in a row. Two stand beside each other where the person is a brother or sister, and where it is not known which wife was the mother
-  function road(B, n) {
-    const d = M.P[n].s === 'p' ? -1 : 1, lane = (a, b) => { for (let q = a + 1; q < b; q++) wide(B, q, -4, 4); }; let x = n, c;
-    if (!M.up.has(n)) { const [s, a] = M.beside(n), f = M.f(s), r = g(s), u = d * (bw + sg);
-      put(B, a, 0, r); put(B, s, u, r); if (M.h(s) >= 0) { put(B, M.h(s), u + d * (bw + cg), r); B.tie.push({g: r, a: u, b: u + d * (bw + cg), n: s}); }
-      if (f >= 0) { put(B, f, 0, g(f)); lane(r, g(f)); } B.fam.push({g: r, gp: f < 0 ? r : g(f), px: 0, kids: [0, u], f, n: a}); x = a; }
-    else put(B, x, 0, g(x));
-    while ((c = M.nx[x]) >= 0) { let p = x, pu = 0, k = c;
-      if (M.h(x) === c) { k = M.nx[c]; if (M.m(k) !== x) { p = c; pu = -d * (bw + cg); put(B, c, pu, g(c)); B.tie.push({g: g(c), a: pu, b: 0, n: x}); } }
-      put(B, k, 0, g(k)); lane(g(k), g(p)); B.fam.push({g: g(k), gp: g(p), px: pu, kids: [0], f: p, n: k}); x = k; }
-    if (M.end) { put(B, -1, 0, 0, 'end'); B.fam.push({g: 0, gp: 1, px: 0, kids: [0], f: x, n: -1}); }
-  }
-
-  // rows: how many lines run beside each other in each gap decides its height
-  const fams = A.fam.filter(f => f.gp !== f.g || f.kids.length > 1), gaps = new Map(); let top = 0;
-  for (const i of A.it) top = Math.max(top, i.g);
-  for (const f of fams) { f.lo = Math.min(f.px, ...f.kids); f.hi = Math.max(f.px, ...f.kids); if (f.hi - f.lo > .5) (gaps.get(f.g) || gaps.set(f.g, []).get(f.g)).push(f); }
-  const tracks = new Map();
-  for (const [r, l] of gaps) {  // the line whose upper end stands over another line goes above it, the one whose lower end stands under another goes below it
-    l.sort((a, b) => a.lo - b.lo); const below = new Map(l.map(f => [f, []])), inside = (x, f) => x >= f.lo - .5 && x <= f.hi + .5; let on = [];
-    for (const f of l) { on = on.filter(e => e.hi >= f.lo - .5); for (const e of on) { const ef = inside(e.px, f) && e.gp !== e.g || f.kids.some(x => inside(x, e)), fe = inside(f.px, e) && f.gp !== f.g || e.kids.some(x => inside(x, f)); if (ef && fe) f.bad = 1; (ef ? below.get(e).push(f) : below.get(f).push(e)); } on.push(f); }
-    const up = new Map(l.map(f => [f, 0])); for (const f of l) for (const e of below.get(f)) up.set(e, up.get(e) + 1);
-    let q = l.filter(f => !up.get(f)), seen = 0, max = 0; for (const f of l) f.tr = 0;
-    while (q.length) { const f = q.pop(); seen++; max = Math.max(max, f.tr); for (const e of below.get(f)) { e.tr = Math.max(e.tr, f.tr + 1); up.set(e, up.get(e) - 1); if (!up.get(e)) q.push(e); } }
-    if (seen < l.length) l.forEach(f => f.bad = 1); tracks.set(r, max + 1);
-  }
-  const under = new Set(A.tie.filter(e => e.under).map(e => e.g)), rows = []; let y = Z.pad;
-  for (let r = top; r >= 0; r--) { rows[r] = {g: r, top: y, y: y + Z.tab, from: r === top ? 0 : rows[r + 1].to}; y += Z.tab + Z.bh; rows[r].to = y + (under.has(r) ? Z.tie : 0) + 5; if (r) y += (under.has(r) ? Z.tie : 0) + Z.line + (Math.max(1, tracks.get(r - 1) || 1) - 1) * Z.step; }
-  let L = 1e9, R = -1e9; for (const i of A.it) { L = Math.min(L, i.u - half); R = Math.max(R, i.u + half); }
-  const X = u => Math.round((u - L + Z.pad) * 2) / 2, boxes = [], tabs = [], lines = [];
-  for (const i of A.it) {
-    const x = X(i.u) - half, q = rows[i.g];
-    if (i.k !== 'stub') boxes.push({n: i.n, g: i.g, x, y: q.y, w: bw, h: Z.bh, k: i.k});
-    if (opt.road !== undefined || i.n < 0) continue;
-    // one tab a person. A wife: her family, then (when that is open without them) her brothers and sisters, then "close"
-    const wife = M.h(i.n) >= 0, stub = i.k === 'stub', f = 'f' + i.n, s = 's' + i.n, key = stub ? 'b' + i.n : wife && M.door.has(f) && (!open.has(f) || open.has(s) || !M.door.has(s)) ? f : s, v = M.door.get(key); if (!v || !M.up.has(i.n)) continue;
-    const x0 = M.byOf(i.n), bare = key === s && !wife && x0 >= 0 && birthOpen(x0) && M.sib(i.n).length === 1, is = bare || open.has(key) && !(key === s && birthOpen(i.n));
-    tabs.push({key, n: i.n, g: i.g, x, y: stub ? q.y : q.top, w: bw, h: stub ? Z.bh : Z.tab, stub, open: is, people: v[0], sibs: M.sib(i.n).length, up: v[1] - i.g, kin: key[0]});
-  }
-  const caps = new Map(); for (const t of tabs) if (!t.stub) (caps.get(t.g) || caps.set(t.g, []).get(t.g)).push(t); const topOf = (r, x) => caps.get(r)?.find(t => x > t.x && x < t.x + bw)?.y ?? rows[r].y;
+function finish(M, R, at, fams, W, opening) {
+  const pad = opening ? 4 : 8, STUB = opening ? 7 : 12, BUS = opening ? 4 : 6, gaps = [];
+  // where each line leaves the father and where it comes in: straight if the two boxes stand over each other, else from middle to middle
+  for (const f of fams) { const a = f.at, p = f.ports[0], mid = p => p.it.x + (p.lo + p.hi) / 2; f.kx = f.ports.map(mid); f.way = [];
+    if (a) { const e = f.e, lanes = R.slice(f.g + 1, f.gp).map(r => r.find(i => i.kind === 'pass' && i.to === f.f).x + 1), up = lanes.length ? lanes[0] : a.x + a.w / 2, lo = Math.max(a.x + e, p.it.x + p.lo), hi = Math.min(a.x + a.w - e, p.it.x + p.hi);
+      if (!lanes.length && lo <= hi) f.px = f.kx[0] = Math.max(lo, Math.min(hi, (up + f.kx[0]) / 2)); else { f.px = a.x + a.w / 2; if (!lanes.length && lo - hi < 60 * a.q) { f.px = a.x > p.it.x ? a.x + e : a.x + a.w - e; if (p.lo !== p.hi) f.kx[0] = p.it.x + (a.x > p.it.x ? p.hi : p.lo); } }
+      f.way = [f.kx[0], ...lanes, f.px]; f.way.slice(1).forEach((x, i) => (gaps[f.g + i] ||= []).push([f.way[i], x])); } }
+  // the room between two rows: lines that run a long way beside each other need it so that they stay apart
+  const apart = opening ? 2.2 : 4, room = (l, most) => { let h = 0; l.sort((a, b) => a[0] - b[0]); l.forEach(([a, b], i) => { const d = Math.abs(b - a); if (d < 1) return; h = Math.max(h, d * .035); for (const o of [l[i - 1], l[i + 1]]) if (o && Math.min(Math.max(a, b), Math.max(...o)) > Math.max(Math.min(a, b), Math.min(...o))) h = Math.max(h, apart * d / Math.max(3, Math.min(Math.abs(o[0] - a), Math.abs(o[1] - b)))); }); return Math.min(most, Math.max(opening ? 4 : 10, h)); };
+  const rows = [], strip = new Map(); for (const f of fams) if (f.under) strip.set(f.g, Math.max(strip.get(f.g) || 0, f.lane)); let y = pad;
+  for (let g = R.length - 1; g >= 0; g--) { const h = Math.max(...R[g].map(i => i.h)), r = rows[g] = {g, y, h, from: rows[g + 1] ? rows[g + 1].to : 0, k: R[g][0].k, q: R[g][0].q, n: R[g].filter(i => i.kind !== 'pass').length}; y += h; if (!g) { r.to = y + pad; break; }
+    y += strip.has(g) ? 10 + 6 * strip.get(g) : 3; r.foot = y; const s = room(gaps[g - 1] || [], opening ? 46 : g < 13 ? 30 : 64); y += s; r.to = y + 1; y += STUB; }
+  const boxes = [], lines = [];
+  for (const r of R) for (const it of r) if (it.kind !== 'pass') it.p.forEach((n, k) => { const a = k ? it.half[k - 1] : 0; boxes.push({n, g: it.g, x: it.x, y: rows[it.g].y + a, w: it.w, h: it.half[k] - a, k, of: it.p.length, kind: it.kind, size: it.k, s: it.s, q: it.q}); });
+  const spot = new Map(boxes.map(b => [b.n, b]));
   for (const f of fams) {
-    const px = X(f.px), kids = f.kids.map(X), q = rows[f.g], y0 = f.gp === f.g ? null : f.f === -2 ? rows[f.gp].y + Z.bh / 2 : rows[f.gp].y + Z.bh, yb = q.top - Z.line / 2 - (tracks.get(f.g) ? (tracks.get(f.g) - 1 - (f.tr || 0)) * Z.step : 0);
-    const seg = []; if (f.hi - f.lo <= .5) seg.push([px, y0, px, topOf(f.g, px)]); else { if (y0 !== null) seg.push([px, y0, px, yb]); seg.push([X(f.lo), yb, X(f.hi), yb]); for (const x of kids) seg.push([x, yb, x, topOf(f.g, x)]); }
-    lines.push({k: 'child', g: f.g, gp: f.gp, f: f.f, n: f.n, px, kx: kids[0], yb, dash: f.f >= 0 && M.dash.has(f.f), seg, bad: f.bad});
+    const q = rows[f.g].y, seg = [], z = rows[f.g].q; if (f.at) { let x = f.px, y = rows[f.gp].y + f.at.h; for (let k = f.way.length - 2; k >= 0; k--) { const up = rows[f.g + k + 1].foot, low = rows[f.g + k].y - STUB; seg.push([x, y, x, up], [x, up, f.way[k], low]); x = f.way[k]; y = low; } seg.push([x, y, x, f.kx.length > 1 ? q - BUS : q]); }
+    if (f.kx.length > 1) { const lo = Math.min(...f.kx), hi = Math.max(...f.kx); seg.push([lo, q - BUS, hi, q - BUS, 1]); }
+    f.ports.forEach((p, i) => { const x = f.kx[i], y0 = f.kx.length > 1 ? q - BUS : q, b = spot.get(p.n); if (!b.k) { if (y0 < q) seg.push([x, y0, x, q, i ? 1 : 0]); return; } const ym = b.y + b.h / 2; if (p.back) { const u = p.back.it.x + p.back.lo, yu = q + rows[f.g].h + 6 + 6 * f.lane; seg.push([x, y0, x, yu], [x, yu, u, yu], [u, yu, u, ym], [u, ym, p.back.it.hook > 0 ? b.x + b.w : b.x, ym]); return; } seg.push([x, y0, x, ym], [x, ym, p.it.hook > 0 ? b.x + b.w : b.x, ym]); });
+    lines.push({k: 'child', g: f.g, gp: f.gp, f: f.f, n: f.n, dash: f.f >= 0 && M.dash.has(f.f), seg, s: M.P[f.n].s});
   }
-  for (const e of A.tie) { const a = X(e.a), b = X(e.b), q = rows[e.g], dash = M.up.has(e.n) && M.dash.has(e.n), s = Math.sign(b - a), ym = q.y + Z.bh / 2, yu = q.y + Z.bh + Z.tie;
-    lines.push({k: 'tie', g: e.g, gp: e.g, n: e.n, dash, seg: e.under ? [[a, q.y + Z.bh, a, yu], [Math.min(a, b), yu, Math.max(a, b), yu], [b, yu, b, q.y + Z.bh]] : [[Math.min(a, b) + half, ym, Math.max(a, b) - half, ym]]}); }
-  const by = (a, b) => b.g - a.g || a.x - b.x; boxes.sort(by); tabs.sort(by);
-  return {boxes, tabs, lines, rows: rows.filter(Boolean).reverse(), w: R - L + 2 * Z.pad, h: y + Z.pad, zero: X(0), size: Z, tracks: Math.max(1, ...tracks.values())};
+  const down = new Map(); for (const f of fams) if (f.at) (down.get(f.at) || down.set(f.at, []).get(f.at)).push([f.px, rows[f.gp].y + f.at.h]);
+  fams.forEach((f, i) => { const p = f.ports[0], b = spot.get(p.n), it = (p.back || p).it, end = b.k ? [it.hook > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [f.kx[0], rows[f.g].y]; lines[i].thru = (down.get(it) || []).map(d => [...end, ...d]); });
+  for (const b of boxes) if (b.k) lines.push({k: 'tie', g: b.g, gp: b.g, n: b.n, dash: M.up.has(b.n) && M.dash.has(b.n), seg: [[b.x, b.y, b.x + b.w, b.y]], s: b.s});
+  const [a, b] = M.roots.map(n => spot.get(n)), e = spot.get(-1), ym = a.y + Math.min(a.h, b.h) / 2, x = e.x + e.w / 2; lines.push({k: 'tie', root: 1, g: 1, gp: 1, n: M.roots[1], dash: false, seg: [[a.x + a.w, ym, b.x, ym]]}, {k: 'child', g: 0, gp: 1, f: -2, n: -1, dash: false, seg: [[x, ym, x, e.y]]});
+  boxes.sort((a, b) => b.g - a.g || a.x - b.x || a.y - b.y);
+  return {boxes, lines, rows: rows.reverse(), mid: R.mid, w: W, h: rows[rows.length - 1].to};
 }
-// Where the window stands. The label of the rows covers its left edge (Z.rail wide), so the window that counts begins beside it
-const phone = W => ({...PHONE, bw: Math.max(67, Math.min(84, Math.floor((W - PHONE.rail - 2 * PHONE.cg - PHONE.bg - 2 * PHONE.pad) / 4)))});  // two couples beside each other, whatever the phone
-const home = (L, Z, W, ox) => { const e = L.boxes.find(b => b.n < 0); return ox + e.x + e.w / 2 - (W + Z.rail) / 2; };
-function reveal(L, Z, v, list) {  // v: {x, y, W, H, ox, oy}: the smallest move that brings these people into the window
-  const B = list.map(n => L.boxes.find(b => b.n === n)).filter(Boolean); if (!B.length) return [v.x, v.y]; const m = 2, x0 = Math.min(...B.map(b => b.x)) + v.ox - m - Z.rail, x1 = Math.max(...B.map(b => b.x + b.w)) + v.ox + m, y0 = Math.min(...B.map(b => b.y)) + v.oy - Z.tab - 8, y1 = Math.max(...B.map(b => b.y + b.h)) + v.oy + 8;
-  let {x, y} = v; if (x1 > x + v.W) x = x1 - v.W; if (x0 < x) x = x0; if (y1 > y + v.H) y = y1 - v.H; if (y0 < y) y = y0; return [x, y];
+
+/* The circle: half a disc, the person in the middle, every ring a generation, the father always before the mother. Every ring is filled: where a line ends, the deeper ones beside it
+   take its angle further out. What must hold: a person's parents cover the whole of his arc, and each of them touches him; so nobody can be read as the parent of a neighbour.
+   up: the middle stands at the lower edge (wide screen); otherwise at the left edge, so that a high narrow screen is filled too */
+function circle(M, root, W, H) {
+  const up = W > H, m = 6, Rmax = up ? Math.min(W / 2 - m, H - 2 * m) : Math.min(W - 2 * m, H / 2 - m), big = Rmax > 480, r0 = big ? 66 : 38, C = up ? [W / 2, H - m] : [Math.max(m, Math.min(r0 + m, W - m - Rmax)), H / 2];
+  const before = n => n < 0 ? M.roots : [M.f(n), ...(M.f(n) >= 0 ? M.w(M.f(n)) : M.m(n) >= 0 ? [M.m(n)] : [])].filter(x => x >= 0), px = k => big ? (k < 5 ? 18 : k < 8 ? 16 : 14.5) : k < 3 ? 15 : 13, least = k => big && k < 5 ? 14 : 13, tiny = big ? 13 : 11.5;
+  const build = K => {
+    const thick = (Rmax - r0) / K; if (thick < (big ? 56 : 43)) return null; const r = Array.from({length: K + 1}, (_, k) => r0 + thick * k), rings = [[{n: root, k: 0, kids: []}]];
+    for (let k = 1; k <= K; k++) { const l = []; for (const o of rings[k - 1]) for (const p of before(o.n)) { const c = {n: p, k, kids: [], child: o}; o.kids.push(c); l.push(c); } if (!l.length) return null; rings.push(l); }
+    // unknown: where one cell of a ring ends and the next begins. rule [a, b, x]: b lies at least x beyond a
+    let N = 0; const rules = [], zero = [], full = []; for (const l of rings) { zero.push(N); l.forEach(o => { o.a = N++; o.b = N; }); full.push(N++); }
+    const fit = t => rings.flatMap((l, k) => k ? l.map(o => { const h = M.P[o.n].h, y = M.told(o.n), mid = (r[k - 1] + r[k]) / 2, along = Math.max(em(h) * px(k), y ? em(y[0]) * tiny : 0) + 12, min = Math.min(em(h) * least(k) + 9, (em(h) * least(k) > thick - 6 ? 2.25 : 1.2) * least(k) * mid / r[k - 1] + 3); return [o.a, o.b, Math.max(min, along * t) / mid]; }) : []);
+    for (const l of rings) for (const o of l) { if (!o.kids.length) continue; const A = o.kids[0].a, Z = o.kids[o.kids.length - 1].b, j = Math.min(big ? 16 : 11, 60) / r[o.k]; rules.push([A, o.a, 0], [o.b, Z, 0]); o.kids.slice(1).forEach((c, i) => rules.push([o.a, c.a, j * (i + 1)], [c.a, o.b, j * (o.kids.length - 1 - i)])); }
+    const solve = t => { const all = [...rules, ...fit(t)], E = new Float64Array(N), L = new Float64Array(N).fill(Math.PI); for (let i = 0; ; i++) { let moved = 0; for (const [a, b, x] of all) { if (E[a] + x > E[b] + 1e-9) { E[b] = E[a] + x; moved = 1; if (E[b] > Math.PI + 1e-6) return null; } if (L[b] - x < L[a] - 1e-9) { L[a] = L[b] - x; moved = 1; if (L[a] < -1e-6) return null; } } if (!moved) break; if (i > 400) return null; }
+      const X = E.map((e, i) => (e + L[i]) / 2); zero.forEach(i => X[i] = 0); full.forEach(i => X[i] = Math.PI); return {X, all}; };
+    let best = solve(0); if (!best) return null; let lo = 0, hi = 4; for (let i = 0; i < 9; i++) { const t = (lo + hi) / 2, s = solve(t); if (s) { best = s; lo = t; } else hi = t; }
+    // what room is left goes to those who have least: every border moves between its neighbours as far as the rules allow
+    const {X, all} = best, low = Array.from({length: N}, () => []), top = Array.from({length: N}, () => []), fixed = new Set([...zero, ...full]); for (const [a, b, x] of all) { low[b].push([a, x]); top[a].push([b, x]); }
+    const size = new Float64Array(N).fill(1); for (const l of rings) for (const o of l) if (o.k) size[o.a] = Math.max(em(M.P[o.n].h) * px(o.k), M.told(o.n) ? 4.4 * tiny : 0) + 12;
+    const side = new Map(); for (const l of rings) for (const o of l.slice(1)) side.set(o.a, o.k); const key = (a, b) => a * N + b, none = new Set(rules.filter(r => !r[2]).map(r => key(r[0], r[1]))), team = new Map(); for (const v of side.keys()) team.set(v, [v]); for (const [a, b, x] of rules) if (!x && a !== b && side.has(a) && side.has(b) && none.has(key(b, a)) && team.get(a) !== team.get(b)) { const t = [...team.get(a), ...team.get(b)]; for (const v of t) team.set(v, t); }  // borders that run on through several rings move together
+    const teams = [...new Set(team.values())]; for (let i = 0; i < 150; i++) for (const t of i % 2 ? teams : [...teams].reverse()) { let a = 0, b = Math.PI, to = 0, sum = 0; for (const v of t) { for (const [p, x] of low[v]) if (!t.includes(p)) a = Math.max(a, X[p] + x); for (const [q, x] of top[v]) if (!t.includes(q)) b = Math.min(b, X[q] - x); const s = size[v - 1] / (size[v - 1] + size[v]), w = 1 / Math.max(.02, X[v + 1] - X[v - 1]); to += w * (X[v - 1] + (X[v + 1] - X[v - 1]) * s); sum += w; } to = Math.max(a, Math.min(b, to / sum)); if (a <= b) for (const v of t) X[v] = to; }
+    return {r, rings, X}; };
+  let best = null, K = 0; for (let k = 1; k < 30; k++) { const b = build(k); if (b) { best = b; K = k; } else if (K) break; } if (!best) best = {r: [r0], rings: [[{n: root, k: 0, kids: []}]], X: [0, Math.PI]};
+  const start = up ? Math.PI : -Math.PI / 2, dress = () => { const out = best.rings.flat().map(o => { o.tint = o.k < 2 ? 0 : o.k === 2 ? o.child.tint + (o === o.child.kids[0] ? 0 : 1) : o.child.tint; if (o.k === 1) o.tint = o === o.child.kids[0] ? 0 : 2; return {n: o.n, k: o.k, a0: start + (o.k ? best.X[o.a] : 0), a1: start + (o.k ? best.X[o.b] : Math.PI), r0: o.k ? best.r[o.k - 1] : 0, r1: best.r[o.k], tint: o.tint, child: o.k ? o.child.n : null, ends: !o.kids.length && o.k < K, want: px(o.k), least: least(o.k), dash: o.k > 0 && M.dash.has(o.n), of: o}; });
+  out.forEach(o => { const c = o.of.child; if (c) { const q = out.find(x => x.of === c); o.t0 = Math.max(o.a0, q.a0); o.t1 = Math.min(o.a1, q.a1); } if (o.ends) o.r1 -= big ? 6 : 4; }); out.forEach(o => delete o.of);  // t0 to t1: where he touches his child
+    for (const o of out) if (o.k) o.say = say(o); return out; };
+  // the words of one person: along the ring or across it, whichever is more upright and has room; the years under the name in one line or two, or left out
+  const turn = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return a > 90.5 ? a - 180 : a < -89.5 ? a + 180 : a; }, say = o => {
+    const am = (o.a0 + o.a1) / 2, rm = (o.r0 + o.r1) / 2, arc = (o.a1 - o.a0) * rm, deep = o.r1 - o.r0, h = M.P[o.n].h, y = M.told(o.n), min = least(o.k), bow = Math.min(arc, 60) ** 2 / 8 / rm, tries = [];
+    for (const [rot, w, t] of [[am * 180 / Math.PI + 90, arc - 8, deep - 3 - bow], [am * 180 / Math.PI, deep - 5, (o.a1 - o.a0) * o.r0 + 1]]) for (const name of h.includes(' ') || h.length > 4 ? [[h], cut(h)] : [[h]]) for (const yr of y ? [y.map(s => [s]), ...(y[0].includes('–') ? [y.map(s => s.replace('–', '– ').split(' '))] : []), []] : [[]]) for (const px of [o.want, (o.want + min) / 2, min]) {
+      const py = Math.max(tiny, px - 3), n = yr.length ? Math.max(...yr.map(l => l.length)) : 0, need = name.length * px * 1.08 + n * py * 1.1, wide = Math.max(...name.map(s => em(s) * px), ...yr.flat().map(s => em(s) * py)), over = Math.max(0, wide / w - 1) + Math.max(0, need / t - 1);
+      tries.push({rot: turn(rot), name, yr, px, py, over, cost: over * 4e3 + Math.abs(turn(rot)) + (name.length - 1) * 40 + (n === 0 && y ? 70 : (n - 1) * 15 * !!n) + (o.want - px) * 6}); }
+    return tries.reduce((a, b) => b.cost < a.cost ? b : a); };
+  let out = dress(); while (K > 1 && out.some(o => o.k && o.say.over > .02)) { const b = build(--K); if (!b) break; best = b; out = dress(); }  // a name that finds no room costs a ring
+  return {C, R: best.r[K], rings: K, out, W, H, tiny};
 }
-return {KINGS, phone, home, reveal, model, layout, toggle, openTo, DESK, PHONE};
+const PX = r => (r.k > 2 ? 18 : SIZE[r.k].n) * r.q;  // how large the names of a row are
+return {KINGS, PX, cut, model, layout, words, circle, SIZE, em};
 });
