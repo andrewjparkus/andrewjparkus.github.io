@@ -1,6 +1,6 @@
 (()=>{const R=document.documentElement,$=(s,n=document)=>n.querySelector(s),$$=(s,n=document)=>[...n.querySelectorAll(s)];
 // language: Korean until somebody picks English
-$('[data-lang]').addEventListener('click',()=>{const l=R.dataset.l==='ko'?'en':'ko';R.dataset.l=R.lang=l;try{localStorage.familyLang2=l}catch(e){}});
+$('[data-lang]').addEventListener('click',()=>{const l=R.dataset.l==='ko'?'en':'ko';R.dataset.l=R.lang=l;try{localStorage.familyLang3=l}catch(e){}});
 // the way down: which year is on screen, and who of the two lines was alive in it (counted age, as the family books count)
 const yr=$('#yr');if(yr){const L=JSON.parse($('#living').textContent),A=$('#alive');let shown='',year=0,tick=0;
 // the year belongs to what lies on the reading line, 45% down. It stands still while a dated thing passes and falls in the space between two. Notes side by side share the row's height. Over a list of a whole age (clan leaf, map, documents, stories) the span of that age stands instead of a year.
@@ -52,51 +52,80 @@ const over=()=>history.state?.d||history.state?.find||document.querySelector('di
 const soon=()=>{tick||=requestAnimationFrame(at);clearTimeout(rest);rest=setTimeout(keep,150)};addEventListener('scroll',soon,{passive:true});addEventListener('resize',soon);addEventListener('hashchange',()=>{if(!over())go()});
 M.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(a&&a.hash===location.hash){e.preventDefault();history.replaceState(null,'');go()}});go(true);addEventListener('load',()=>location.hash&&go(true))})();
 
-// The wall: the paper of the age on screen, and the heading the reader is under.
-(()=>{const W=document.getElementById('wall');if(!W)return;const R=document.documentElement,$$=(s,n=document)=>[...n.querySelectorAll(s)],J=$$('.walljump a'),mid=matchMedia('(min-width:761px) and (max-width:1100px)');let t=0;
-const age=()=>{t=0;const s=$$('.wall',W).findLast(s=>s.getBoundingClientRect().top<innerHeight*.4)||W.querySelector('.wall');if(R.dataset.age!==s.dataset.age)R.dataset.age=s.dataset.age;J.forEach(a=>a.hash==='#'+s.id?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'))};
-const draw=()=>{W.classList.toggle('some',mid.matches);age()};mid.addEventListener('change',draw);
-addEventListener('scroll',()=>t||=requestAnimationFrame(age),{passive:true});draw()})();
+// The wall: two sides, one shown at a time, as on ages.html (#park, #yi, #yi/books; the old #books goes to the first side that has it). #d=ID belongs to viewer.js, which asks here for the side of its document.
+// Every step in the history keeps its height (state.y): Back, and closing a document, lead to the line one was reading. Then the paper of the age on screen, and the heading the reader is under.
+(()=>{const W=document.getElementById('wall');if(!W)return;history.scrollRestoration='manual';const R=document.documentElement,M=W.parentNode,$$=(s,n=M)=>[...n.querySelectorAll(s)],mid=matchMedia('(min-width:761px) and (max-width:1100px)');let side='park',t=0,rest=0;
+const age=()=>{t=0;const S=document.getElementById('side-'+side),s=$$('.wall',S).findLast(s=>s.getBoundingClientRect().top<innerHeight*.4)||S.querySelector('.wall');if(R.dataset.age!==s.dataset.age)R.dataset.age=s.dataset.age;$$('.walljump a',S).forEach(a=>a.hash==='#'+s.id?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'))};
+const show=s=>{side=s;$$('.side').forEach(d=>d.hidden=d.id!=='side-'+s);$$('.tabs a').forEach(a=>a.hash==='#'+s?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'))};
+window.wallSide=s=>{if(s&&s!==side){show(s);age()}return side};
+const find=h=>{const s=h.split('/')[0]||'park',e=h&&h!==s?document.getElementById(h):s==='park'||s==='yi'?null:document.getElementById('park/'+h)||document.getElementById('yi/'+h);return e?.closest('.side')?[e.closest('.side').id.slice(5),e]:s==='park'||s==='yi'?[s]:null};
+const go=first=>{const h=decodeURIComponent(location.hash.slice(1)),y=history.state?.y,f=h.startsWith('d=')?null:find(h);if(f){show(f[0]);if(y!=null)scrollTo({top:y,behavior:'instant'});else if(f[1])f[1].scrollIntoView({behavior:'instant'});else if(h||!first)scrollTo({top:0,behavior:'instant'})}age()};
+const over=()=>history.state?.d||history.state?.find||document.querySelector('dialog[open]'),keep=()=>{if(document.readyState==='complete'&&!over())history.replaceState({...history.state,y:Math.round(scrollY)},'')};
+addEventListener('scroll',()=>{t||=requestAnimationFrame(age);clearTimeout(rest);rest=setTimeout(keep,150)},{passive:true});addEventListener('hashchange',()=>{if(!over())go()});
+M.addEventListener('click',e=>{const a=e.target.closest('a');if(!a||e.metaKey||e.ctrlKey)return;keep();if(a.getAttribute('href')[0]==='#'&&a.hash===location.hash){e.preventDefault();history.replaceState(null,'');go()}},true);
+const draw=()=>{W.classList.toggle('some',mid.matches);age()};mid.addEventListener('change',draw);draw();go(true);const put=scrollY;addEventListener('load',()=>{if(!over()&&Math.abs(scrollY-put)<2)go(true)})})();
 
-// The People door (people.html): two lists, the father's side and the mother's, never mixed. By generation from today back: first the house line, large, then everybody else of that generation, each man with his wives beside him; or in the order of the alphabet; or what the search field finds.
-addEventListener('DOMContentLoaded',async()=>{const box=document.querySelector('#folk');if(!box)return;const R=document.documentElement,T=window.family,{bi,esc,han,both,link,near}=T,field=document.querySelector('#who'),say=document.querySelector('.folk .sr'),ways=document.querySelector('.ways');
-let F;try{[,F]=await Promise.all([T.base(),T.get('faces.json')])}catch(e){box.innerHTML=`<p>${bi('명단을 불러오지 못했다. 인터넷 연결을 확인하고 이 쪽을 다시 열어 주십시오.','The list could not be loaded. Check the connection and open this page again.')}</p>`;return}
+// The People door (people.html): the father's side or the mother's, chosen with the two tabs (people.html#park, #yi; #park/early goes to an age). By generation from today back: first the house line, large, then the kings and the main people of that generation, then everybody else, each man with his wives beside him; or in the order of the alphabet. What the search field finds comes from both sides, each under its own heading.
+addEventListener('DOMContentLoaded',async()=>{const box=document.querySelector('#folk');if(!box)return;const R=document.documentElement,T=window.family,{bi,esc,han,both,link,near}=T,field=document.querySelector('#who'),say=document.querySelector('.folk>.sr'),bar=document.querySelector('.folk .bar'),sort=document.querySelector('.sort');
+let F,RANK;try{[,F,RANK]=await Promise.all([T.base(),T.get('faces.json'),T.get('rank.json').catch(()=>({}))])}catch(e){box.innerHTML=`<p>${bi('명단을 불러오지 못했다. 인터넷 연결을 확인하고 이 쪽을 다시 열어 주십시오.','The list could not be loaded. Check the connection and open this page again.')}</p>`;return}
 const {P,K,A}=T,SIDE={p:['아버지 쪽','Father’s side','순천 박씨','Suncheon Park'],y:['어머니 쪽','Mother’s side','한산 이씨','Hansan Yi']},AGE={modern:['해방 뒤','After 1945'],colonial:['일제강점기','Under Japan'],late:['조선 후기','Later Joseon'],early:['조선 전기','Early Joseon'],goryeo:['고려','Goryeo'],silla:['신라','Silla']};
 const LINE=new Set(Object.values(K.clan).flat()),rel=n=>K.rel[n]||{},wives=n=>(rel(n).w||[]).filter(w=>P[w].g===P[n].g&&P[w].s===P[n].s),kin=n=>!!K.word[n]||/~[^+]*$/.test(P[n].i.split('/').pop());
 const nm=n=>`<a href="${link(P[n].i)}">${P[n].n?bi(esc(P[n].h),esc(P[n].n)):esc(P[n].h)}</a>`,hj=n=>P[n].j?` <span class="hj" lang="ko-Hant">${esc(P[n].j)}</span>`:'',yr=n=>P[n].d?` <span class="d">${both(P[n].d)}</span>`:'';
 const face=n=>{const f=F[P[n].i];return f?`<img src="${f[0]}" width="${f[1]}" height="${f[2]}" alt="" loading="lazy" decoding="async">`:''};
+// who stands out (data/rank.json): a king with his title in gold, a main person with a short title; anybody else as before, in the house line with the office
+const rank=n=>RANK[P[n].i],is=n=>rank(n)?` is-${rank(n).k}`:'',office=n=>{const r=rank(n),t=r?r.o||(r.t[0]===P[n].h?A.ti[P[n].t]:0)||r.t:A.ti[P[n].t];return t?`<small class="${r?.k||''}">${bi(...t.map(esc))}</small>`:''};
+const what=n=>{const w=F[P[n].i]?.[5];return w?` <small class="what">${bi(esc(w[1]),esc(w[0]))}</small>`:''}; // what the picture is: a statue, a tomb
 const W=()=>`<small>${bi('부인','wife')}</small> `;
 // one household on one line; with say: whose wife, brother or child somebody is
-const row=(n,tell)=>`<li>${face(n)}<span>${nm(n)}${hj(n)}${yr(n)}${tell?` <small>${near(n)}</small>`:wives(n).map(w=>` <span class="w">${W()}${nm(w)}${yr(w)}</span>`).join('')}</span></li>`;
+const row=(n,tell)=>`<li class="${is(n).trim()}">${face(n)}<span>${nm(n)}${hj(n)}${yr(n)}${rank(n)?` ${office(n)}`:''}${tell?` <small>${near(n)}</small>`:wives(n).map(w=>` <span class="w">${W()}${nm(w)}${yr(w)}${rank(w)?` ${office(w)}`:''}</span>`).join('')}</span></li>`;
 // brothers and sisters: one running line for each family, the word (남동생, 매부 …) behind each name
 const kinOf=n=>P[n].i.replace(/~[^~+/]*$/,''),sibs=l=>{const M=new Map;for(const n of l){const k=kinOf(n);M.has(k)?M.get(k).push(n):M.set(k,[n])}return[...M].map(([k,l])=>{const o=T.I.get(k);return`<p class="sib">${o===undefined?'':`<span class="of">${bi(`${esc(P[o].h)}의 형제자매`,`Brothers and sisters of ${P[o].n?esc(P[o].n):esc(P[o].h)}`)}</span>`}${l.map(n=>{const w=wives(n),her=w.filter(x=>P[x].i.endsWith('♀')),word=n=>K.word[n]?` <small>${bi(K.word[n],EN[K.word[n]]||'')}</small>`:'';return`<span class="one">${her.length?her.map(x=>`${nm(x)} <small>${bi('남편','husband')}</small> `).join('')+nm(n)+hj(n)+yr(n):nm(n)+hj(n)+yr(n)+word(n)+w.map(x=>` <span class="w">${W()}${nm(x)}${yr(x)}</span>`).join('')}</span>`}).join('')}</p>`}).join('')};
 const EN={형:'older brother',오빠:'older brother',남동생:'younger brother',누나:'older sister',언니:'older sister',여동생:'younger sister',누이:'sister',자매:'sister',형제:'brother',이복형제:'half-brother','이복 남동생':'younger half-brother'};
-const big=n=>`<div class="line"><div class="p">${face(n)}<p><b>${nm(n)}</b>${hj(n)}${yr(n)}${F[P[n].i]?.[4]?`<small>${bi(esc(F[P[n].i][4]),esc(F[P[n].i][3]))}</small>`:A.ti[P[n].t]?`<small>${bi(...A.ti[P[n].t].map(esc))}</small>`:''}</p></div>${wives(n).map(w=>`<div class="p">${face(w)}<p>${W()}<b class="w">${nm(w)}</b>${hj(w)}${yr(w)}</p></div>`).join('')}</div>`;
+const big=(n,cls)=>`<div class="line${cls===1?' also':''}"><div class="p${is(n)}">${face(n)}<p><b>${nm(n)}</b>${hj(n)}${yr(n)}${F[P[n].i]?.[4]?`<small>${bi(esc(F[P[n].i][4]),esc(F[P[n].i][3]))}</small>`:office(n)}${what(n)}</p></div>${wives(n).map(w=>`<div class="p${is(w)}">${face(w)}<p>${W()}<b class="w">${nm(w)}</b>${hj(w)}${yr(w)}${rank(w)?office(w):''}</p></div>`).join('')}</div>`;
 const born=n=>{const d=P[n].d;if(!d)return 0;const m=/^(\d{3,4})(?:년생|–)/.exec(Array.isArray(d)?d[0]:d);return m?+m[1]:0};
 const WORD=[,['부모 세대','Parents'],['조부모 세대','Grandparents'],['증조부모 세대','Great-grandparents'],['고조부모 세대','Great-great-grandparents']],gen=g=>WORD[g]||[`${g}대조`,`${g} generations back`];
 const all=s=>P.map((p,n)=>n).filter(n=>P[n].s===s&&P[n].h);
 function byGen(s){const G=[];for(const n of all(s))(G[P[n].g]||=[]).push(n);let a=0,B=[];const jump=[];
 G.forEach((l,g)=>{const mine=l.filter(n=>LINE.has(n)),in_=new Set(l),taken=new Set(l.flatMap(n=>wives(n).filter(w=>in_.has(w)))),rest=l.filter(n=>!LINE.has(n)&&!taken.has(n)),votes=(mine.length?mine:l).map(n=>P[n].a).sort(),v=votes[votes.length>>1];
-if(!B.length||v>a){a=Math.max(a,v);const k=A.ages[a];B.push([k,[]]);jump.push([`${s}-${k}`,...AGE[k]])}
-const y=l.filter(n=>!kin(n)).map(born).filter(Boolean),lo=Math.min(...y),hi=Math.max(...y),up=rest.filter(n=>!kin(n)),sib=rest.filter(kin);
-B.at(-1)[1].push([`gen-${g}`,`<h3>${bi(...gen(g))}${y.length>1&&lo<hi?` <small>${bi(`${lo}–${hi}년에 태어남`,`born ${lo}–${hi}`)}</small>`:''}</h3><div class="all">${mine.map(big).join('')}${up.length?`<ul>${up.map(n=>row(n)).join('')}</ul>`:''}${sib.length?`<div class="sibs">${sibs(sib)}</div>`:''}</div>`])});
-return[B.map(([k,l])=>`<div class="sheaf" data-age="${k}" id="${s}-${k}">${l.map(x=>`<section class="${x[0]}">${x[1]}</section>`).join('')}</div>`).join(''),jump]}
+if(!B.length||v>a){a=Math.max(a,v);const k=A.ages[a];B.push([k,[]]);jump.push([`${HASH[s]}/${k}`,...AGE[k]])}
+const y=l.filter(n=>!kin(n)).map(born).filter(Boolean),lo=Math.min(...y),hi=Math.max(...y),free=rest.filter(n=>!kin(n)),out=n=>rank(n)||wives(n).some(rank),also=free.filter(out),up=free.filter(n=>!out(n)),sib=rest.filter(kin);
+B.at(-1)[1].push([`gen-${g}`,`<h3>${bi(...gen(g))}${y.length>1&&lo<hi?` <small>${bi(`${lo}–${hi}년에 태어남`,`born ${lo}–${hi}`)}</small>`:''}</h3>${mine.length+also.length?`<div class="lines">${mine.map(big).join('')}${also.length?`<div class="more">${also.map(n=>big(n,1)).join('')}</div>`:''}</div>`:''}<div class="all">${up.length?`<ul>${up.map(n=>row(n)).join('')}</ul>`:''}${sib.length?`<div class="sibs">${sibs(sib)}</div>`:''}</div>`])});
+return[B.map(([k,l])=>`<div class="sheaf" data-age="${k}" id="${HASH[s]}/${k}">${l.map(x=>`<section class="${x[0]}">${x[1]}</section>`).join('')}</div>`).join(''),jump]}
 const HEAD='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',PLAIN={ㄲ:'ㄱ',ㄸ:'ㄷ',ㅃ:'ㅂ',ㅆ:'ㅅ',ㅉ:'ㅈ'},first=h=>{const c=HEAD[(h.charCodeAt(0)-0xac00)/588|0]||'·';return PLAIN[c]||c},abc=new Intl.Collator('ko');
 function byName(s){const M=new Map;for(const n of all(s).sort((a,b)=>abc.compare(P[a].h,P[b].h)||P[a].g-P[b].g)){const c=first(P[n].h);M.has(c)?M.get(c).push(n):M.set(c,[n])}
-return[`<div class="sheaf">${[...M].map(([c,l])=>`<section id="${s}-${HEAD.indexOf(c)}"><h3>${c}</h3><ul>${l.map(n=>row(n,1)).join('')}</ul></section>`).join('')}</div>`,[...M.keys()].map(c=>[`${s}-${HEAD.indexOf(c)}`,c,c])]}
-const st={o:'gen',q:'',...history.state?.folk},keep=()=>history.replaceState({...history.state,folk:{...st,y:Math.round(scrollY)}},'');
-const title=(s,x='')=>`<h2 class="${s==='p'?'park':'yi'}">${bi(SIDE[s][0],SIDE[s][1])} <small>${bi(SIDE[s][2],SIDE[s][3])}</small>${x}</h2>`;
-// the person the tree ends in stands outside the list of people: the field finds that name too
-const ME=`<p class="me"><a href="${link(K.end.h)}"><b>${esc(K.end.h)}</b></a> ${both(K.end.d)}</p>`,isMe=q=>[K.end.h,[...K.end.h].map(first).join('')].some(x=>x.includes(q.replace(/\s/g,'')));
-let turn=0;async function draw(){const t=++turn,q=st.q.trim();ways.hidden=!!q;if(q){const r=(await T.find(q))?.P||[];if(t!==turn)return;const by=s=>r.filter(x=>P[x.n].s===s).map(x=>x.n),me=isMe(q),sum=r.length+me;
-say.textContent=R.dataset.l==='en'?`${sum} found`:`${sum}명을 찾았다`;
-box.innerHTML=sum?(me?ME:'')+['p','y'].map(s=>[s,by(s)]).filter(x=>x[1].length).map(([s,l])=>`<div class="side">${title(s,` <small>${bi(l.length.toLocaleString()+'명',l.length.toLocaleString())}</small>`)}<div class="sheaf"><section><ul>${l.map(n=>row(n,1)).join('')}</ul></section></div></div>`).join(''):`<p class="none">${bi(`‘${esc(q)}’에 맞는 사람이 없다. 이름의 한 글자나 첫소리만 써도 찾을 수 있다.`,`Nobody matches “${esc(q)}”. One syllable or the first consonants are enough.`)}</p>`;return}
-say.textContent='';const L=['p','y'].map(s=>[s,...(st.o==='gen'?byGen:byName)(s)]);
-ways.innerHTML=`<p class="sort" role="group">${[['gen','세대 순','By generation'],['abc','가나다 순','By name']].map(([k,a,b])=>`<button type="button" data-o="${k}" aria-pressed="${st.o===k}">${bi(a,b)}</button>`).join('')}</p>${L.map(([s,,j])=>`<p><button type="button" class="to ${s==='p'?'park':'yi'}" data-to="${s}">${bi(SIDE[s][0],SIDE[s][1])}</button>${j.map(x=>`<button type="button" data-to="${x[0]}">${bi(x[1],x[2])}</button>`).join('')}</p>`).join('')}`;box.innerHTML=ME+L.map(([s,h])=>`<div class="side" id="${s}">${title(s)}${h}</div>`).join('')}
-history.scrollRestoration='manual';field.value=st.q;await draw();scrollTo(0,st.y||0);
+return[`<div class="sheaf">${[...M].map(([c,l])=>`<section id="${HASH[s]}/${c}"><h3>${c}</h3><ul>${l.map(n=>row(n,1)).join('')}</ul></section>`).join('')}</div>`,[...M.keys()].map(c=>[`${HASH[s]}/${c}`,c,c])]}
+const main=document.querySelector('.folk'),tabs=[...document.querySelectorAll('.tabs a')],HASH={p:'park',y:'yi'};
+const title=(s,x='')=>`<h2 class="${HASH[s]}">${bi(SIDE[s][0],SIDE[s][1])} <small>${bi(SIDE[s][2],SIDE[s][3])}</small>${x}</h2>`;
+// the person the tree ends in stands above both sides; the field finds that name too
+const ME=`<a href="${link(K.end.h)}"><b>${esc(K.end.h)}</b></a> ${both(K.end.d)}`,isMe=q=>[K.end.h,[...K.end.h].map(first).join('')].some(x=>x.includes(q.replace(/\s/g,'')));
+document.querySelector('.ask .me').innerHTML=ME;
+// st: the side, the order and the words in the field. The address holds the side, the history the rest and the height on the page
+const st={s:'p',o:'gen',q:''},keep=()=>history.replaceState({...history.state,folk:{o:st.o,q:st.q},y:Math.round(scrollY)},'');
+const mark=s=>tabs.forEach(a=>a.id===HASH[s]?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
+let turn=0;async function draw(){const t=++turn,q=st.q.trim();bar.hidden=!!q;
+sort.innerHTML=[['gen','세대 순','By generation'],['abc','가나다 순','By name']].map(([k,a,b])=>`<button type="button" data-o="${k}" aria-pressed="${!q&&st.o===k}">${bi(a,b)}</button>`).join('');
+if(q){const r=(await T.find(q))?.P||[];if(t!==turn)return;const by=s=>r.filter(x=>P[x.n].s===s).map(x=>x.n),me=isMe(q),sum=r.length+me,L=['p','y'].map(s=>[s,by(s)]).filter(x=>x[1].length);
+mark(L.length===1?L[0][0]:st.s);say.textContent=R.dataset.l==='en'?`${sum} found`:`${sum}명을 찾았다`;
+box.innerHTML=sum?(me?`<p class="me">${ME}</p>`:'')+L.map(([s,l])=>`<div class="side">${title(s,` <small>${bi(l.length.toLocaleString()+'명',l.length.toLocaleString())}</small>`)}<div class="sheaf"><section><ul>${l.map(n=>row(n,1)).join('')}</ul></section></div></div>`).join(''):`<p class="none">${bi(`‘${esc(q)}’에 맞는 사람이 없다. 이름의 한 글자나 첫소리만 써도 찾을 수 있다.`,`Nobody matches “${esc(q)}”. One syllable or the first consonants are enough.`)}</p>`;return}
+say.textContent='';mark(st.s);const [h,j]=(st.o==='gen'?byGen:byName)(st.s);
+bar.innerHTML=`<p>${bi(SIDE[st.s][0],SIDE[st.s][1])}</p><div>${j.map(x=>`<a href="#${x[0]}"><b>${bi(x[1],x[2])}</b></a>`).join('')}</div>`;box.innerHTML=`<div class="side"><h2 class="sr">${bi(SIDE[st.s][0],SIDE[st.s][1])}</h2>${h}</div>`;at()}
+// where one is: the age or the letter under the bar
+let tick=0;const at=()=>{tick=0;if(bar.hidden)return;const y=bar.getBoundingClientRect().bottom+60,x=[...box.querySelectorAll('[id]')].filter(e=>e.getBoundingClientRect().top<=y).pop()||box.querySelector('[id]');bar.querySelectorAll('a').forEach(a=>decodeURIComponent(a.hash.slice(1))===x?.id?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'))};
+// where an address leads: park, yi, park/early, park/ㄱ; also the older p, y and p-early
+async function go(){let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch(e){}const s={...history.state},m=/^(p|y|park|yi)(?:[/-](.+))?$/.exec(h);st.s=m&&m[1][0]==='y'?'y':'p';const to=m?.[2];
+if(s.folk){st.o=s.folk.o;st.q=s.folk.q}else{st.q='';if(to)st.o=/^[ㄱ-ㅎ]$/.test(to)?'abc':'gen'}field.value=st.q;await draw();
+if(s.y!=null)scrollTo({top:s.y,behavior:'instant'});else{const e=to&&document.getElementById(HASH[st.s]+'/'+to);scrollTo({top:e?e.getBoundingClientRect().top+scrollY-bar.offsetHeight-(parseFloat(getComputedStyle(bar).top)||0)+1:0,behavior:'instant'})}keep();at()}
+history.scrollRestoration='manual';await go();if(tabs.includes(document.activeElement))document.activeElement.blur(); // the address names the tab: no frame round it on opening
+
 field.addEventListener('input',()=>{st.q=field.value;keep();draw()});
-ways.addEventListener('click',e=>{const b=e.target.closest('[data-o]'),a=e.target.closest('[data-to]');if(b){st.o=b.dataset.o;keep();draw().then(()=>ways.querySelector(`[data-o=${st.o}]`).focus())}else if(a){const x=document.getElementById(a.dataset.to);x.scrollIntoView();x.tabIndex=-1;x.focus({preventScroll:true})}});
-addEventListener('scrollend',keep);addEventListener('pagehide',keep)});
+sort.addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b)return;st.o=b.dataset.o;st.q=field.value='';keep();draw().then(()=>sort.querySelector(`[data-o=${st.o}]`).focus())});
+main.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;
+// the tab or the jump that the address already names: go there again
+if(a.matches('.tabs a,.bar a')){if(a.hash===location.hash||a.id==='park'&&!location.hash){e.preventDefault();history.replaceState(null,'',a.hash);go()}return}
+// somebody chosen among what was found: the list stands on that person's side from then on
+if(st.q&&a.closest('#folk .side')){const n=T.I.get(decodeURIComponent(a.hash.slice(3)));if(n!==undefined&&P[n].s!==st.s){st.s=P[n].s;history.replaceState(history.state,'','#'+HASH[st.s]);mark(st.s)}}});
+const over=()=>history.state?.find||document.querySelector('dialog[open]');addEventListener('hashchange',()=>{if(!over())go()});
+let rest=0;addEventListener('scroll',()=>{tick||=requestAnimationFrame(at);clearTimeout(rest);rest=setTimeout(()=>over()||keep(),150)},{passive:true});addEventListener('pagehide',()=>over()||keep())});
 
 // People: the shared readers of data/ (window.family, used by the search, the People door and the article) and the article itself, person.html#p=<id>.
 // Data: people.json (P, one row each), kin.json (K, numbers are places in P), p/<nn>.json (the cards), life.json (pages/person.py), facts.json (pictures), stories.json, places.json; fetched when first needed.
@@ -144,12 +173,14 @@ const doubt=(x,n)=>K.openm.has(n)&&K.rel[n].m?.includes(x)||K.openm.has(x)&&K.re
 // a person's nearest: as kin.json has them, and the mother and her child where a man had several wives and the cards tell which one she is
 function rels(n,all){const r={...K.rel[n]},h=r.h?.[0],m=all['*'].mom,i=P[n].i;if(!r.m&&m[i])r.m=[I.get(m[i])];if(h>=0&&!r.c){const c=child(n,all['*'].stop);if(K.rel[h]?.w?.length===1)r.c=K.rel[h].c?.filter(x=>!K.odd.has(x));else if(c>=0&&!K.odd.has(c))r.c=[c]}return r}
 const kids=(n,r)=>(r.c||[]).map(x=>[x]).concat(main(n)?[[null]]:[]);
+// a pair of the family list: short ones stand two to a line
+const pair_=(ko,en,v)=>`<div${/(<li>.*){3}|class="k"/.test(v)?' class="long"':''}>${row(ko,en,v)}</div>`;
 function family(n,d,r){const T=label(r),k=d.k||{},own=P[n].i.replace(/.*\//,'').includes('~');
 const one=(x,w)=>x===null?`<li>${ENDS()}${ENDY()}</li>`:`<li>${full(x)}${doubt(x,n)?maybe():''}${w&&K.word[x]?` <small>${bi(K.word[x],ENW[K.word[x]]||K.word[x])}</small>`:''}${P[x].i.endsWith('♀')&&K.rel[x]?.h&&K.rel[x].h[0]!==n?` <small>${bi('남편','husband')}</small> ${name(K.rel[x].h[0])}`:''}</li>`;
 const bareName=l=>(l||[]).map(x=>`<li>${bi(...x.map(y=>esc(y).replace(/ (\(.*\))$/,' <span class="d">$1</span>')))}</li>`).join(''),m={W:[d.kin?.w1,d.kin?.w],C:[,d.kin?.c]};
-const g=(t,l,w,x)=>l?.length||x||m[t]?.some(Boolean)?row(...T[t],(l?.length||m[t]?.some(Boolean)?`<ul>${bareName(m[t]?.[0])}${(l||[]).map(y=>one(y,w)).join('')}${bareName(m[t]?.[1])}</ul>`:'')+(x?`<div class="k">${said(x)}</div>`:'')):'';
+const g=(t,l,w,x)=>l?.length||x||m[t]?.some(Boolean)?pair_(...T[t],(l?.length||m[t]?.some(Boolean)?`<ul>${bareName(m[t]?.[0])}${(l||[]).map(y=>one(y,w)).join('')}${bareName(m[t]?.[1])}</ul>`:'')+(x?`<div class="k">${said(x)}</div>`:'')):'';
 const pair=main(n)?[P.findIndex((p,x)=>x!==n&&main(x))]:0,his=P[n].s==='p'; // the two parents are husband and wife
-const h=(!r.f&&d.fa?row('아버지','Father',d.fa[1]?full(I.get(d.fa[1])):esc(d.fa[0])):'')+g('F',r.f)+g('B',r.b)+g('M',r.m)+g('H',pair&&!his?pair:r.h)+g('W',pair&&his?pair:r.w,0,k.w)+g('S',r.s,!own)+g('C',kids(n,r).map(x=>x[0]),0,k.c);return h&&`<dl class="kin">${h}</dl>`}
+const h=(!r.f&&d.fa?pair_('아버지','Father',d.fa[1]?full(I.get(d.fa[1])):esc(d.fa[0])):'')+g('F',r.f)+g('B',r.b)+g('M',r.m)+g('H',pair&&!his?pair:r.h)+g('W',pair&&his?pair:r.w,0,k.w)+g('S',r.s,!own)+g('C',kids(n,r).map(x=>x[0]),0,k.c);return h&&`<dl class="kin">${h}</dl>`}
 // the way down to 박종우, right under the opening: from parent to child, one name after the other
 function way(n,stop){const l=[];let x=n;while((x=child(x,stop))>=0)l.push(x);if(!l.length&&!main(n))return'';for(const y of[n,...l.slice(0,-1)])if(stop.includes(P[y].i))return'';const z=l.length?l.at(-1):n;if(!main(z))return'';
 return`<p class="way"><b>${esc(P[n].h)}</b> ${l.map(x=>`<i>→</i> ${name(x)} `).join('')}<i>→</i> ${ENDS()}</p>`}
@@ -161,22 +192,27 @@ const whole=ko=>plain(ko).replace(/&amp;/g,'&').split(/(?<!\d)\. (?=\S)/).map(se
 // a row of the box: no full stop behind a bare name or title
 const brief=l=>(l||[]).map(p=>`<p>${bi(han(esc(whole(p[1]).replace(/([^다])\.$/,'$1'))),p[0])}</p>`).join('');
 window.family.whole=whole;
+// a portrait that is the same photograph as a document of this person: shown once, in the box, and a click opens the document with its words
+const TWIN={'fig-x-saek':'x-saek','fig-yigok-tomb':'x-gokgrave'},twin=d=>d.face&&TWIN[d.face[0].replace(/^.*\/|\.\w+$/g,'')];
 function box(n,c,d,r){const p=P[n],T=label(r),f=d.face;
 // what the box says stands nowhere else: the family is in its own section, and bare years stand behind the name
-const dt=d.dt||c.dt,bare=dt.every(x=>/^\d{3,4}년$/.test(plain(x[3]))&&!x[4]),dates=bare&&p.d&&!f&&!d.b?'':dt.map(x=>row(x[1],x[0],two([x[2],x[3]])+(x[4]?` <small>${bi(han(esc(whole(x[5]))),x[4])}</small>`:''))).join('');
-const fig_=f,wide=f&&f[1]>=300,fig=f?`<figure class="face"><img src="${f[0]}" width="${f[1]}" height="${f[2]}" style="max-width:${Math.round(f[1]*1.3)}px" alt="${esc(p.h)}">${f[3]?`<figcaption>${f[3]}</figcaption>`:''}</figure>`:'';
-const rows=(d.b||[]).map(b=>row(b[1],b[0],brief(b[2]))).join('');if(!fig_&&!dates&&!rows)return'';
-return`<aside class="box${f?wide?' big':' tiny':''}" aria-label="${esc(p.h)}">${fig&&dates?`<div class="top">${fig}<dl>${dates}</dl></div><dl>${rows}</dl>`:`${fig}<dl>${dates}${rows}</dl>`}</aside>`}
-// documents, one under the other: the picture at the left (never over 45% of the width or 1.3 times its pixels), its words at the right; the longer the words, the taller the picture may be
+const dt=d.dt||c.dt,bare=dt.every(x=>/^\d{3,4}년$/.test(plain(x[3]))&&!x[4]),dates=bare&&p.d&&!f&&!d.b?'':dt.map(x=>row(x[1],x[0]==='Died'&&x[1]==='별세'?'Passed away':x[0],two([x[2],x[3]])+(x[4]?` <small>${bi(han(esc(whole(x[5]))),x[4])}</small>`:''))).join('');
+const w=f?.[4],land=f&&f[1]/f[2]>1.05,fig=f?`<figure class="face">${twin(d)?`<a href="documents.html#d=${twin(d)}">`:''}<img src="${f[0]}" width="${f[1]}" height="${f[2]}" style="max-width:${Math.floor(Math.min(f[1]*1.3,560*f[1]/f[2]))}px" alt="${esc(p.h)}${w?', '+esc(w[1]):''}">${twin(d)?'</a>':''}${w||f[3]?`<figcaption>${w?`<b class="what">${bi(esc(w[1]),esc(w[0]))}</b>`:''}${f[3]||''}</figcaption>`:''}</figure>`:'';
+const rows=(d.b||[]).map(b=>row(b[1],b[0],brief(b[2]))).join('');if(!f&&!dates&&!rows)return'';
+return`<aside class="box" aria-label="${esc(p.h)}">${fig&&dates&&!land&&!d.bio?`<div class="top">${fig}<dl>${dates}</dl></div><dl>${rows}</dl>`:`${fig}<dl>${dates}${rows}</dl>`}</aside>`}
+// documents and pictures: a picture and its words. How large it is and where it stands: lay()
 const read=(id,all)=>all['*'].read.includes(all['*'].same[id]||id)?`<p class="read"><a href="documents.html#d=${id}">${bi('원문과 풀이 보기','Read the old text line by line')}</a></p>`:'';
-function fig(id,file,w,h,cls,alt,cap,words,len,type,more=''){const r=w/h,px=Math.round(Math.max(Math.min(150,w*1.3),type?430:Math.min(w*1.3,580,r*Math.max(440,len*.8))));
-return{id,html:side=>`<figure class="${side?'d-side':'d-by'}" style="--w:${side?Math.round(Math.min(w*1.3,r*640)):px}px">${type?`<a class="typeset" href="documents.html#d=${id}"><span lang="ko-Hant">${type}</span></a>`:`<a class="doc ${cls}" href="documents.html#d=${id}" style="--r:${r.toFixed(4)}"><img src="${file}" width="${w}" height="${h}" alt="${esc(alt)}" loading="lazy" decoding="async"></a>`}<figcaption>${cap}${words?`<div class="rd">${words}</div>`:''}${more}</figcaption></figure>`}}
+let CUT={};const GAP=10;
+function fig(id,file,w,h,cls,alt,cap,words,type,more=''){return{id,file,w,h,r:w/h,cls,alt,type,html:n=>`<figure data-n="${n}"><div class="pc"></div><figcaption>${cap}${words?`<div class="rd">${words}</div>`:''}${more}</figcaption></figure>`}}
+// the picture, pw wide; a tall narrow strip stands in k pieces side by side (data/strips.json), old columns read from the right, printed lines from the left
+function shot(f,k,pw){const to=`href="documents.html#d=${f.id}"`,img=(alt,x='')=>`<img src="${f.file}" width="${f.w}" height="${f.h}" alt="${esc(alt)}" loading="lazy" decoding="async"${x}>`,c=CUT[f.id],a=c?.n[k];if(f.type)return`<a class="typeset" ${to}><span lang="ko-Hant">${f.type}</span></a>`;
+return a?`<a class="cuts ${c.o} ${f.cls}" ${to}>${a.slice(1).map((z,j)=>`<span style="width:${pw}px;aspect-ratio:${(f.r/(z-a[j])).toFixed(4)}">${img(j?'':f.alt,` style="transform:translateY(-${(a[j]*100).toFixed(2)}%)"`)}</span>`).join('')}</a>`:`<a class="doc ${f.cls}" ${to} style="--r:${f.r.toFixed(4)}">${img(f.alt)}</a>`}
 // page 976 of the 1994 book (the living are printed on it): title and link only, its reading stays behind the link as on the live page
 const P976=/^y0[0-3]$/;
-const doc=(s,all)=>fig(s.s,`img/${s.s}.webp`,s.w,s.h,'sheet',plain(s.c[1]),`<p class="cap">${two(s.c)}</p>`,s.en&&!P976.test(s.s)?bi(s.ko||s.en,s.en):'',P976.test(s.s)?0:plain(s.ko||s.en).length,s.t&&K.typed[s.s]&&plain(s.t).split('\n').map(l=>l.trim()).filter(Boolean).map(l=>`<i>${esc(l)}</i>`).join(''),read(s.s,all));
+const doc=(s,all)=>fig(s.s,`img/${s.s}.webp`,s.w,s.h,'sheet',plain(s.c[1]),`<p class="cap">${two(s.c)}</p>`,s.en&&!P976.test(s.s)?bi(s.ko||s.en,s.en):'',s.t&&K.typed[s.s]&&plain(s.t).split('\n').map(l=>l.trim()).filter(Boolean).map(l=>`<i>${esc(l)}</i>`).join(''),read(s.s,all));
 // of two pictures with the same sentence in their words only the first says it
 function unsaid(l){const S=new Set,once=t=>(t||'').split(/(?<!\d)\. (?=\S)/).filter((x,n)=>{const o=x.replace(/\.$/,''),old=S.has(o);S.add(o);return!n||!old}).join('. ');return l.map(p=>{const q=[...p];q[3]=once(p[3]);q[4]=once(p[4]);return q})}
-const plate=p=>fig(p[0],`pics/${p[0]}.webp`,p[1],p[2],p[8]?'sheet':'',p[3],`<p class="cap">${han(bi(esc(p[3]),esc(p[4])))}</p><p class="src">${han(bi(esc(p[5]),esc(p[6]||p[5])))}</p>`,'',0);
+const plate=p=>fig(p[0],`pics/${p[0]}.webp`,p[1],p[2],p[8]?'sheet':'',p[3],`<p class="cap">${han(bi(esc(p[3]),esc(p[4])))}</p><p class="src">${han(bi(esc(p[5]),esc(p[6]||p[5])))}</p>`,'');
 // an English sentence names its places in Latin letters, as the map does: Mayor of Kaesong. Only after of, from, at, in, to, the, and; within a clan's name (경주 정씨), before hanja (a son named 원주 元柱) and for 平陽, which is not 平壤, the Hangul stays
 function latinPlaces(b,L){for(const x of b.content.querySelectorAll('.en button.pl')){const n=L.places[x.dataset.p]?.n;if(!n||x.textContent!==n[1].split(',')[0].split(' ').pop())continue;const e=x.closest('.en'),r=document.createRange(),s=document.createRange();r.setStartAfter(x);r.setEndAfter(e.lastChild);s.setStart(e,0);s.setEndBefore(x);if(/\b(of|from|at|in|to|the|and)\s$/i.test(s.toString())&&!/^\s?([가-힣㐀-鿿]|\(平陽)/.test(r.toString()))x.textContent=n[0].split(',')[0]}}
 // names in running text open their person: only near relatives and the people of the same story, so that a namesake is never linked
@@ -189,11 +225,11 @@ const foot=(a,b,t)=>`<nav class="gen" aria-label="세대">${a?`<a class="prev" h
 const step=n=>[esc(P[n].h),link(P[n].i)];
 // the end of the tree has no card: his name, his parents and their parents
 function last(){const [f,m]=['p','y'].map(s=>P.findIndex((p,n)=>p.s===s&&main(n))),of=n=>['f','m'].flatMap(k=>K.rel[n]?.[k]||[]).map(x=>`<li>${full(x)}</li>`).join('');
-return{t:K.end.h,age:'modern',n:-1,html:head(esc(K.end.h),'',both(K.end.d),bi(...(([a,b])=>[`${a}${/[가-힣]$/.test(a)&&(a.charCodeAt(a.length-1)-0xac00)%28?'과':'와'} ${b}의 자녀`,`Child of ${a} and ${b}`])([f,m].map(n=>esc(P[n].h)))))+sec('kin','가족','Family',`<dl class="kin">${row('아버지','Father',full(f))}${row('어머니','Mother',full(m))}${row('조부모','Father’s parents',`<ul>${of(f)}</ul>`)}${row('외조부모','Mother’s parents',`<ul>${of(m)}</ul>`)}</dl>`)+foot(step(f),null,'')}}
+return{t:K.end.h,age:'modern',n:-1,html:head(esc(K.end.h),'',both(K.end.d),bi(...(([a,b])=>[`${a}${/[가-힣]$/.test(a)&&(a.charCodeAt(a.length-1)-0xac00)%28?'과':'와'} ${b}의 자녀`,`Child of ${a} and ${b}`])([f,m].map(n=>esc(P[n].h)))))+sec('kin','가족','Family',`<dl class="kin">${pair_('아버지','Father',full(f))}${pair_('어머니','Mother',full(m))}${pair_('조부모','Father’s parents',`<ul>${of(f)}</ul>`)}${pair_('외조부모','Mother’s parents',`<ul>${of(m)}</ul>`)}</dl>`)+foot(step(f),null,'')}}
 async function card(i){await base();if(i===K.end.h)return last();let n=I.get(i);
 // a plain name that belongs to one person only opens that person; the address then shows the full id
 if(n===undefined){const l=P.flatMap((p,k)=>p.h===i?[k]:[]);if(l.length!==1)return null;n=l[0];i=P[n].i;history.replaceState(history.state,'','#p='+encodeURIComponent(i))}
-const p=P[n],[c,F,S,L,all]=await Promise.all([shard(i),get('facts.json'),get('stories.json'),get('places.json'),get('life.json')]),d=all[i]||{},cut=all['*'],bad=new RegExp(cut.src);
+const p=P[n],[c,F,S,L,all]=await Promise.all([shard(i),get('facts.json'),get('stories.json'),get('places.json'),get('life.json'),get('strips.json').then(x=>CUT=x)]),d=all[i]||{},cut=all['*'],bad=new RegExp(cut.src);
 const y1=k=>+(plain(S[k].y[0]).match(/\d{3,4}/)||[9999])[0],st=[...(c.st||[])].sort((a,b)=>y1(a)-y1(b)).map(k=>[k,S[k]]),now=t=>t?.length?`<div class="now2">${paras(t)}</div>`:'',dated=(d.e||[]).map(e=>`<article class="entry" data-y="${(e[0].match(/\d{3,4}/)||[''])[0]}"><b class="yr">${two([esc(e[1]),esc(e[0])])}</b><div>${e[2].map(x=>`<p>${x[4]?`<b class="day">${two([esc(x[4][1]),esc(x[4][0])])}</b> `:''}${two(x)}</p>${x[3]||''}${cite(x[2])}`).join('')}</div></article>`).join('');
 const rest=(d.u||[]).map(u=>`<div class="lab"><h3>${two(u)}</h3>${said(u[2])}</div>`).join('')+(d.z?.some(x=>x[1])?`<div class="bits">${d.z.filter(x=>x[1]).map(x=>`<p>${two(x)}</p>${cite(x[2])}`).join('')}</div>`:'')+((d.f||c.f).length&&!d.only?`<div class="bits">${said(d.f||c.f)}</div>`:'');
 const memory=d.bio&&d.z?.length?d.z.map(x=>`<div class="bits"><p>${two(x)}</p>${cite(x[2])}</div>`).join(''):'';
@@ -201,7 +237,7 @@ const tale=st.map(([k,t])=>{const im=t.img&&!c.sc.some(s=>s.s===t.img)?(z=>`<fig
 const go=`<h3><a href="stories.html#s=${k}">${two(t.t)}</a>${tag(k)}</h3>`;if(d.tell?.includes(k))return`<div class="tale"><p class="when">${two(t.y)}</p><div>${im}${go}</div></div>`;
 return`<div class="tale"><p class="when">${two(t.y)}</p><div>${go}${im}${paras(t.x)}${cut.now.includes(k)?'':now(t.now)}${t.who.length>1?`<p class="with">${bi('함께 나오는 사람','Also in this story')}: ${t.who.filter(w=>w!==i&&I.has(w)).map(w=>name(I.get(w))).join(', ')}</p>`:''}</div></div>`}).join('')
 +(c.al?`<p class="with">${st.length?bi('다른 이야기에도 나온다','Also appears in'):bi('이야기에 나온다','Appears in')}: ${c.al.map(k=>`<a href="stories.html#s=${k}">${two(S[k].t)}</a>${tag(k)}`).join(', ')}</p>`:'');
-const figs=[...c.sc.filter(s=>!c.sc.some(o=>o.s===cut.same[s.s])).map(s=>doc(s,all)),...unsaid((F.pics[i]||[]).filter(k=>!d.face||!d.face[0].includes(F.P[k][0]+'.')).map(k=>F.P[k])).map(plate)],first=figs.find(f=>f.id===d.main)||figs.find(f=>F.P.some(q=>q[0]===f.id));
+const figs=[...c.sc.filter(s=>s.s!==twin(d)&&!c.sc.some(o=>o.s===cut.same[s.s])).map(s=>doc(s,all)),...unsaid((F.pics[i]||[]).filter(k=>!d.face||!d.face[0].includes(F.P[k][0]+'.')).map(k=>F.P[k])).map(plate)],first=figs.findIndex(f=>f.id===d.main),main_=first>=0?first:figs.findIndex(f=>F.P.some(q=>q[0]===f.id));
 const keys=(d.pl||[]).filter(k=>L.places[k]||k==='gadang');
 const srcs=[...(d.bio?[d.bio.src]:[]),...(c.src||[]),...(d.e||[]).flatMap(e=>e[2].flatMap(x=>x[2]||[])),...(d.z||[]).flatMap(x=>x[2]),...st.flatMap(o=>(o[1].src||[]))].filter((s,k,l)=>(s[1]||s[2])&&!bad.test(s[1])&&l.findIndex(o=>o[1]===s[1])===k).map(s=>`<li>${/</.test(s[0]+s[1])?two(s):src(s)}</li>`).join('');
 const bio=d.bio,who=[bio?two(bio.line,esc):c.ti,kin(n,c,cut.stop)].filter(Boolean).join(' · ')+(K.u.has(n)||K.trad.has(n)?maybe():''),r=rels(n,all),nx=child(n,cut.stop),lead=bio?'':d.o?`<p>${two(d.o)}</p>`:paras(c.x);
@@ -210,26 +246,53 @@ const self=bio&&`<div class="own">${bio.p.map(p=>/^“[^”]+”$/.test(plain(p[
 // of whom little is known: no box, a short narrow page
 const inbox=box(n,c,d,r),little=!inbox&&!d.e&&!d.u&&!lead&&!bio&&!st.length&&!figs.length;
 const html=head(p.n?bi(esc(p.h),esc(p.n)):esc(p.h),p.j,p.d&&both(p.d),who)+(little?'':`<div class="aside">${inbox}${bio?sec('kin','가족','Family',family(n,d,r)):''}</div>`)+(lead?`<div class="lead">${lead}${now(d.now)}</div>`:'')+way(n,cut.stop)
-+sec('life',...(bio||dated||lead||d.u?['생애','Life']:['기록','Record']),bio?self:dated+rest)+sec('books',...(bio?[esc(bio.head[1]),esc(bio.head[0])]:['','']),books)+(bio?'':sec('kin','가족','Family',family(n,d,r)))+sec('tales','이야기','Stories',memory+tale)+sec('docs','문서와 사진','Documents and pictures',figs.length?`<div class="figs">${figs.map(f=>f.html(0)).join('')}</div>`:'')
++sec('life',...(bio||dated||lead||d.u?['생애','Life']:['기록','Record']),bio?self:dated+rest)+sec('books',...(bio?[esc(bio.head[1]),esc(bio.head[0])]:['','']),books)+(bio?'':sec('kin','가족','Family',family(n,d,r)))+sec('tales','이야기','Stories',memory+tale)+sec('docs','문서와 사진','Documents and pictures',figs.length?`<div class="figs">${figs.map((f,n)=>f.html(n)).join('')}</div>`:'')
 +`<div class="a-end">${window.Place?.map&&keys.length?sec('map','관련된 곳','Places','<div class="themap"></div>'):''}${sec('src','출처','Sources',srcs&&`<ol>${srcs}</ol>`)}</div>`+foot(r.f?step(r.f[0]):d.fa?.[1]?step(I.get(d.fa[1])):null,nx>=0?step(nx):main(n)?[esc(K.end.h),link(K.end.h)]:null,i);
-return{t:p.h,i,html,age:band(n),n,keys,L,little,first,with:st.flatMap(o=>o[1].who).filter(w=>I.has(w)).map(w=>I.get(w))}}
-// The side column (box, main picture, map) may never be longer than the text beside it; measured after drawing. First beside Life, Family and Stories alone; if it is too long for them, the documents and sources stand beside it too (run); if it is still too long, the box lies across the page over the text (flat). A picture that has no room stays among the documents, a map beside the sources.
-function beside(c){const a=$('.aside',art);if(!a||small.matches)return;const docs=$('.a-docs',art),end=$('.a-end',art),map=$('.a-map',art),C=art.classList,low=l=>Math.max(0,...l.filter(x=>x!==a&&!x.hidden&&x.offsetHeight).map(x=>x.getBoundingClientRect().bottom)),kids=()=>[...art.children].filter(x=>!x.matches('nav.gen')),
-far=()=>a.getBoundingClientRect().bottom-low(kids().filter(x=>x!==docs&&x!==end)),farAll=()=>a.getBoundingClientRect().bottom-low(kids()),back=()=>end.prepend(map);
-if(c.first){const l=$$('.figs>figure',art).find(f=>f.querySelector(`a[href$="#d=${c.first.id}"]`)),t=document.createElement('template'),was=[...a.childNodes];t.innerHTML=c.first.html(1);a.append(t.content);if(far()<=40){l.hidden=true;if($$('.figs>figure',art).every(f=>f.hidden))docs.hidden=true}else a.replaceChildren(...was)}
-if(map){a.append(map);if(far()>40)back()}
-a.hidden=!a.childNodes.length;if(a.hidden||far()<=40&&(!map||map.parentNode===a)){if(!map||map.parentNode===a||a.hidden)return}
-C.add('run');if(map&&map.parentNode===end){a.append(map);if(farAll()>40)back()}
-if(farAll()>40){C.add('flat');if($('.box',a))art.insertBefore($('.box',a),a);if(map){a.append(map);if(farAll()>40)back()}a.hidden=!a.childNodes.length}
-if(far()<=40&&!C.contains('flat'))C.toggle('run',false)}
+return{t:p.h,i,html,age:band(n),n,keys,L,little,figs,first:main_,with:st.flatMap(o=>o[1].who).filter(w=>I.has(w)).map(w=>I.get(w))}}
+// No empty paper (Andrew, 24 Dec 2026). The text stands at the left, the box at the right. Every picture, the map and the sources may stand at the right (R), under the text at the left (L), in rows across the whole width (F), or in the last row beside the map and the sources (E); a few hundred ways are reckoned, and the one that leaves the least paper empty is taken. A picture is never larger than 1.3 times its pixels.
+const G=42,PAD=30,BAD=6e4,low=f=>(small.matches?.75:1)*(f.r<.05?.55:f.w<150?.84:f.w<340?.58:Math.min(.58,250/f.w)),ks=f=>f.type?[1]:[...(f.r>=.42||!CUT[f.id]?[1]:[]),...Object.keys(CUT[f.id]?.n||{}).map(Number)];
+// the plain way, if nothing else can be reckoned: one under the other, the picture over its words
+function simple(c){$('.probe',art)?.replaceWith();$$('.a-docs,.a-end',art).forEach(x=>x.hidden=false);(c.figs||[]).forEach((f,n)=>{const e=$(`figure[data-n="${n}"]`,art);if(!e||e.querySelector('.pc>*'))return;e.className='f-on';e.style.setProperty('--tw',Math.round(Math.min(art.clientWidth*.9,1.3*f.w,600*f.r))+'px');e.firstElementChild.innerHTML=shot(f,1)})}
+function lay(c,slim){art.classList.toggle('slim',!!slim);const a=$('.aside',art),F=c.figs||[],docs=$('.a-docs',art),end=$('.a-end',art);if(!end)return;const el=F.map((f,n)=>$(`figure[data-n="${n}"]`,art)),cs=getComputedStyle(art),W=art.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),map=$('.a-map',art),src=$('.a-src',art);
+const put=(n,o)=>{const e=el[n];e.className=o.form;e.style.setProperty('--tw',Math.round(o.tw)+'px');e.firstElementChild.innerHTML=shot(F[n],o.k,Math.floor(o.pw))};
+// the paper a text covers, in px²: measured once at a middling width
+const probe=document.createElement('div');probe.className='figs probe';art.append(probe);const tall=(e,w)=>{probe.style.width=w+'px';probe.replaceChildren(e.cloneNode(true));return probe.firstChild.offsetHeight},mw=Math.min(W,620);
+const T=el.map(e=>tall(e.lastElementChild,mw)*mw),Y=F.map((f,n)=>{if(!f.type)return 0;el[n].firstElementChild.innerHTML=shot(f);return tall(el[n].firstElementChild,mw)*mw}),under=(n,w)=>Math.ceil(T[n]/w/30)*30+12;
+// the picture above, the words under it, w wide at most and hm high at most
+const on=(n,w,hm=600)=>{const f=F[n];if(f.type)return{form:'f-on',k:1,pw:w,tw:w,h:Y[n]/w,H:Y[n]/w+under(n,w),v:0};let b;for(const k of ks(f)){const pw=Math.min((w-(k-1)*GAP)/k,1.3*f.w,hm*k*f.r),tw=k*pw+(k-1)*GAP,h=pw/f.r/k;if(k>1&&pw/f.w<low(f)*.98)continue;const v=(w-tw>90?w-tw:0)*h+(k>1?h<150?9e3:0:0);if(!b||v<b.v)b={form:'f-on',k,pw,tw,h,H:h+under(n,w),v}}return b||hm<900&&CUT[f.id]&&on(n,w,hm*1.5)||{form:'f-on',k:1,pw:Math.min(w,1.3*f.w),tw:Math.min(w,1.3*f.w),h:w/f.r,H:w/f.r+under(n,w),v:0}};
+if(small.matches){F.forEach((f,n)=>put(n,on(n,W,520)));probe.remove();return}
+// the picture at the left, the words at its right and, if they are longer, on under it
+const plain=(n,w)=>{const o=on(n,w);return{...o,e:o.v}},by=(n,w)=>{const f=F[n],A=T[n];let b;const take=(k,pw,tw,h)=>{const x=w-G-tw,th=A/x,e=th<h?(h-th)*x:0,H=th<h?h:(A+(tw+G)*h)/w,v=e+(h-th>380&&x>120?BAD:0)+(h>2*th&&h-th>=120?2e4:0)+Math.max(0,h-600)*tw*.6-.12*tw*h;if(!b||v<b.v)b={form:'f-by',k,pw,tw,h,H,v,e}};
+if(f.type){for(let tw=280;tw<w*.62;tw+=20){const h=Y[n]/tw,x=w-G-tw,th=A/x,e=Math.abs(h-th)*(th<h?x:0);if(!b||e+Math.max(0,h-900)*200<b.v)b={form:'f-by',k:1,pw:tw,tw,h,H:Math.max(h,th),v:e+Math.max(0,h-900)*200,e}}return b||plain(n,w)}
+for(const k of ks(f))for(let s=low(f);s<=1.3;s+=.02){const pw=s*f.w,tw=k*pw+(k-1)*GAP;if(tw>w-G-240)break;take(k,pw,tw,pw/f.r/k)}return b||plain(n,w)};
+// several side by side, all of one height, across the whole width
+const row=(N,w)=>{if(N.some(n=>F[n].type))return null;let b;const go=(i,K)=>{if(i<N.length){for(const k of ks(F[N[i]]))go(i+1,[...K,k]);return}
+let h=(w-G*(N.length-1)-K.reduce((s,k)=>s+(k-1)*GAP,0))/N.reduce((s,n,j)=>s+K[j]**2*F[n].r,0);h=Math.min(h,560,...N.map((n,j)=>1.3*F[n].h/K[j]));if(N.some((n,j)=>h*K[j]/F[n].h<low(F[n])*.95))return;const tw=N.map((n,j)=>K[j]**2*F[n].r*h+(K[j]-1)*GAP);if(tw.some(x=>x<170))return;const u=N.map((n,j)=>under(n,tw[j])),U=Math.max(...u),used=tw.reduce((s,x)=>s+x,G*(N.length-1)),e=(w-used)*(h+U)+u.reduce((s,x,j)=>s+Math.max(0,U-x-60)*tw[j],0),v=e+(w-used>120&&h+U>390?BAD:0)+Math.max(0,U-260)*w;if(!b||v<b.v)b={row:N.map((n,j)=>({n,form:'f-on',k:K[j],pw:h*K[j]*F[n].r,tw:tw[j]})),H:h+U,v,e}};go(0,[]);return b};
+const memo={},flow=(N,w)=>{if(!N.length)return{H:0,e:0,v:0,rows:[]};const key=N+'|'+w;if(memo[key])return memo[key];let b;for(let l=1;l<=Math.min(4,N.length);l++){const x=l===1?by(N[0],w):row(N.slice(0,l),w);if(!x)continue;const z=flow(N.slice(l),w),v=x.v+z.v+7e3;if(!b||v<b.v)b={v,e:x.e+z.e,H:x.H+PAD+z.H,rows:[x.row||[{n:N[0],...x}],...z.rows]}}return memo[key]=b};
+// the last row: pictures, the map, the sources
+const hm=map?tall(map,437)+PAD:0,As=src?tall(src,mw)*mw:0,MW=437,last=(N,m,s,w)=>{if(!N.length&&!m&&!s)return{H:0,e:0,v:0,figs:[]};let b;for(const hh of N.length?[260,320,380,440,500,560]:[0]){const X=N.map(n=>({n,...on(n,F[n].type?400:Math.min(620,w*.5),hh)})),used=X.reduce((q,x)=>q+x.tw+G,0)+(m?MW+G:0),rest=w-used+(s?0:G);if(s?rest<300:rest<0)continue;const hs=s?As/rest:0,P=[...X.map(x=>[x.h+under(x.n,x.tw),x.tw]),...(m?[[hm,MW]]:[]),...(s?[[hs,rest]]:[[0,rest]])],H=Math.max(...P.map(p=>p[0])),e=P.reduce((q,[h,x])=>q+(x>90?(H-h)*x+(x>=120&&H-h>390?BAD:0):0),0);if(!b||e<b.e)b={H:H+PAD,e,v:e,figs:X}}return b};
+// what stands fast: the text at the left, the box and the family at the right
+const WR=a?parseFloat(getComputedStyle(a).width)||437:1,WL=a?W-WR-parseFloat(getComputedStyle(a).marginLeft):W,hold=(x,on)=>x&&(x.hidden=on);[docs,end].forEach(x=>hold(x,true));if(a)a.style.minHeight='200rem';const top=(a||end).getBoundingClientRect().top,text=[...art.children].filter(x=>x!==a&&x!==docs&&x!==end&&x!==probe&&!x.matches('header,nav.gen')),L0=Math.max(0,...text.map(x=>x.getBoundingClientRect().bottom-top));if(a)a.style.minHeight='';const R0=a&&a.childNodes.length?a.offsetHeight:0;[docs,end].forEach(x=>hold(x,false));
+const n=F.length,where=k=>slim?'RSTLE':n>6?k===n-1?'RFE':'RF':n>4?'RFE':n>3?'RLFE':'RSTLFE',SIZE={R:600,S:430,T:310};let best;
+const judge=(at,m,s,low_)=>{if(!a&&/[RST]/.test(at+m+s))return;const pick=q=>[...at].flatMap((x,k)=>x===q?[k]:[]),R=[...at].flatMap((x,k)=>SIZE[x]?[k]:[]),L=pick('L'),Z=pick('E');if(Z.length>2||low_&&!(Z.length||m==='E'||s==='E'))return;if(s==='F'&&!(Z.length||m==='E'))return;const r=R.map(k=>on(k,WR,SIZE[at[k]])),bare=slim&&!R.length&&m!=='R'&&s!=='R'?W:WL,l=flow(L,bare),f=flow(pick('F'),W),z=last(Z,m==='E',s==='E',low_?bare:W);if(!z||!l||!f)return;
+const Rh=R0+r.reduce((q,x)=>q+x.H+PAD,0)+(m==='R'?hm:0)+(s==='R'?As/WR+PAD:0),Lh=L0+(L.length?l.H+50:0)+(low_?z.H:0),D=Rh-Lh,side=Rh?D>0?D*WL:-D*WR*(L.length||low_?1:.3):slim?Lh*8:Lh*WR*(L.length||low_?1:.6);
+const v=side+(D>390||Rh&&-D>390&&(L.length||low_)?BAD:0)+Math.max(0,D-90)*WL*.5+l.v+f.v+z.v+r.reduce((q,x)=>q+x.v,0)+(c.first>=0&&!SIZE[at[c.first]]&&!slim?15e3:0)+(m==='E'?4e3:0)+(s==='R'?2e4:s==='F'?5e3:0)+(low_?4e3:0)+Z.length*6e3;if(!best||v<best.v)best={v,R,r,l,f,z,m,s,low:low_}};
+const every=(at)=>{if(at.length<n){for(const q of where(at.length))every(at+q);return}for(const m of map?'RE':'-')for(const s of src?'REF':'-')for(const q of [0,1])judge(at,m,s,q)};every('');probe.remove();if(!best){if(slim===-1)return;return simple(c)}
+// a short article without a box stands on a narrower page if that leaves less empty
+if(!slim&&n<4&&L0<(R0?620:900)){const v=lay(c,-1);if(v!==undefined&&v<best.v)return lay(c,1);art.classList.remove('slim')}if(slim===-1)return best.v;
+const line=X=>{if(X.length===1&&X[0].form==='f-by'){put(X[0].n,X[0]);return el[X[0].n]}const d=document.createElement('div');d.className='f-row';X.forEach(x=>{put(x.n,x);d.append(el[x.n])});return d},bed=$('.figs',art);
+if(a){best.R.forEach((k,j)=>{put(k,best.r[j]);a.append(el[k])});if(best.m==='R')a.append(map);if(best.s==='R')a.append(src);a.hidden=!a.childNodes.length}
+if(docs){bed.replaceChildren(...best.l.rows.map(line));docs.hidden=!best.l.rows.length;docs.classList.add('beside');if(best.f.rows.length){const w=docs.cloneNode(false);w.hidden=false;w.className='a-docs';const g=document.createElement('div');g.className='figs';g.append(...best.f.rows.map(line));if(docs.hidden)w.append($('h2',docs).cloneNode(true));w.append(g);docs.after(w)}}
+end.classList.toggle('beside',!!best.low);if(best.low&&docs)docs.after(end);end.prepend(...best.z.figs.map(x=>{put(x.n,x);return el[x.n]}));if(best.s==='F'){const e=document.createElement('div');e.className='a-end';e.append(src);(best.low&&best.f.rows.length?art.querySelector('.a-docs:not(.beside)')||end:end).after(e)}end.hidden=![...end.children].length;
+if(best.low&&best.f.rows.length)docs.after(end)}
 // on the phone everything stands in one column: opening, box, life, books, family, stories, documents, map, sources
 function phone(b){const a=$('.aside',b);if(!a)return;const k=$('.a-kin',a),x=$('.a-books',b)||$('.a-life',b);if(k&&x)x.after(k);($('.way',b)||$('.lead',b))?.after(a)}
 let turn=0,cur=null;async function show(i,y){const t=++turn;let c;try{c=await card(i)}catch(e){console.error(e);c={t:'',html:`<p class="wait">${bi('자료를 불러오지 못했다. 인터넷 연결을 확인하고 이 쪽을 다시 열어 주십시오.','The data could not be loaded. Check the connection and open this page again.')}</p>`}}
 if(t!==turn)return;c||={t:'인물',html:`<header><h1><b>${bi('찾는 사람이 없다','Nobody here by this address')}</b></h1><p class="who"><a href="people.html">${bi('인물 목록에서 찾기','Look in the list of people')}</a></p></header>`};
 document.title=c.t?c.t+' · 순천 박씨와 한산 이씨':document.title;R.dataset.age=c.age||'modern';const b=document.createElement('template');b.innerHTML=c.html;if(c.L)latinPlaces(b,c.L);if(!window.Place)b.content.querySelectorAll('button.pl').forEach(x=>x.replaceWith(...x.childNodes));
-if(small.matches)phone(b.content);art.replaceChildren(b.content);art.normalize();art.classList.toggle('run',false);art.classList.toggle('flat',false);art.classList.toggle('little',!!c.little);cur=c.i||i;if(c.n>=0)names(c.n,c.with,art);const m=$('.themap',art);if(m)await Promise.race([window.Place.map(m,c.keys),new Promise(r=>setTimeout(r,1500))]);if(t!==turn)return;beside(c);$$('.figs>figure',art).forEach(f=>f.classList.toggle('d-long',!small.matches&&f.lastElementChild.offsetHeight>f.firstElementChild.offsetHeight+110));window.Place?.mark?.(art);
+if(small.matches)phone(b.content);art.replaceChildren(b.content);art.normalize();art.classList.toggle('little',!!c.little);cur=c.i||i;if(c.n>=0)names(c.n,c.with,art);const m=$('.themap',art);if(m)await Promise.race([window.Place.map(m,c.keys),new Promise(r=>setTimeout(r,1500))]);if(t!==turn)return;if(document.fonts)await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,600))]);if(t!==turn)return;try{lay(c)}catch(e){console.error(e);simple(c)}window.Place?.mark?.(art);
 scrollTo(0,y||0);document.dispatchEvent(new CustomEvent('person',{detail:{id:i,n:c.n}}))}
-small.addEventListener('change',()=>cur&&show(cur,scrollY));
+small.addEventListener('change',()=>cur&&show(cur,scrollY));let wide=innerWidth,later=0;addEventListener('resize',()=>{clearTimeout(later);later=setTimeout(()=>{if(cur&&!small.matches&&Math.abs(innerWidth-wide)>30)show(cur,scrollY);wide=innerWidth},300)});
 // the address holds the person; going back returns to where the reader stood on that article. #d= is the viewer, which lies over the article
 const over=()=>/^#d=/.test(location.hash);history.scrollRestoration='manual';addEventListener('scrollend',()=>{if(!over())history.replaceState({...history.state,y:Math.round(scrollY)},'')});
 let fresh=0;art.addEventListener('click',e=>{if(e.target.closest('a[href*="#p="]'))fresh=1});
@@ -294,7 +357,7 @@ for(const k of keys)if((D.places[k].m||'korea')===m&&!P.some(p=>p.k===k))P.push(
 const L=layout(P,fs,box),[x0,y0,x1,y1]=box;
 return`<svg class="land" data-m="${m}" viewBox="${x0} ${y0} ${x1-x0} ${y1-y0}" role="img" aria-label="${esc(keys.map(k=>D.places[k]?.l[0]).filter(Boolean).join(', '))}"><use href="#place-${m}-o" class="o"/>${[1,2,3,4,5,6].map(i=>`<use href="#place-${m}" class="w${i}"/>`).join('')}<use href="#place-${m}" class="k"/>${
 P.map(p=>p.isle?(p.on?`<circle class="ring" cx="${p.x}" cy="${p.y}" r="${(p.r+2.4/scale).toFixed(2)}"/>`:''):`<circle class="life${p.a?' about':''}" cx="${p.x}" cy="${p.y}" r="${r.toFixed(2)}"/>`).join('')}<g style="font-size:${fs.toFixed(2)}px">${
-L.map(({p,tx,ty,k,lead,b})=>!b?'':(lead?`<path class="lead" d="${lead}"/>`:'')+['ko','en'].map((l,i)=>`<text class="${l}${p.isle&&!p.on?' isle':''}" lang="${l}" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${['start','middle','end'][k]}">${esc(p.l[i])}</text>`).join('')).join('')}</g></svg>`}
+L.map(({p,tx,ty,k,lead,b})=>!b||p.isle&&!p.on?'':(lead?`<path class="lead" d="${lead}"/>`:'')+['ko','en'].map((l,i)=>`<text class="${l}${p.isle&&!p.on?' isle':''}" lang="${l}" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${['start','middle','end'][k]}">${esc(p.l[i])}</text>`).join('')).join('')}</g></svg>`}
 // ---- the larger map in an article
 const keysOf=k=>[...new Set((Array.isArray(k)?k:[k]).map(x=>x?.p||x).filter(x=>D.places[x]))];
 function map(el,keys){if(!el)return Promise.resolve();return ready.then(()=>{const K=keysOf(keys);if(!K.length)return;const f=document.createElement('figure');f.className='place-map';el.append(f);let w0=0;
@@ -382,40 +445,49 @@ const vv=window.visualViewport;vv?.addEventListener('resize',()=>F.style.setProp
 // One story at a time: stories.html#s=<key>; stories.html#goryeo goes to that age in the list.
 (()=>{const M=document.querySelector('main.stories');if(!M)return;
 const R=document.documentElement,first=R.dataset.age,title=document.title;M.classList.add('js');let shown=null,back=0;
+// picture and text about equally high: the width of the picture, and whether people, sources and a second paper stand under it or under the text. A tall page of a book shows its beginning, one click opens it whole.
+const fit=()=>{if(!shown)return;const c=shown.querySelector('.st-cols'),b=c.querySelector('.body'),d=c.querySelector('.side'),U=[...c.querySelectorAll('.unit')].sort((x,y)=>x.dataset.o-y.dataset.o),im=d.querySelector('.headpic img'),cut=d.querySelector('.headpic.cut'),fig=d.querySelector('.headpic'),cap=c.querySelector('.headpic figcaption,.beside');
+const put=(m,q)=>{U.forEach((u,n)=>(m>>n&1?d:b).append(u));if(fig&&cap){(q?b:fig).append(cap);cap.classList.toggle('beside',!!q)}};c.style.removeProperty('--mh');
+if(innerWidth<=1000){put(0);c.style.removeProperty('--w');return}
+const nw=im?+im.getAttribute('width'):0,r=im?nw/im.getAttribute('height'):1,low=im&&!cut&&r<1?220:280,top=im?Math.max(low,Math.min(620,nw*1.3,cut?620:600*r)):460;let best=[1e9];
+for(let q=0;q<(im?2:1);q++)for(let m=0;m<1<<U.length;m++){put(m,q);if(!d.children.length)continue;for(let w=low;w<=top;w+=20){c.style.setProperty('--w',w+'px');const x=d.offsetHeight-b.offsetHeight,y=cut&&x>0?Math.min(x,Math.max(0,im.offsetHeight-200)):0,v=Math.abs(x-y)+y*.1+m*4+Math.max(d.offsetHeight-y,b.offsetHeight)*.15-(cut?0:w*.35)+q*60;if(v<best[0])best=[v,m,w,x,q]}}
+put(best[1],best[4]);c.style.setProperty('--w',best[2]+'px');if(cut&&best[3]>0)c.style.setProperty('--mh',Math.max(200,im.offsetHeight-best[3])+'px')};
 const route=()=>{const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('p=')||h.startsWith('d='))return;
 const s=h.startsWith('s=')&&M.querySelector(`.story[data-k="${CSS.escape(h.slice(2))}"]`);
-if(s){if(s===shown)return;if(!shown)back=scrollY;shown?.classList.remove('on');s.classList.add('on');M.classList.add('reading');shown=s;R.dataset.age=s.dataset.age;document.title=s.querySelector('h2 .'+R.dataset.l)?.textContent+' · '+title;
+if(s){if(s===shown)return;if(!shown)back=scrollY;shown?.classList.remove('on');s.classList.add('on');M.classList.add('reading');shown=s;R.dataset.age=s.dataset.age;document.title=s.querySelector('h2 .'+R.dataset.l)?.textContent+' · '+title;fit();
 scrollTo({top:0,behavior:'instant'});s.querySelector('h2').focus({preventScroll:true});return}
 const was=shown;shown?.classList.remove('on');shown=null;M.classList.remove('reading');R.dataset.age=first;document.title=title;
 const band=h&&M.querySelector(`.st-age[data-age="${CSS.escape(h)}"]`);if(was&&(!band||was.dataset.age===h))scrollTo({top:back,behavior:'instant'});else if(band)band.scrollIntoView({behavior:'instant'})};
-addEventListener('hashchange',route);route();document.fonts.ready.then(()=>{if(!shown&&location.hash)route()});  // the type moves the list once more
+addEventListener('hashchange',route);route();document.fonts.ready.then(()=>{fit();if(!shown&&location.hash)route()});  // the type moves the list once more
+let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(fit,120)});new MutationObserver(fit).observe(R,{attributeFilter:['data-l']});
 })();
 
 // The viewer: one document, whole, with its words beside it. A link to documents.html#d=<file> on any page opens it there; the back button closes it.
+// The arrows stay among the documents it was opened from, else on the side of the document.
 // On documents.html the address says #d=<file>; on the other pages the address stays (it already says which person or story is open).
 (()=>{const $=(s,n=document)=>n.querySelector(s),$$=(s,n=document)=>[...n.querySelectorAll(s)],bi=(k,e)=>k===e?k:`<span class="ko" lang="ko">${k}</span><span class="en" lang="en">${e}</span>`,esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const HOME=!!document.getElementById('wall'),PL='.plate img,.band img',LINK='a[href*="#d="]',idOf=a=>decodeURIComponent((a.getAttribute('href')||'').split('#d=')[1]||''),picOf=m=>(m.getAttribute('src')||'').replace(/^.*\/|(-s)?\.\w+$/g,'');
-let D,T,V,box,cur,set=[],last,top=null,z=1,x=0,y=0,fitZ=1,fitted=true,mark=-1;
+let D,T,V,box,cur,set=[],last,top=null,roll='auto',z=1,x=0,y=0,fitZ=1,fitted=true,mark=-1;
 const get=f=>fetch('data/'+f).then(r=>{if(!r.ok)throw r.status;return r.json()});
 $$(PL).forEach(m=>{if(!m.closest('a')){m.tabIndex=0;m.setAttribute('role','button')}});
 // ---- opening and closing follow the history
 const wanted=()=>history.state?.d||(location.hash.startsWith('#d=')?decodeURIComponent(location.hash.slice(3)):'');
-function open(id,from){const g=from.closest('[data-set],article,main');set=g?[...new Set([...g.querySelectorAll(LINK+','+PL)].filter(e=>e.getClientRects().length).map(e=>e.matches(LINK)?idOf(e):picOf(e)))]:[];last=from;top=scrollY;history.scrollRestoration='manual';history.pushState({d:id,own:1},'',HOME?'#d='+encodeURIComponent(id):'');sync()}
+function open(id,from){const g=from.closest('[data-set],article,main');set=g?[...new Set([...g.querySelectorAll(LINK+','+PL)].filter(e=>e.getClientRects().length).map(e=>e.matches(LINK)?idOf(e):picOf(e)))]:[];last=from;top=scrollY;roll=history.scrollRestoration;history.scrollRestoration='manual';history.pushState({d:id,own:1},'',HOME?'#d='+encodeURIComponent(id):'');sync()}
 document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest(LINK+','+PL);if(!a)return;const id=a.matches(LINK)?idOf(a):picOf(a);if(!id)return;e.preventDefault();open(id,a)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.(PL)&&!e.target.closest('a')){e.preventDefault();open(picOf(e.target),e.target)}});
-const close=()=>{if(history.state?.own)history.back();else{history.replaceState(null,'',location.pathname+location.search);sync()}};
+const close=()=>{if(history.state?.own)history.back();else{history.replaceState(null,'',location.pathname+location.search+(HOME&&wallSide()==='yi'?'#yi':''));sync()}};
 async function sync(){let id=wanted();if(!id){if(V?.open)V.close();return}
 if(!D)try{[D,T]=await Promise.all([get('viewer.json'),get('viewer-text.json')])}catch(e){return}
-id=D.same[id]||id;if(!wanted())return;if(!D.d[id])return close();build();if(!V.open){V.showModal();cur=null}show(id)}
+id=D.same[id]||id;if(!wanted())return;if(!D.d[id])return close();if(HOME)wallSide(D.p[D.d[id].who?.[0]]?.[2]);build();if(!V.open){V.showModal();cur=null}show(id)}
 addEventListener('popstate',sync);addEventListener('hashchange',sync);
-const list=()=>{const l=[...new Set(set.map(i=>D.same[i]||i).filter(i=>D.d[i]))];return l.length>1&&l.includes(cur)?l:D.order.includes(cur)?D.order:[cur]};
+const list=()=>{const l=[...new Set(set.map(i=>D.same[i]||i).filter(i=>D.d[i]))];return l.length>1&&l.includes(cur)?l:Object.values(D.order).find(o=>o.includes(cur))||[cur]};
 const step=n=>{const l=list(),id=l[l.indexOf(cur)+n];if(!id)return;history.replaceState({d:id,own:history.state?.own},'',HOME?'#d='+encodeURIComponent(id):'');show(id)};
 // ---- the frame
 function build(){if(V)return;V=document.createElement('dialog');V.className='viewer';V.dataset.age='silla';V.setAttribute('aria-labelledby','vcap');
 V.innerHTML=`<div class="vbar"><span class="vn" aria-live="polite"></span><span class="vz"><button type="button" data-a="out" aria-label="작게 / Smaller"><b>−</b> ${bi('작게','Smaller')}</button><button type="button" data-a="in" aria-label="크게 / Larger"><b>+</b> ${bi('크게','Larger')}</button></span><button type="button" class="vx" data-a="close"><b>×</b> ${bi('닫기','Close')}</button></div>
 <button type="button" class="vgo prev" data-a="prev"><b>←</b>${bi('이전','Previous')}</button><div class="vstage" tabindex="-1" autofocus><div class="vlayer"><img alt="" draggable="false"></div></div><button type="button" class="vgo next" data-a="next"><b>→</b>${bi('다음','Next')}</button><section class="vtext" tabindex="-1"></section>`;
 document.body.append(V);box=$('.vstage',V);
-V.addEventListener('cancel',e=>{e.preventDefault();close()});V.addEventListener('close',()=>{cur=null;if(wanted())close();last?.focus({preventScroll:true});if(top!==null){const y=top,at=()=>scrollTo({top:y,behavior:'instant'});top=null;at();requestAnimationFrame(()=>{at();history.scrollRestoration='auto'})}});  // the page stands where it stood, whatever section the address names
+V.addEventListener('cancel',e=>{e.preventDefault();close()});V.addEventListener('close',()=>{cur=null;if(wanted())close();last?.focus({preventScroll:true});if(top!==null){const y=top,at=()=>scrollTo({top:y,behavior:'instant'});top=null;at();requestAnimationFrame(()=>{at();history.scrollRestoration=roll})}});  // the page stands where it stood, whatever section the address names
 V.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)({prev:()=>step(-1),next:()=>step(1),in:()=>zoom(1.5),out:()=>zoom(1/1.5),close})[b.dataset.a]();const m=e.target.closest('[data-m]');if(m)jump(+m.dataset.m)});
 document.addEventListener('keydown',e=>{if(!V.open||e.metaKey||e.ctrlKey||e.altKey)return;const f={ArrowLeft:()=>step(-1),ArrowRight:()=>step(1),'+':()=>zoom(1.5),'=':()=>zoom(1.5),'-':()=>zoom(1/1.5)}[e.key];if(f){f();e.preventDefault()}});
 hands();new ResizeObserver(()=>{if(!cur||D.d[cur].set)return;if(fitted)fit();else put()}).observe(box)}
