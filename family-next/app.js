@@ -87,7 +87,7 @@ let turn=0;async function draw(){const t=++turn,q=st.q.trim();ways.hidden=!!q;if
 say.textContent=R.dataset.l==='en'?`${r.length} found`:`${r.length}명을 찾았다`;
 box.innerHTML=r.length?['p','y'].map(s=>[s,by(s)]).filter(x=>x[1].length).map(([s,l])=>`<div class="side">${title(s,` <small>${bi(l.length.toLocaleString()+'명',l.length.toLocaleString())}</small>`)}<div class="sheaf"><section><ul>${l.map(n=>row(n,1)).join('')}</ul></section></div></div>`).join(''):`<p class="none">${bi(`‘${esc(q)}’에 맞는 사람이 없다. 이름의 한 글자나 첫소리만 써도 찾을 수 있다.`,`Nobody matches “${esc(q)}”. One syllable or the first consonants are enough.`)}</p>`;return}
 say.textContent='';const L=['p','y'].map(s=>[s,...(st.o==='gen'?byGen:byName)(s)]);
-ways.innerHTML=`<p class="sort" role="group">${[['gen','세대 순','By generation'],['abc','가나다 순','By name']].map(([k,a,b])=>`<button type="button" data-o="${k}" aria-pressed="${st.o===k}">${bi(a,b)}</button>`).join('')}</p>${L.map(([s,,j])=>`<p><button type="button" class="to ${s==='p'?'park':'yi'}" data-to="${s}">${bi(SIDE[s][0],SIDE[s][1])}</button>${j.map(x=>`<button type="button" data-to="${x[0]}">${bi(x[1],x[2])}</button>`).join('')}</p>`).join('')}`;box.innerHTML=L.map(([s,h])=>`<div class="side" id="${s}">${title(s)}${h}</div>`).join('')}
+ways.innerHTML=`<p class="sort" role="group">${[['gen','세대 순','By generation'],['abc','가나다 순','By name']].map(([k,a,b])=>`<button type="button" data-o="${k}" aria-pressed="${st.o===k}">${bi(a,b)}</button>`).join('')}</p>${L.map(([s,,j])=>`<p><button type="button" class="to ${s==='p'?'park':'yi'}" data-to="${s}">${bi(SIDE[s][0],SIDE[s][1])}</button>${j.map(x=>`<button type="button" data-to="${x[0]}">${bi(x[1],x[2])}</button>`).join('')}</p>`).join('')}`;box.innerHTML=`<p class="me"><a href="${link(K.end.h)}"><b>${esc(K.end.h)}</b></a> ${both(K.end.d)}</p>`+L.map(([s,h])=>`<div class="side" id="${s}">${title(s)}${h}</div>`).join('')}
 history.scrollRestoration='manual';field.value=st.q;await draw();scrollTo(0,st.y||0);
 field.addEventListener('input',()=>{st.q=field.value;keep();draw()});
 ways.addEventListener('click',e=>{const b=e.target.closest('[data-o]'),a=e.target.closest('[data-to]');if(b){st.o=b.dataset.o;keep();draw().then(()=>ways.querySelector(`[data-o=${st.o}]`).focus())}else if(a){const x=document.getElementById(a.dataset.to);x.scrollIntoView();x.tabIndex=-1;x.focus({preventScroll:true})}});
@@ -107,7 +107,7 @@ for(const x of P){if(x.d)x.d=alive(x.d);const m=!x.n&&/^(\S+) \((\S+)의 딸\)$/
 const shard=async i=>{const {n}=await get('p/index.json');let s=0;for(let k=0;k<i.length;k++)s+=i.charCodeAt(k);return(await get(`p/${String(s%n).padStart(2,'0')}.json`))[i]};
 const name=(n,cls='n')=>{const p=P[n];return`<a class="${cls} ${p.s==='p'?'park':'yi'}" href="${link(p.i)}">${p.n?bi(esc(p.h),esc(p.n)):esc(p.h)}</a>`};
 // 한글 이름 漢字 (years), the one way of naming; "probable" where the tree draws this person's box dashed
-const maybe=()=>` <small class="prob">${bi('추정','probable')}</small>`,full=n=>{const p=P[n];return`${name(n)}${p.j?` <span class="hj" lang="ko-Hant">${esc(p.j)}</span>`:''}${p.d?` <span class="d">(${both(p.d)})</span>`:''}`},ENDS=()=>`<a class="n park" href="${link(K.end.h)}">${esc(K.end.h)}</a>`;
+const maybe=()=>` <small class="prob">${bi('추정','probable')}</small>`,full=n=>{const p=P[n];return`${name(n)}${p.j?` <span class="hj" lang="ko-Hant">${esc(p.j)}</span>`:''}${p.d?` <span class="d">(${both(p.d)})</span>`:''}`},ENDS=()=>`<a class="n park" href="${link(K.end.h)}">${esc(K.end.h)}</a>`,ENDY=()=>` <span class="d">(${both(K.end.d)})</span>`;
 // the paper a person lies on in the tree
 const band=n=>A.ages[K.at[n]];
 const main=n=>P[n].g===1&&K.nx[n]===-1&&!K.word[n];  // the two parents
@@ -135,7 +135,7 @@ const doubt=(x,n)=>K.dash.has(x)&&K.nx[x]===n||K.dash.has(n)&&K.nx[n]===x||K.u.h
 function rels(n,all){const r={...K.rel[n]},h=r.h?.[0],m=all['*'].mom,i=P[n].i;if(!r.m&&m[i])r.m=[I.get(m[i])];if(h>=0&&!r.c){const c=child(n,all['*'].stop);if(K.rel[h]?.w?.length===1)r.c=K.rel[h].c;else if(c>=0)r.c=[c]}return r}
 const kids=(n,r)=>(r.c||[]).map(x=>[x]).concat(main(n)?[[null]]:[]);
 function family(n,d,r){const T=label(r),k=d.k||{},own=P[n].i.replace(/.*\//,'').includes('~');
-const one=(x,w)=>x===null?`<li>${ENDS()}</li>`:`<li>${full(x)}${doubt(x,n)?maybe():''}${w&&K.word[x]?` <small>${bi(K.word[x],ENW[K.word[x]]||K.word[x])}</small>`:''}${P[x].i.endsWith('♀')&&K.rel[x]?.h?` <small>${bi('남편','husband')}</small> ${name(K.rel[x].h[0])}`:''}</li>`;
+const one=(x,w)=>x===null?`<li>${ENDS()}${ENDY()}</li>`:`<li>${full(x)}${doubt(x,n)?maybe():''}${w&&K.word[x]?` <small>${bi(K.word[x],ENW[K.word[x]]||K.word[x])}</small>`:''}${P[x].i.endsWith('♀')&&K.rel[x]?.h?` <small>${bi('남편','husband')}</small> ${name(K.rel[x].h[0])}`:''}</li>`;
 const g=(t,l,w,x)=>l?.length||x?row(...T[t],(l?.length?`<ul>${l.map(y=>one(y,w)).join('')}</ul>`:'')+(x?`<div class="k">${said(x)}</div>`:'')):'';
 const pair=main(n)?[P.findIndex((p,x)=>x!==n&&main(x))]:0,his=P[n].s==='p'; // the two parents are husband and wife
 const h=g('F',r.f)+g('B',r.b)+g('M',r.m)+g('H',pair&&!his?pair:r.h)+g('W',pair&&his?pair:r.w,0,k.w)+g('S',r.s,!own)+g('C',kids(n,r).map(x=>x[0]),0,k.c);return h&&`<dl class="kin">${h}</dl>`}
@@ -176,7 +176,7 @@ const foot=(a,b,t)=>`<nav class="gen" aria-label="세대">${a?`<a class="prev" h
 const step=n=>[esc(P[n].h),link(P[n].i)];
 // the end of the tree has no card: his name, his parents and their parents
 function last(){const [f,m]=['p','y'].map(s=>P.findIndex((p,n)=>p.s===s&&main(n))),of=n=>['f','m'].flatMap(k=>K.rel[n]?.[k]||[]).map(x=>`<li>${full(x)}</li>`).join('');
-return{t:K.end.h,age:'modern',n:-1,html:head(esc(K.end.h),'','',bi('이 가계도의 끝','The end of this family tree'))+sec('kin','가족','Family',`<dl class="kin">${row('아버지','Father',full(f))}${row('어머니','Mother',full(m))}${row('조부모','Father’s parents',`<ul>${of(f)}</ul>`)}${row('외조부모','Mother’s parents',`<ul>${of(m)}</ul>`)}</dl>`)+foot(step(f),null,'')}}
+return{t:K.end.h,age:'modern',n:-1,html:head(esc(K.end.h),'',both(K.end.d),bi('이 가계도의 끝','The end of this family tree'))+sec('kin','가족','Family',`<dl class="kin">${row('아버지','Father',full(f))}${row('어머니','Mother',full(m))}${row('조부모','Father’s parents',`<ul>${of(f)}</ul>`)}${row('외조부모','Mother’s parents',`<ul>${of(m)}</ul>`)}</dl>`)+foot(step(f),null,'')}}
 async function card(i){await base();if(i===K.end.h)return last();let n=I.get(i);
 // a plain name that belongs to one person only opens that person; the address then shows the full id
 if(n===undefined){const l=P.flatMap((p,k)=>p.h===i?[k]:[]);if(l.length!==1)return null;n=l[0];i=P[n].i;history.replaceState(history.state,'','#p='+encodeURIComponent(i))}
@@ -189,7 +189,7 @@ const go=`<h3><a href="stories.html#s=${k}">${two(t.t)}</a>${tag(k)}</h3>`;if(d.
 return`<div class="tale"><p class="when">${two(t.y)}</p><div>${go}${im}${paras(t.x)}${cut.now.includes(k)?'':now(t.now)}${t.who.length>1?`<p class="with">${bi('함께 나오는 사람','Also in this story')}: ${t.who.filter(w=>w!==i&&I.has(w)).map(w=>name(I.get(w))).join(', ')}</p>`:''}</div></div>`}).join('')
 +(c.al?`<p class="with">${st.length?bi('다른 이야기에도 나온다','Also appears in'):bi('이야기에 나온다','Appears in')}: ${c.al.map(k=>`<a href="stories.html#s=${k}">${two(S[k].t)}</a>${tag(k)}`).join(', ')}</p>`:'');
 const figs=[...c.sc.filter(s=>!c.sc.some(o=>o.s===cut.same[s.s])).map(s=>doc(s,all)),...unsaid((F.pics[i]||[]).filter(k=>!d.face||!d.face[0].includes(F.P[k][0]+'.')).map(k=>F.P[k])).map(plate)],first=figs.find(f=>f.id===d.main)||figs.find(f=>F.P.some(q=>q[0]===f.id));
-const keys=(d.pl||[]).filter(k=>L.places[k]);
+const keys=(d.pl||[]).filter(k=>L.places[k]||k==='gadang');
 const srcs=[...(d.bio?[d.bio.src]:[]),...(c.src||[]),...(d.e||[]).flatMap(e=>e[2].flatMap(x=>x[2]||[])),...(d.z||[]).flatMap(x=>x[2]),...st.flatMap(o=>(o[1].src||[]))].filter((s,k,l)=>(s[1]||s[2])&&!bad.test(s[1])&&l.findIndex(o=>o[1]===s[1])===k).map(s=>`<li>${/</.test(s[0]+s[1])?two(s):src(s)}</li>`).join('');
 const bio=d.bio,who=[bio?two(bio.line,esc):c.ti,kin(n,c)].filter(Boolean).join(' · ')+(K.u.has(n)||K.trad.has(n)?maybe():''),r=rels(n,all),nx=child(n,cut.stop),lead=bio?'':d.o?`<p>${two(d.o)}</p>`:paras(c.x);
 // his own words, whole; a paragraph that is one sentence in quotation marks stands out
@@ -330,10 +330,12 @@ function self(x,q){
 if(q.year)return x.d.includes(q.s)?60:0;if(q.gen)return T.P[x.n].g===q.gen?50+(x.c?20:0):0;
 if(q.han)return x.j===q.s?100:x.j.startsWith(q.s)?80:x.j.includes(q.s)?60:0;
 if(q.head){const k=x.hd.indexOf(q.s);return x.hd===q.s?70:k===0?55:k>0&&q.s.length>1?35:0}
-if(q.kor){if(x.h===q.s)return 100;if(x.h.startsWith(q.s))return 85;if(x.c===q.s)return 75;if(x.jm.startsWith(q.jm))return 80;const k=x.h.indexOf(q.s);if(k>0)return q.s.length>1?65:45;if(x.x.replace(/ /g,'').includes(q.s))return 40;return q.jm.length>3&&x.jm.includes(q.jm)?30:0}
+if(q.kor){if(q.kin&&(x.r[0]===q.kin||x.r[0]==='외'+q.kin))return x.r[0]===q.kin?200:190;if(x.h===q.s)return 100;if(x.h.startsWith(q.s))return 85;if(x.c===q.s)return 75;if(x.jm.startsWith(q.jm))return 80;const k=x.h.indexOf(q.s);if(k>0)return q.s.length>1?65:45;if(x.x.replace(/ /g,'').includes(q.s))return 40;return q.jm.length>3&&x.jm.includes(q.jm)?30:0}
 let b=0;for(const f of x.f){if(f===q.f)b=Math.max(b,90);else if(q.f.length>1&&f.startsWith(q.f))b=Math.max(b,72);}if(q.f.length>2&&x.fs.some(f=>f.startsWith(q.f)))b=Math.max(b,55);return Math.max(b,q.s.length>2&&inn(x.x,q)?50:0)}
 const inn=(t,q)=>q.re?q.re.test(t):t.includes(q.s);
-const word=s=>({s,re:/^[a-z]/.test(s)?new RegExp('(?<![a-z])'+s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')):null,jm:jamo(s),f:fold(s),year:/^\d{3,4}$/.test(s),gen:+(s.match(/^(\d{1,2})대조?$/)?.[1]||0),han:/^[\u3400-\u9fff\uf900-\ufaff]+$/.test(s),head:/^[ㄱ-ㅎ]+$/.test(s),kor:/[가-힣ㄱ-ㅣ]/.test(s)});
+// 할아버지, 외증조할머니 … as people say it; the cards say 조부, 외증조모
+const kinword=s=>{const m=s.match(/^(외|친)?(증조|고조)?할(아버지|머니)$/);return m?(m[1]==='외'?'외':'')+(m[2]||'조')+(m[3]==='머니'?'모':'부'):''};
+const word=s=>({s,kin:kinword(s),re:/^[a-z]/.test(s)?new RegExp('(?<![a-z])'+s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')):null,jm:jamo(s),f:fold(s),year:/^\d{3,4}$/.test(s),gen:+(s.match(/^(\d{1,2})대조?$/)?.[1]||0),han:/^[\u3400-\u9fff\uf900-\ufaff]+$/.test(s),head:/^[ㄱ-ㅎ]+$/.test(s),kor:/[가-힣ㄱ-ㅣ]/.test(s)});
 function find(raw){const s=raw.toLowerCase().normalize('NFC').replace(/년(?=\s|$)/g,'').trim();if(!s)return null;const ws=s.split(/[\s·,]+/).filter(Boolean),one=word(ws.join('')),Q=ws.map(word),many=ws.length>1,rev=many&&!one.kor?word([...ws].reverse().join('')):null;
 const P=[];for(const x of X){x.hit=null;let v=person(x,one);if(rev)v=Math.max(v,person(x,rev));if(many){let m=0,all=1;for(const q of Q){const k=person(x,q);if(!k){all=0;break}m+=k}if(all)v=Math.max(v,m/ws.length)}if(v)P.push([v+x.w,x])}P.sort((a,b)=>b[0]-a[0]||a[1].h.length-b[1].h.length);
 return{P:P.map(p=>p[1])}}
@@ -343,7 +345,7 @@ const q=$('input',F),B=$('#found',F),say=$('.sr',F),en=()=>R.dataset.l==='en';le
 const opt=(href,html,x='')=>`<a role="option" tabindex="-1" aria-selected="false" href="${href}"${x}>${html}</a>`;
 function near(n){const {P,K}=T,r=K.rel[n]||{},h=r.h?.[0]??-1;if(h>=0)return bi(`${esc(P[h].h)}의 부인`,`wife of ${esc(P[h].h)}`);if(K.word[n])return'';if(r.f)return bi(`아버지 ${esc(P[r.f[0]].h)}`,`father ${esc(P[r.f[0]].h)}`);return K.nx[n]>=0?bi(`자녀 ${esc(P[K.nx[n]].h)}`,`child ${esc(P[K.nx[n]].h)}`):''}
 const man=x=>{const p=T.P[x.n],g=AGE[T.A.ages[p.a]];return opt(T.link(p.i),`<b class="${p.s==='p'?'park':'yi'}">${p.n?bi(esc(p.h),esc(p.n)):esc(p.h)}</b>${x.j?`<span lang="ko-Hant">${esc(x.j)}</span>`:''}<span class="d">${p.d?both(p.d):bi(...g)}</span><small>${[x.hit&&bi(`다른 이름 ${x.hit.h}(${x.hit.j})`,`also ${x.hit.h} (${x.hit.j})`),x.t&&bi(esc(x.t[0]),esc(x.t[1])),bi(...x.r),near(x.n)].filter(Boolean).join(' · ')}</small>`)};
-const TRY=['이색','李穡','한산 이씨','이조판서','1456','ㅂㅍㄴ'];
+const TRY=['이색','李穡','한산 이씨','이조판서','1456','외할아버지','ㅂㅍㄴ'];
 async function draw(){const v=q.value;try{await ready()}catch(e){B.innerHTML=`<p class="hint">${bi('자료를 불러오지 못했다. 인터넷 연결을 확인하고 다시 써 주십시오.','The data could not be loaded. Check the connection and type again.')}</p>`;return}if(v!==q.value)return;const r=find(v);at=-1;q.removeAttribute('aria-activedescendant');
 if(!r){B.innerHTML=`<p class="hint">${bi('이름, 한자, 벼슬, 본관, 연도로 찾는다. 첫소리만 써도 된다.','Type a name in Hangul, hanja or Latin letters, an office, a clan or a year.')}</p><p class="try">${TRY.map(t=>`<button type="button" data-try="${t}">${t}</button>`).join('')}</p>`;say.textContent='';return}
 const n=r.P.length;B.innerHTML=n?r.P.map(man).join(''):`<p class="hint">${bi(`‘${esc(v.trim())}’에 맞는 사람이 없다. 이름 두 글자, 한자, 연도로 다시 찾아볼 수 있다.`,`Nobody matches “${esc(v.trim())}”. Try two letters of the name, its hanja, or a year.`)}</p>`;
@@ -378,12 +380,12 @@ addEventListener('hashchange',route);route();document.fonts.ready.then(()=>{if(!
 // On documents.html the address says #d=<file>; on the other pages the address stays (it already says which person or story is open).
 (()=>{const $=(s,n=document)=>n.querySelector(s),$$=(s,n=document)=>[...n.querySelectorAll(s)],bi=(k,e)=>k===e?k:`<span class="ko" lang="ko">${k}</span><span class="en" lang="en">${e}</span>`,esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const HOME=!!document.getElementById('wall'),PL='.plate img,.band img',LINK='a[href*="#d="]',idOf=a=>decodeURIComponent((a.getAttribute('href')||'').split('#d=')[1]||''),picOf=m=>(m.getAttribute('src')||'').replace(/^.*\/|(-s)?\.\w+$/g,'');
-let D,T,V,box,cur,set=[],last,z=1,x=0,y=0,fitZ=1,fitted=true,mark=-1;
+let D,T,V,box,cur,set=[],last,top=null,z=1,x=0,y=0,fitZ=1,fitted=true,mark=-1;
 const get=f=>fetch('data/'+f).then(r=>{if(!r.ok)throw r.status;return r.json()});
 $$(PL).forEach(m=>{if(!m.closest('a')){m.tabIndex=0;m.setAttribute('role','button')}});
 // ---- opening and closing follow the history
 const wanted=()=>history.state?.d||(location.hash.startsWith('#d=')?decodeURIComponent(location.hash.slice(3)):'');
-function open(id,from){const g=from.closest('[data-set],article,main');set=g?[...new Set([...g.querySelectorAll(LINK+','+PL)].filter(e=>e.getClientRects().length).map(e=>e.matches(LINK)?idOf(e):picOf(e)))]:[];last=from;history.pushState({d:id,own:1},'',HOME?'#d='+encodeURIComponent(id):'');sync()}
+function open(id,from){const g=from.closest('[data-set],article,main');set=g?[...new Set([...g.querySelectorAll(LINK+','+PL)].filter(e=>e.getClientRects().length).map(e=>e.matches(LINK)?idOf(e):picOf(e)))]:[];last=from;top=scrollY;history.scrollRestoration='manual';history.pushState({d:id,own:1},'',HOME?'#d='+encodeURIComponent(id):'');sync()}
 document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest(LINK+','+PL);if(!a)return;const id=a.matches(LINK)?idOf(a):picOf(a);if(!id)return;e.preventDefault();open(id,a)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.(PL)&&!e.target.closest('a')){e.preventDefault();open(picOf(e.target),e.target)}});
 const close=()=>{if(history.state?.own)history.back();else{history.replaceState(null,'',location.pathname+location.search);sync()}};
@@ -398,7 +400,7 @@ function build(){if(V)return;V=document.createElement('dialog');V.className='vie
 V.innerHTML=`<div class="vbar"><span class="vn" aria-live="polite"></span><span class="vz"><button type="button" data-a="out" aria-label="작게 / Smaller"><b>−</b> ${bi('작게','Smaller')}</button><button type="button" data-a="in" aria-label="크게 / Larger"><b>+</b> ${bi('크게','Larger')}</button></span><button type="button" class="vx" data-a="close"><b>×</b> ${bi('닫기','Close')}</button></div>
 <button type="button" class="vgo prev" data-a="prev"><b>←</b>${bi('이전','Previous')}</button><div class="vstage" tabindex="-1" autofocus><div class="vlayer"><img alt="" draggable="false"></div></div><button type="button" class="vgo next" data-a="next"><b>→</b>${bi('다음','Next')}</button><section class="vtext" tabindex="-1"></section>`;
 document.body.append(V);box=$('.vstage',V);
-V.addEventListener('cancel',e=>{e.preventDefault();close()});V.addEventListener('close',()=>{cur=null;if(wanted())close();last?.focus({preventScroll:true})});
+V.addEventListener('cancel',e=>{e.preventDefault();close()});V.addEventListener('close',()=>{cur=null;if(wanted())close();last?.focus({preventScroll:true});if(top!==null){const y=top,at=()=>scrollTo({top:y,behavior:'instant'});top=null;at();requestAnimationFrame(()=>{at();history.scrollRestoration='auto'})}});  // the page stands where it stood, whatever section the address names
 V.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)({prev:()=>step(-1),next:()=>step(1),in:()=>zoom(1.5),out:()=>zoom(1/1.5),close})[b.dataset.a]();const m=e.target.closest('[data-m]');if(m)jump(+m.dataset.m)});
 document.addEventListener('keydown',e=>{if(!V.open||e.metaKey||e.ctrlKey||e.altKey)return;const f={ArrowLeft:()=>step(-1),ArrowRight:()=>step(1),'+':()=>zoom(1.5),'=':()=>zoom(1.5),'-':()=>zoom(1/1.5)}[e.key];if(f){f();e.preventDefault()}});
 hands();new ResizeObserver(()=>{if(!cur||D.d[cur].set)return;if(fitted)fit();else put()}).observe(box)}
@@ -412,15 +414,16 @@ const nx=D.d[l[k+1]];if(nx?.src)new Image().src=nx.src;fit()}
 // ---- its words: title, year, holder; its people; then every line of the original with the reading under it
 const nm=i=>{const p=D.p[i];return`<a class="n ${p[2]}" href="person.html#p=${encodeURIComponent(i)}">${p[0]}</a>`};
 function lines(t,d,l){const at=l==='ko'?1:2,N=(d.who||[]).flatMap(i=>{const j=D.p[i][1]||'';return[[j,i],[j.slice(1),i]]}).filter(n=>n[0].length>1).sort((a,b)=>b[0].length-a[0].length),M=new Map(N.toReversed()),re=N.length&&new RegExp(N.map(n=>n[0]).join('|'),'g'),B=[];let k=-1,pre='';
-const old=[];t.o.forEach(q=>{if(q[at]>=0)k=q[at];if(k<0)pre+=q[0];else old[k]=(old[k]??pre)+q[0]});if(k<0)old[0]=pre;
-t[l].forEach((s,i)=>{const o=old[i]?.trim();if(o||!B.length)B.push([o||'',[s.trim()]]);else B.at(-1)[1].push(s.trim())});
+const old=[];t.o.forEach(q=>{if(q[at]>=0)k=q[at];if(k<0)pre+=q[0];else old[k]=(old[k]??pre)+q[0]});if(k<0)old[t[l].findIndex((_,i)=>!t.r?.[at-1].includes(i))]=pre;
+t[l].forEach((s,i)=>{const o=old[i]?.trim();if(o||!B.length||t.r?.[at-1].includes(i)||B.at(-1)[2])B.push([o||'',[s.trim()],t.r?.[at-1].includes(i)]);else B.at(-1)[1].push(s.trim())});
 return B.map(([o,r])=>`<div class="vl">${o?`<p class="o" lang="${t.v?'ko-Hant':'ko'}">${(o=esc(t.v?o.replace(/\s*\n\s*/g,''):o),re?o.replace(re,m=>`<a class="n" href="person.html#p=${encodeURIComponent(M.get(m))}">${m}</a>`):o)}</p>`:''}<p>${r.join(' ')}</p></div>`).join('')}
 function words(){const d=D.d[cur],t=T[cur],H=[],[ck,ce]=d.c,out=h=>d.url?`<a href="${d.url}" target="_blank" rel="noopener">${h}</a>`:h;
 H.push(`<h2 id="vcap">${bi(ck,ce)}</h2><p class="vmeta">${[d.title&&bi(...d.title),d.y[0]&&!(d.title&&/\d{4}/.test(d.title[0]))&&bi(...d.y),d.k,d.hold[0]&&bi(out(d.hold[0]),out(d.hold[1])),d.call&&bi(...d.call),d.lic&&bi(...d.lic)].filter(Boolean).join(' · ')}</p>`);
 if(d.m)H.push(`<ul class="vnames">${d.m.map((m,k)=>`<li><button type="button" data-m="${k}" aria-pressed="false">${bi(`${D.p[m[0]][0]}의 줄을 크게`,`Enlarge the line of ${D.p[m[0]][0]}`)}</button></li>`).join('')}</ul>`);
-const w=(d.who||[]).filter(i=>!ck.includes(`#p=${i}"`));if(w.length)H.push(`<p class="vwho">${bi('나오는 사람','People in it')} ${w.map(nm).join(' ')}</p>`);
+const w=(d.who||[]).filter(i=>!ck.includes(`#p=${i}"`));if(w.length)H.push(`<p class="vwho">${bi('나오는 사람:','People in it:')} ${w.map(nm).join(' ')}</p>`);
 if(d.s)H.push(`<p class="vwho">${bi('이야기','Story')} ${d.s.map(s=>`<a href="stories.html#s=${s[0]}">${bi(s[1],s[2])}</a>`).join(' ')}</p>`);
 if(t&&(t.o.length||t.ko.length))H.push(['ko','en'].map(l=>`<div class="vread ${l}" lang="${l}">${lines(t,d,l)}</div>`).join(''));
+if(d.n)H.push(`<p class="vnote">${bi(...d.n)}</p>`);
 const b=$('.vtext',V);b.innerHTML=H.join('');window.Place?.mark(b)}
 // ---- the picture under the hand
 const put=slow=>{const d=D.d[cur],W=box.clientWidth,H=box.clientHeight,w=d.w*z,h=d.h*z,L=$('.vlayer',V);x=w<=W?(W-w)/2:Math.min(24,Math.max(W-w-24,x));y=h<=H?(H-h)/2:Math.min(24,Math.max(H-h-24,y));L.classList.toggle('slow',!!slow);L.style.transform=`translate(${x}px,${y}px) scale(${z})`;L.style.setProperty('--z',z);box.classList.toggle('near',!fitted);$('[data-a=out]',V).disabled=fitted;$('[data-a=in]',V).disabled=z>=Math.max(fitZ*8,3)-.001};
