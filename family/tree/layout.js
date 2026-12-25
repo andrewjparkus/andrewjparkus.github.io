@@ -28,7 +28,7 @@ function model(kin, people) {
   // the time of a generation: the first and last known year of its direct ancestors who are dead, and who reigned then
   const main = set(); for (let n of M.roots) for (; n >= 0; n = M.f(n)) { main.add(n); for (const w of M.w(n)) main.add(w); } M.main = main;
   M.years = n => { const d = P[n].d; return d ? (Array.isArray(d) ? d : [d, d]) : null; };
-  M.alive = n => { const d = M.years(n); return !!d && !/사망|\d–\d/.test(d[0]) && (/현재|19[2-9]\d/.test(d[0]) || kin.at[n] === 0); };
+  M.alive = n => { const d = M.years(n); return !!d && !/사망|별세|\d–\d/.test(d[0]) && (/현재|19[2-9]\d/.test(d[0]) || kin.at[n] === 0); };
   M.time = g => { const l = [...up].filter(n => P[n].g === g && M.years(n) && !M.alive(n)); let a = 1e9, b = 0, about = false;
     for (const n of l) { const d = M.years(n); for (const y of d[0].match(/\d{3,4}/g).map(Number)) { if (y < a || y > b) about = about && (y > a && y < b) || /무렵/.test(d[0]); a = Math.min(a, y); b = Math.max(b, y); } }
     if (!b) return null; const old = l.length && kin.at[l[0]] === 5, K = KINGS.filter(k => old ? k.realm === '신라' : k.realm !== '신라' || k.a < 918), last = K.filter(k => k.a < b && (a !== b || k.b >= b) && k.b >= a).pop(), one = a === b ? last : K.find(k => k.b > a && k.a <= b); return {a, b, about, kings: last && one ? [one, last] : null}; };
@@ -41,14 +41,15 @@ function model(kin, people) {
 const EM = c => c === '□' ? 1.15 : /[가-힣]/.test(c) ? .885 : /[\u2e80-\u9fff\uf900-\ufaff]/.test(c) ? 1 : /[–]/.test(c) ? .5 : /[\d]/.test(c) ? .49 : /[ .,()]/.test(c) ? .3 : /[A-ZMm]/.test(c) ? .72 : .47, em = s => { let a = 0; for (const c of s) a += EM(c); return a; };
 const SIZE = [{n: 18, y: 16, ln: 22, ly: 19, pad: 7, min: 36}, {n: 17, y: 16, ln: 20, ly: 18, pad: 5, min: 34}, {n: 16, y: 16, ln: 18, ly: 17, pad: 3, min: 32}];
 const cut = s => s.replace(/ ?\(/, ' (').split(' ').flatMap(t => t.length > 4 && !/[(A-Za-z\d]/.test(t) ? [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))] : [t]);
+const halves = s => { const w = s.split(' '); if (em(s) < 7 || w.length < 2) return [s]; let i = 1; for (let k = 2; k < w.length; k++) if (Math.abs(em(w.slice(0, k).join(' ')) - em(s) / 2) < Math.abs(em(w.slice(0, i).join(' ')) - em(s) / 2)) i = k; return [w.slice(0, i).join(' '), w.slice(i).join(' ')]; };  // a long title in two lines
 function words(M, n, k) {  // the lines of one person: [name in Korean, name in English], hanja, [years in Korean, in English]
-  const p = M.P[n], y = M.told(n); if (k < 2) return {n: [[p.h], [p.n || p.h]], j: k ? '' : p.j, y: y ? y.map(s => [s]) : null};
-  return {n: [cut(p.h), p.n ? p.n.split(' ') : cut(p.h)], j: '', y: y ? [y[0].replace(/–(?=\d)/, '– ').split(' '), y[1].replace(/–(?=\d)/, '– ').replace(/(^|–) ?(c\.|d\.|b\.) /g, '$1$2\u00a0').split(' ')] : null};
+  const p = M.P[n], y = M.told(n), r = M.rank && M.rank.get(n); if (k < 2) return {n: [[p.h], [p.n || p.h]], j: k ? '' : p.j, y: y ? y.map(s => [s]) : null, t: r ? r.t.map(halves) : null};
+  return {t: r ? r.t.map(s => s.split(' ')) : null, n: [cut(p.h), p.n ? p.n.split(' ') : cut(p.h)], j: '', y: y ? [y[0].replace(/–(?=\d)/, '– ').split(' '), y[1].replace(/–(?=\d)/, '– ').replace(/(^|–) ?(c\.|d\.|b\.) /g, '$1$2\u00a0').split(' ')] : null};
 }
 function measure(M, it, k) {
   const S = SIZE[k]; let w = 0, h = 0; it.half = it.p.map(n => { if (n < 0) { const d = M.end.d; w = Math.max(em(M.end.h) * S.n, ...(d || []).map(s => em(s) * S.y)); return h += d ? 6 + S.ln + S.ly : 34; }
-    const t = words(M, n, k); for (const a of t.n) a.forEach((s, i) => w = Math.max(w, em(s) * S.n + (i ? 0 : t.j ? 5 + em(t.j) * 16 : 0))); if (t.y) for (const a of t.y) for (const s of a) w = Math.max(w, em(s) * S.y);
-    return h += Math.max(S.min, 6 + Math.max(...t.n.map(a => a.length)) * S.ln + (t.y ? Math.max(...t.y.map(a => a.length)) * S.ly : 0)); });  // half: where each of the couple ends
+    const t = words(M, n, k); for (const a of t.n) a.forEach((s, i) => w = Math.max(w, em(s) * S.n + (i ? 0 : t.j ? 5 + em(t.j) * 16 : 0))); for (const x of [t.y, t.t]) if (x) for (const a of x) for (const s of a) w = Math.max(w, em(s) * S.y);
+    return h += Math.max(S.min, 6 + Math.max(...t.n.map(a => a.length)) * S.ln + (t.y ? Math.max(...t.y.map(a => a.length)) * S.ly : 0) + (t.t ? Math.max(...t.t.map(a => a.length)) * S.ly : 0)); });  // half: where each of the couple ends
   it.w = Math.ceil(w) + 2 * S.pad; it.h = h;
 }
 
@@ -89,7 +90,8 @@ function layout(M, view, W0 = OPEN) {
   const needs = (row, q) => row.slice(1).map((b, i) => { const a = row[i], room = (it, side) => it.hook === side ? it.hooks.length * HOOK * q : 0; return a.w + 4 * q + room(a, 1) + room(b, -1) + (a.past || b.past || 0) * HOOK * q + (a.s && b.s && a.s !== b.s ? Math.max(10, 26 * q) : 0); });
   const size = (row, k) => { for (const it of row) if (it.kind !== 'pass') measure(M, it, k); return rowsum(row, needs(row, 1)); };
   // reading: the fullest row decides; a row with room gets hanja and larger letters
-  const fullest = Math.max(...R.map(r => size(r, 2))), read = R.map(r => ({k: [0, 1, 2].find(k => size(r, k) <= fullest * [.62, .72, 9][k]), q: 1}));
+  const fullest = Math.max(...R.map(r => size(r, 2))), own = M.main, shown = (r, k) => { size(r, k); const at = r.findIndex(it => it.s === 'p' && own.has(it.p[0]) && M.h(it.p[0]) < 0), to = r.findIndex(it => it.s === 'y' && own.has(it.p[0]) && M.h(it.p[0]) < 0), n = needs(r, 1); if (to < 0) return true; const gap = at < 0 ? 0 : Math.max(0, (n.slice(at, to).reduce((a, b) => a + b, 0) - r[at].w - 30) / 2); return [at, to].every(i => i < 0 || 15 + gap + r[i].w <= 166); },  // both main lines whole in the window of a phone, also where brothers stand between them
+    read = R.map(r => ({k: [0, 1, 2].find(k => k === 2 || size(r, k) <= fullest * [.62, .72][k] && shown(r, k)), q: 1}));
   // opening: a row with few people keeps readable names, one line for each person (slim 3: with the years, 4: the name alone); the others are the narrow boxes of reading, made smaller
   const slim = (row, k) => { for (const it of row) { if (it.kind === 'pass') continue; let w = 0; it.half = it.p.map((n, i) => { if (n < 0) w = em(M.end.h) * 18 + (k === 3 && M.end.d ? 7 + Math.max(...M.end.d.map(em)) * 17 : 0); else { const y = k === 3 && M.told(n); w = Math.max(w, em(M.P[n].h) * 18, em(M.P[n].n || '') * 18, ...(y ? y.map((t, i) => em(i && M.P[n].n || M.P[n].h) * 18 + 7 + em(t) * 17) : [])); } return (i + 1) * 21 + 4; }); it.w = Math.ceil(w) + 12; it.h = it.half[it.half.length - 1]; } };
   const fit = (row, top) => { const w = row.map(it => it.w), sum = q => { row.forEach((it, i) => it.w = w[i] * q); const r = rowsum(row, needs(row, q)); row.forEach((it, i) => it.w = w[i]); return r; }; let lo = .02, hi = top; if (sum(hi) <= W0) return hi; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (sum(m) <= W0) lo = m; else hi = m; } return lo; };
@@ -193,6 +195,38 @@ function circle(M, root, W, H) {
   let out = dress(); while (K > 1 && out.some(o => o.k && o.say.over > .02)) { const b = build(--K); if (!b) break; best = b; out = dress(); }  // a name that finds no room costs a ring
   return {C, R: best.r[K], rings: K, out, W, H, tiny};
 }
+const wid = s => { let a = 0; for (const c of String(s)) a += /[iljtfrI'’-]/.test(c) ? .32 : /[mwMW]/.test(c) ? .8 : /[A-Z]/.test(c) ? .66 : EM(c); return a; };  // em, a little more exact for Latin letters
+/* The simple tree (view 'default'): S = data/simple.json, W = the room beside the left edge. One generation = one row; every line goes straight up, a couple is joined by a level line.
+   Never wider than W: where a row has too many people for boxes side by side they stand in two lines of height, every other one higher. o: {en, phone} the language and the small letters of a phone */
+function simple(M, S, W, o = {}) {
+  const wide = W >= 970, K = wide ? S.wide : S.narrow, u = W / K.W, big = (K.W - K.C) / 3 * u, type = w => o.phone ? {n: w > 74 ? 17 : 15, j: 14, t: 14, y: 14, l: 1.24} : w > 190 ? {n: 22, j: 18, t: 17, y: 17, l: 1.25} : w > 128 ? {n: 20, j: 16, t: 16, y: 16, l: 1.25} : {n: w > 106 ? 18 : 17, j: 15, t: 15, y: 15, l: 1.25}, PAD = o.phone ? 5 : 7, G = Math.max(...S.p.map(p => p.g)), rows = [], at = new Map(), kids = new Map();
+  for (const p of S.p) { const it = {...p, x: K.x[p.n] * u, up: []}; at.set(p.n, it); (rows[p.g] ||= []).push(it); } for (const it of at.values()) if (it.c >= 0) at.get(it.c).up.push(it);
+  const [f, m] = M.roots.map(n => at.get(n)), end = {n: -1, g: 0, x: K.C * u, up: [], s: 'e'}; rows[0] = [end]; at.set(-1, end); f.c = m.c = -1;
+  // the words of a box, line by line: what does not fit in the width goes on in the next line
+  const fold = (s, px, w) => { const out = [], wide = t => wid(t.trim()) * px > w, half = t => { let k = Math.ceil(t.trim().length / 2); while (k > 3 && wide(t.slice(0, k) + '-')) k--; return [t.slice(0, k), t.slice(k)]; };
+    const bits = String(s).split(/(?<=[ –])|(?<=[a-z]-)(?=[A-Za-z])/).flatMap(t => !wide(t) ? [t] : /\(/.test(t) ? t.split(/(?=\()/) : /^[가-힣]{4,}/.test(t) ? half(t) : /^[A-Za-z]{7,}/.test(t) ? half(t).map((x, i) => i ? x : x + '-') : [t]);
+    for (const t of bits) { const l = out.length && out[out.length - 1] + t; if (l && !/[a-z]-$/.test(out[out.length - 1]) && !wide(l)) out[out.length - 1] = l; else out.push(t); } return out.map(t => t.trim()); };
+  const text = (it, w, F) => { const k = o.en ? 1 : 0, l = [], put = (c, s, px) => fold(s, px, w).forEach(t => l.push({c, t, px: Math.min(px, Math.max(14, Math.floor(w / wid(t) * 2) / 2))})); if (it.n < 0) { put('n', M.end.h, F.n); if (M.end.d) put('y', M.end.d[k], F.y); return l; }
+    const p = M.P[it.n], y = it.d || M.told(it.n), t = M.rank && M.rank.get(it.n); if (it.l) put('l', it.l[k], F.t); const nm = k && p.n || p.h, tight = Math.floor(w / wid(nm)); put('n', nm, tight < F.n && tight >= Math.min(16, F.n - 1) ? tight : F.n); if (p.j && !o.phone) { const a = l[l.length - 1]; if (wid(a.t) * a.px + 6 + wid(p.j) * F.j <= w && !(k && p.n)) a.j = p.j; else put('j', p.j, F.j); } if (t) put('t', t.t[k], F.t); if (y && (!o.phone || w > 62)) put('y', y[k], F.y); return l; };
+  const box = [], lines = [], out = []; let y = o.phone ? 20 : 26; const jog = [];
+  for (let g = 0; g < G; g++) { const l = jog[g] = []; for (const it of rows[g]) for (const a of it.up) { let x = it.x + (a.a ? 0 : a.l ? Math.sign(a.x - it.x) * (o.phone ? 9 : 16) : NaN); if (isNaN(x)) continue; (a.way = [x]).push(...K.thru.filter(t => t[0] === a.n).sort((a, b) => a[1] - b[1]).map(t => t[2] * u), a.x); if (Math.abs(a.way[1] - x) > .5) l.push({a, lo: Math.min(x, a.way[1]), hi: Math.max(x, a.way[1]), r: a.way[1] > x, x}); }
+    // lines that shift in the same gap: each on its own level, so that none crosses another: of those that go to the right on their way up the leftmost stands highest, of those that go to the left the rightmost
+    l.sort((a, b) => a.x - b.x); const lev = (list) => list.forEach((j, i) => { j.v = 0; for (const o of list.slice(0, i)) if (o.hi > j.lo - 6 && o.lo < j.hi + 6) j.v = Math.max(j.v, o.v + 1); }); lev(l.filter(j => j.r)); lev(l.filter(j => !j.r).reverse()); l.deep = Math.max(0, ...l.map(j => j.v + 1)); }
+  for (let g = G; g >= 0; g--) { const r = rows[g].sort((a, b) => a.x - b.x), few = g > S.low && r.length < 3, one = g <= S.low || wide || r.length < 6, w = Math.min(o.phone ? 92 : 232, (g <= S.low ? big : (few ? wide ? 1.8 : 2.4 : wide ? 1 : one ? 1.9 : 2) * u) - (o.phone ? 5 : g <= S.low || few ? 16 : 10)), F = type(w), pic = w > 190 && g <= S.low ? 52 : 0;  // faces of the nearest generations only: a tomb or a statue says nothing at this size
+   
+    for (const it of r) { it.w = g || !o.phone ? w : w * 1.4; it.pic = pic && S.face && S.face[it.n]; it.t = text(it, it.w - (o.phone ? 4 : 8) - (it.pic ? pic : 0), F); it.h = Math.max(it.pic ? 72 : 0, Math.round(it.t.reduce((a, t) => a + t.px * F.l, 0)) + 2 * PAD); it.v = 0; it.bx = Math.max(0, Math.min(W - it.w, it.x - it.w / 2)); } const own = r.find(it => it.n >= 0 && at.get(it.c)?.g === g - 1 && it.m) || r[0];
+    if (!one) { const two = r.findIndex(it => it.up.some(a => a.l)), k = two < 0 ? r.indexOf(own) : two + 1; r.forEach((it, i) => it.v = (i + k) % 2); }  // 1: the higher line; the main line keeps to the lower one; a child of two lone parents stands higher, so that both lines reach it
+    const h = [0, 1].map(v => Math.max(0, ...r.filter(it => it.v === v).map(it => it.h))), hi = h[1] ? h[1] + (o.phone ? 9 : 12) : 0, R = {g, y, h: hi + h[0], from: 0, to: 0, n: r.length}; for (const it of r) { it.y = it.v ? y : y + hi; it.h = h[it.v]; } y += R.h; out.push(R); R.gap = y; if (g) { R.band = o.age && o.age(g) !== o.age(g - 1) ? o.phone ? 34 : 46 : 0; y += (o.phone ? 24 : 32) + 12 * Math.max(0, jog[g - 1].deep - 1) + R.band; } else y += o.phone ? 16 : 22; }
+  out.forEach((r, i) => { r.from = i ? out[i - 1].to : 0; r.to = i < out.length - 1 ? (r.gap + r.band + out[i + 1].y) / 2 : y; });
+  const by = new Map(out.map(r => [r.g, r])), put = (it, seg, x) => lines.push({k: 'child', g: at.get(it.c).g, gp: it.g, f: it.n, n: it.c, dash: !!it.q, main: !!it.m, line: it.k, s: M.P[it.n].s, seg: seg.filter(q => Math.abs(q[0] - q[2]) + Math.abs(q[1] - q[3]) > .01), ...x});
+  for (const it of at.values()) { if (it.n < 0 || it.c < 0) continue; const c = at.get(it.c), foot = it.y + it.h;
+    if (it.way) { const j = jog[c.g].find(j => j.a === it), G1 = by.get(c.g + 1), n = jog[c.g].deep, seg = []; let x = it.way[0], y0 = c.y; const lvl = j ? G1.gap + (G1.band || 0) + (by.get(c.g).y - G1.gap - (G1.band || 0)) * (j.v + 1) / (n + 1) : 0; if (j) { seg.push([x, y0, x, lvl], [x, lvl, it.way[1], lvl]); x = it.way[1]; y0 = lvl; }
+      for (let k = 2; k < it.way.length; k++) if (Math.abs(it.way[k] - x) > .5) { const r = by.get(c.g + k - 1), v = (by.get(c.g + k).gap + r.y) / 2; seg.push([x, y0, x, v], [x, v, it.way[k], v]); x = it.way[k]; y0 = v; } seg.push([x, y0, x, foot]); put(it, seg); continue; }
+    const a = c.up.find(q => q.a), s = Math.sign(it.x - a.x), edge = q => s * (q === a ? 1 : -1) > 0 ? q.bx + q.w : q.bx; if (it.v === a.v) { const v = a.y + a.h / 2; put(it, [[edge(a), v, edge(it), v]], {tie: 1}); } else if (it.v) { const v = a.y + a.h / 2; put(it, [[it.x, foot, it.x, v], [it.x, v, edge(a), v]], {tie: 1}); } else { const v = it.y + it.h / 2; put(it, [[edge(it), v, a.x, v]], {tie: 1}); } }
+  const v = f.y + f.h / 2; lines.push({k: 'tie', root: 1, g: 1, gp: 1, seg: [[f.bx + f.w, v, m.bx, v]]}, {k: 'child', g: 0, gp: 1, n: -1, f: -2, seg: [[end.x, v, end.x, end.y]]});
+  for (const it of at.values()) box.push({n: it.n, g: it.g, x: it.bx, y: it.y, w: it.w, h: it.h, k: 0, of: 1, q: 1, t: it.t, pic: it.pic, main: !!it.m, u: !!it.u, s: it.s || M.P[it.n].s, up: it.up.map(a => a.n), c: it.c, cx: it.x}); box.sort((a, b) => b.g - a.g || a.x - b.x);
+  return {simple: true, boxes: box, lines, rows: out, w: W, h: y, mid: end.x, ix: new Map(box.map((b, i) => [b.n, i]))};
+}
 const PX = r => (r.k > 2 ? 18 : SIZE[r.k].n) * r.q;  // how large the names of a row are
-return {KINGS, PX, cut, model, layout, words, circle, SIZE, em};
+return {KINGS, PX, wid, cut, halves, model, layout, simple, words, circle, SIZE, em};
 });
