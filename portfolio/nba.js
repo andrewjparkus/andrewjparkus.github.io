@@ -6,11 +6,14 @@ document.addEventListener('click', async (event) => {
   const section = document.getElementById(button.dataset.png);
   const date = document.querySelector('.nba-date').textContent.replace('Through games of ', '');
   section.classList.add('capturing');
+  const views = section.querySelector('.views'), now = section.classList.contains('viewing-now');
   button.hidden = true;
+  if (views) views.hidden = true;
   try {
     // includeQueryParams: headshot URLs differ only by query, and the default cache key drops it (every face came out the same)
-    const url = await htmlToImage.toPng(section, { pixelRatio: 2, backgroundColor: '#fbfbfa', cacheBust: true, includeQueryParams: true });
-    const link = Object.assign(document.createElement('a'), { href: url, download: `${button.dataset.file}-${new Date(date).toISOString().slice(0, 10)}.png` });
+    // imagePlaceholder: one missing headshot would fail the whole picture
+    const url = await htmlToImage.toPng(section, { pixelRatio: 2, backgroundColor: '#fbfbfa', cacheBust: true, includeQueryParams: true, imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' });
+    const link = Object.assign(document.createElement('a'), { href: url, download: `${button.dataset.file}${now ? '-now-cast' : ''}-${new Date(date).toISOString().slice(0, 10)}.png` });
     link.click();
   } catch (error) {
     console.error('PNG export failed', error);
@@ -18,31 +21,16 @@ document.addEventListener('click', async (event) => {
   } finally {
     section.classList.remove('capturing');
     button.hidden = false;
+    if (views) views.hidden = false;
   }
 });
 
-// Weekly ranking: opens at the latest week; pointing at a player (or tapping him) lights him up in every week.
-for (const table of document.querySelectorAll('.weekly')) {
-  const wrap = table.parentElement, board = wrap.parentElement, tip = board.querySelector('.tip');
-  const latest = () => { wrap.scrollLeft = wrap.scrollWidth; };
-  latest();
-  document.fonts.ready.then(latest);
-  const days = [...table.querySelectorAll('thead th[scope]')].map((h) => h.querySelector('span').textContent);
-  const clear = () => { tip.hidden = true; table.classList.remove('focus'); table.querySelectorAll('.on').forEach((e) => e.classList.remove('on')); };
-  table.addEventListener('pointerover', (event) => {
-    clear();
-    const cell = event.target.closest('td');
-    if (!cell) return;
-    table.classList.add('focus');
-    table.querySelectorAll(`.${cell.className}`).forEach((e) => e.classList.add('on'));
-    const row = [...cell.parentElement.querySelectorAll('td')];
-    const name = document.createElement('b');
-    name.textContent = cell.dataset.name;
-    tip.replaceChildren(name, `No. ${cell.parentElement.querySelector('.rank').textContent} on ${days[row.indexOf(cell)]}`);
-    tip.hidden = false;
-    const c = cell.getBoundingClientRect(), b = board.getBoundingClientRect();
-    tip.style.left = `${Math.max(0, Math.min(b.width - tip.offsetWidth, c.left - b.left + c.width / 2 - tip.offsetWidth / 2))}px`;
-    tip.style.top = `${c.top - b.top - tip.offsetHeight - 6}px`;
-  });
-  table.addEventListener('pointerleave', clear);
-}
+// Full / Now-cast: swap a section's two tables.
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('.views button');
+  if (!button) return;
+  const section = button.closest('section'), view = button.dataset.view;
+  section.querySelectorAll('div[data-view]').forEach((e) => { e.hidden = e.dataset.view !== view; });
+  section.querySelectorAll('.views button').forEach((e) => e.setAttribute('aria-pressed', e === button));
+  section.classList.toggle('viewing-now', view === 'now');
+});
