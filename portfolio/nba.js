@@ -21,11 +21,13 @@ document.addEventListener('click', async (event) => {
   }
 });
 
-// Daily ranking: opens at the latest day; pointing at a face (or tapping it) lights up that player on every day.
-for (const table of document.querySelectorAll('.daily')) {
+// Weekly ranking: opens at the latest week; pointing at a player (or tapping him) lights him up in every week.
+for (const table of document.querySelectorAll('.weekly')) {
   const wrap = table.parentElement, board = wrap.parentElement, tip = board.querySelector('.tip');
-  wrap.scrollLeft = wrap.scrollWidth;
-  const days = [...table.querySelectorAll('thead th[scope]')].map((h) => h.textContent);
+  const latest = () => { wrap.scrollLeft = wrap.scrollWidth; };
+  latest();
+  document.fonts.ready.then(latest);
+  const days = [...table.querySelectorAll('thead th[scope]')].map((h) => h.querySelector('span').textContent);
   const clear = () => { tip.hidden = true; table.classList.remove('focus'); table.querySelectorAll('.on').forEach((e) => e.classList.remove('on')); };
   table.addEventListener('pointerover', (event) => {
     clear();
@@ -35,7 +37,7 @@ for (const table of document.querySelectorAll('.daily')) {
     table.querySelectorAll(`.${cell.className}`).forEach((e) => e.classList.add('on'));
     const row = [...cell.parentElement.querySelectorAll('td')];
     const name = document.createElement('b');
-    name.textContent = cell.textContent;
+    name.textContent = cell.dataset.name;
     tip.replaceChildren(name, `No. ${cell.parentElement.querySelector('.rank').textContent} on ${days[row.indexOf(cell)]}`);
     tip.hidden = false;
     const c = cell.getBoundingClientRect(), b = board.getBoundingClientRect();
