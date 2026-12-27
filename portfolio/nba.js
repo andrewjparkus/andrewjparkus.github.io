@@ -21,42 +21,26 @@ document.addEventListener('click', async (event) => {
   }
 });
 
-// Race chart: a line that snaps to the nearest day and lists the ranking and scores; pointing at a name fades the others.
-for (const race of document.querySelectorAll('.race')) {
-  const { days, players, n } = JSON.parse(race.querySelector('script').textContent);
-  const [plot, cross, tip] = ['.plot', '.cross', '.tip'].map((s) => race.querySelector(s));
-  const last = days.length - 1;
-  let day = last;
-  const add = (parent, tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; parent.append(e); return e; };
-  const hide = () => { cross.hidden = tip.hidden = true; };
-  const show = (i) => {
-    day = Math.max(0, Math.min(last, i));
-    cross.hidden = tip.hidden = false;
-    cross.style.left = `${100 * day / last}%`;
-    tip.replaceChildren();
-    add(tip, 'strong', days[day]);
-    for (const p of players.filter((q) => q.k[day] && q.k[day] <= n).sort((a, b) => a.k[day] - b.k[day])) {
-      const row = add(tip, 'div');
-      add(row, 'em', p.k[day]);
-      add(row, 's').style.color = p.color;
-      add(row, 'span', p.name);
-      add(row, 'b', p.s[day]);
-    }
-    const x = plot.offsetLeft + plot.offsetWidth * day / last;
-    const left = x > race.clientWidth / 2 ? x - tip.offsetWidth - 14 : x + 14;
-    tip.style.left = `${Math.max(0, Math.min(race.clientWidth - tip.offsetWidth, left))}px`;
-  };
-  const point = (e) => { const r = plot.getBoundingClientRect(); show(Math.round(last * (e.clientX - r.left) / r.width)); };
-  plot.addEventListener('pointermove', point);
-  plot.addEventListener('pointerdown', point);
-  plot.addEventListener('pointerleave', hide);
-  race.addEventListener('blur', hide);
-  race.addEventListener('keydown', (e) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (step) { e.preventDefault(); show(tip.hidden ? last : day + step); } else if (e.key === 'Escape') hide();
+// Daily ranking: opens at the latest day; pointing at a face (or tapping it) lights up that player on every day.
+for (const table of document.querySelectorAll('.daily')) {
+  const wrap = table.parentElement, board = wrap.parentElement, tip = board.querySelector('.tip');
+  wrap.scrollLeft = wrap.scrollWidth;
+  const days = [...table.querySelectorAll('thead th[scope]')].map((h) => h.textContent);
+  const clear = () => { tip.hidden = true; table.classList.remove('focus'); table.querySelectorAll('.on').forEach((e) => e.classList.remove('on')); };
+  table.addEventListener('pointerover', (event) => {
+    clear();
+    const cell = event.target.closest('td');
+    if (!cell) return;
+    table.classList.add('focus');
+    table.querySelectorAll(`.${cell.className}`).forEach((e) => e.classList.add('on'));
+    const row = [...cell.parentElement.querySelectorAll('td')];
+    const name = document.createElement('b');
+    name.textContent = cell.textContent;
+    tip.replaceChildren(name, `No. ${cell.parentElement.querySelector('.rank').textContent} on ${days[row.indexOf(cell)]}`);
+    tip.hidden = false;
+    const c = cell.getBoundingClientRect(), b = board.getBoundingClientRect();
+    tip.style.left = `${Math.max(0, Math.min(b.width - tip.offsetWidth, c.left - b.left + c.width / 2 - tip.offsetWidth / 2))}px`;
+    tip.style.top = `${c.top - b.top - tip.offsetHeight - 6}px`;
   });
-  for (const end of race.querySelectorAll('.end')) {
-    end.addEventListener('pointerenter', () => { race.classList.add('focus'); race.querySelectorAll(`[data-p="${end.dataset.p}"]`).forEach((e) => e.classList.add('on')); });
-    end.addEventListener('pointerleave', () => { race.classList.remove('focus'); race.querySelectorAll('.on').forEach((e) => e.classList.remove('on')); });
-  }
+  table.addEventListener('pointerleave', clear);
 }
