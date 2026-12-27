@@ -2,7 +2,7 @@
 const links = new Map([...document.querySelectorAll('.contents a')].map(a => [a.hash.slice(1), a]));
 const heads = [...links.keys()].map(id => document.getElementById(id));
 const mark = () => {
-  const now = heads.findLast(h => h.getBoundingClientRect().top < 160) ?? heads[0];
+  const now = heads.findLast(h => h.getBoundingClientRect().top < 90) ?? heads[0];
   const a = links.get(now.id);
   if (a.ariaCurrent) return;
   for (const l of links.values()) l.ariaCurrent = null;
@@ -11,14 +11,16 @@ const mark = () => {
   if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - n.height / 3;
 };
 
-// Proofs, derivations and solutions are folded. A link to something inside one opens it, and printing opens them all.
+// Proofs, derivations and solutions are folded. A link to something inside one opens it, and printing opens them all, then folds them again.
 const reveal = hash => {
   const target = document.getElementById(hash.slice(1)), proof = target?.closest('details:not([open])');
   if (proof) { proof.open = true; target.scrollIntoView(); }
 };
 addEventListener('click', e => { const a = e.target.closest('a[href*="#"]'); if (a?.pathname === location.pathname) reveal(a.hash); });
 addEventListener('hashchange', () => reveal(location.hash));
-addEventListener('beforeprint', () => { for (const d of document.querySelectorAll('.prose details')) d.open = true; });
+let folded = [];
+addEventListener('beforeprint', () => { folded = [...document.querySelectorAll('.prose details:not([open])')]; for (const d of folded) d.open = true; });
+addEventListener('afterprint', () => { for (const d of folded) d.open = false; });
 
 // Reading progress, counted in words of text (formulas are left out). Folded text counts once you pass it.
 const texts = [], prose = document.querySelector('.prose');

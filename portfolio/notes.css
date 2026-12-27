@@ -8,6 +8,8 @@
 
 /* style.css thickens the text slightly to match KaTeX's heavier cut; leave the math alone */
 .katex { -webkit-text-stroke: 0; }
+/* the hidden MathML is for screen readers; without this, copied text has every formula twice */
+.katex-mathml { -webkit-user-select: none; user-select: none; }
 
 /* Contents */
 .contents { display: block; position: sticky; top: 1.25rem; align-self: start; max-height: calc(100vh - 2.5rem); margin: 0; overflow-y: auto; scrollbar-width: thin; font-size: .875rem; line-height: 1.25; }
@@ -63,7 +65,8 @@
 .eq .katex-display { margin: 0; }
 .eq .tag { color: #60655f; }
 .eq .tag .vlist-t2 { margin-right: 0; }  /* KaTeX's -2px makes the line scroll */
-.eq:target, figure:target { background: #e9eef1; }
+.eq span[id] { scroll-margin-top: 35vh; }  /* the later numbers of a multi-line equation */
+.eq:target, .eq:has(:target), figure:target { background: #e9eef1; }
 
 /* Color code: blue for definitions, sand for results (theorems, propositions, boxed equations), sage for examples */
 .definition { --tint: #eef3f6; --line: #d2dee5; --ink: #365b73; }
@@ -102,6 +105,10 @@
 .prose th { font-weight: 700; }
 .prose thead :is(th, td), .prose tbody:not(:last-child) tr:last-child td { border-bottom-color: #8d958f; }
 
+/* below this width the Top button covers the text column, so jumps land clear of it */
+@media (max-width: 1140px) {
+  .prose :is(h1, h2, h3, h4, .course, figure, .theorem, .proposition, .definition, .example, .solution) { scroll-margin-top: 3.75rem; }
+}
 @media (max-width: 1000px) {
   .reader { grid-template-columns: minmax(0, 1fr); }
   .contents { position: static; max-height: none; }
@@ -112,4 +119,5 @@
   .site-tabs, .contents, .top { display: none !important; }
   .reader { display: block; }
   .eq, figure, .theorem, .definition, .proposition { break-inside: avoid; }
+  .prose :is(h2, h3, h4), .prose .lead, .prose summary { break-after: avoid; }
 }
