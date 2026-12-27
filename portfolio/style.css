@@ -17,6 +17,8 @@ h1 { font: 400 clamp(3rem, 6vw, 4.4rem)/1.02 var(--display-font); letter-spacing
 .profile-header > img { display: block; width: 7.25rem; height: auto; border-radius: 3px; }
 nav { display: flex; flex-wrap: wrap; gap: 1.3rem; margin-top: 1.1rem; }
 a { font-size: inherit; color: #414844; text-underline-offset: .23em; text-decoration-color: #a6aaa6; }
+/* 3.2:1 on the page, so links inside sentences can be seen; the NBA page keeps its own underline */
+:where(body:not(.nba-page)) a { text-decoration-color: #8a8f8a; }
 a:hover { color: #172c3a; text-decoration-color: currentColor; }
 a:focus-visible { outline: 2px solid #365b73; outline-offset: 4px; }
 small { font-size: .75em; }
