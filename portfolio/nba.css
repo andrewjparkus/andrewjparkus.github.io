@@ -64,11 +64,12 @@
 .nba-table td.team img { width:1.65rem; height:1.65rem; object-fit:contain; max-width:none; vertical-align:middle; margin-right:.45rem; }
 
 /* Fixed widths, so the roster table's stat columns line up with the All-NBA table's: the columns left of MIN add up to
-   34.6rem (plus the tier label) in both. Roster Player fits the longest name with (DTD) */
+   39.3rem (plus the tier label) in both. Roster Player fits the longest name with (DTD) */
 .nba-table .rank { min-width:1.7rem; } .nba-table th.player { min-width:17.1rem; }
 .nba-table .age { width:2.8rem; min-width:2.8rem; } .nba-table .team { width:5.1rem; min-width:5.1rem; }
 .nba-table .rec { width:3.2rem; min-width:3.2rem; } .nba-table .pos { width:2.7rem; min-width:2.7rem; }
-.nba-table.roster th.player { min-width:16.4rem; } .roster th.player a { gap:.5rem; }
+.nba-table .first { width:4.7rem; min-width:4.7rem; } .nba-table td.first { color:var(--ink); font-weight:700; }
+.nba-table.roster th.player { min-width:21.1rem; } .roster th.player a { gap:.5rem; }
 .nba-table.roster .team { width:5.6rem; min-width:5.6rem; } .nba-table.roster td.team img { margin-right:.35rem; }
 .roster .ht { width:2.9rem; min-width:2.9rem; } .roster .gp { width:2.1rem; min-width:2.1rem; }
 .nba-table td.ht, .nba-table td.gp { color:var(--ink-3); }
@@ -77,10 +78,33 @@
 .roster :is(.made,.att) { position:absolute; top:.28rem; font-size:.625rem; line-height:1; color:var(--ink-2); }
 .roster .made { left:.28rem; } .roster .att { right:.28rem; }
 
+/* ranking chart: the plot stretches, the name column doesn't */
+.race { contain:inline-size; position:relative; display:grid; grid-template-columns:minmax(0,1fr) 14.4rem; padding:1.7rem 0 1.9rem 1.9rem; outline:0; }
+.race:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.race .plot, .race .ends { position:relative; height:var(--h); }
+.race .plot { cursor:crosshair; touch-action:pan-y; }
+.race svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; fill:none; }
+.race path { stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+.race .lead { width:1.5rem; } .race .lead line { stroke-width:1; vector-effect:non-scaling-stroke; opacity:.6; } .race.by-score .end { left:1.7rem; }
+.race .y { position:absolute; left:0; right:0; border-top:1px solid var(--hair); color:var(--muted); font-size:.8125rem; line-height:0; text-indent:-1.9rem; font-variant-numeric:tabular-nums; }
+.race .t { position:absolute; left:-1.9rem; right:-14.4rem; } .race .t + .t { border-top:1px solid var(--band); }
+.race .t span { position:absolute; left:0; top:50%; writing-mode:vertical-rl; transform:translateY(-50%) rotate(180deg); color:var(--tier); font-size:.75rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+.race .x { position:absolute; top:calc(100% + .55rem); transform:translateX(-50%); color:var(--muted); font-size:.8125rem; line-height:1; white-space:nowrap; }
+.race .end { position:absolute; left:.6rem; right:0; display:flex; align-items:center; gap:.5rem; transform:translateY(-50%); color:var(--ink); font-size:.9375rem; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; cursor:default; }
+.race .end .n { width:1.2rem; text-align:right; color:var(--rank); } .race .end b, .race .h { margin-left:auto; padding-right:.35rem; }
+.race .h { position:absolute; right:0; bottom:calc(100% + .35rem); color:var(--head); font-size:.75rem; font-weight:700; letter-spacing:.04em; line-height:1; text-transform:uppercase; }
+.race .end .face { width:1.8rem; height:1.8rem; } .race .end .face img { width:2.5rem; }
+.race [data-p] { transition:opacity .15s; } .race.focus [data-p]:not(.on) { opacity:.13; }
+.race .cross { position:absolute; top:0; bottom:0; border-left:1px solid var(--head-rule); pointer-events:none; }
+.race .tip { position:absolute; top:1.7rem; z-index:2; padding:.6rem .75rem; background:var(--bg); border:1px solid var(--btn-border); border-radius:4px; font-size:.8125rem; line-height:1.55; white-space:nowrap; pointer-events:none; font-variant-numeric:tabular-nums; }
+.race .tip strong { display:block; } .race .tip div { display:flex; align-items:center; gap:.45rem; } .race .tip em { width:1.2rem; text-align:right; font-style:normal; color:var(--rank); } .race .tip s { width:.9rem; border-top:2.5px solid; } .race .tip b { margin-left:auto; padding-left:.8rem; }
+.capturing .race { contain:none; width:68rem; }
+
 .nba-note { margin:1.1rem 0 0; }
 .nba-source { margin-top:3.5rem; padding-top:1rem; border-top:1px solid var(--rule); line-height:1.5; }
 @media (max-width:760px) {
   .nba-page main { max-width:calc(100% - 2rem); }
   .nba-table th.player { position:sticky; left:0; z-index:1; background:var(--bg); }
 }
+@media (max-width:760px) { .race { grid-template-columns:minmax(0,1fr) 10rem; } .race .t { right:-10rem; } .race .lead { width:.8rem; } .race .end, .race.by-score .end { left:.9rem; gap:.3rem; font-size:.8125rem; } .race .end .face { display:none; } .race path { stroke-width:2; } }
 @media (max-width:540px) { .nba-head { align-items:start; flex-direction:column; gap:.35rem; } .nba-table { font-size:.875rem; } }
