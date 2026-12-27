@@ -2,7 +2,7 @@
 const figure = document.querySelector('.recording');
 figure.addEventListener('click', e => {
   const a = e.target.closest('a');
-  if (!a || e.metaKey || e.ctrlKey) return;
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   const video = document.createElement('iframe');
   video.src = 'https://www.youtube-nocookie.com/embed/yORmpO_ru0o?autoplay=1';
