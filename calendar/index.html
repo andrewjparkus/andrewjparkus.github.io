@@ -48,12 +48,15 @@ var Dash={store:{get:function(k){try{return JSON.parse(localStorage.getItem('cal
   try{await show(bytes(Dash.store.get('key')));return}catch(e){}
   for(var st of [sessionStorage,localStorage])try{var t=JSON.parse(st.getItem('ht.k'));if(t.s===L.salt){await show(await open(bytes(t.k),L.wrap,'calendar-key'));return}}catch(e){}
   gate.hidden=false;input.focus();
+  var busy=false;   // one try at a time: a second Enter used to draw the page twice
   gate.querySelector('form').addEventListener('submit',async function(e){
-    e.preventDefault();msg.textContent='';
+    e.preventDefault();if(busy)return;busy=true;msg.textContent='';
+    try{
     var base=await S.importKey('raw',enc.encode(input.value),'PBKDF2',false,['deriveBits']);
     var pk=await S.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(L.salt),iterations:L.iter},base,256), key;
     try{key=await open(pk,L.wrap,'calendar-key')}catch(x){msg.textContent='Wrong password.';input.select();return}
-    show(key);
+    await show(key);
+    }catch(x){msg.textContent='Could not open the page. Reload and try again.'}finally{busy=false}
   });
 })();
   </script>
