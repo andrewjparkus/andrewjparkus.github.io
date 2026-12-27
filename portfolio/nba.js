@@ -34,3 +34,24 @@ document.addEventListener('click', (event) => {
   section.querySelectorAll('.views button').forEach((e) => e.setAttribute('aria-pressed', e === button));
   section.classList.toggle('viewing-now', view === 'now');
 });
+
+// Team menu: show another NBA team and its G League team. The tables come ready-made in one file, loaded the first time.
+let teams;
+document.addEventListener('focusin', (event) => { if (event.target.matches('.pick select')) loadTeams(event.target); });
+document.addEventListener('change', async (event) => {
+  const menu = event.target;
+  if (!menu.matches('.pick select')) return;
+  const all = await loadTeams(menu);
+  if (!all) { alert('Could not load that team. Check your connection and try again.'); return; }
+  const [nba, nbaTable, gleague, gleagueTable] = all[menu.value];
+  for (const [id, name, table] of [['team', nba, nbaTable], ['gleague', gleague, gleagueTable]]) {
+    const section = document.getElementById(`${id}-board`);
+    (section.querySelector('.pick > span') || section.querySelector('h2')).textContent = name;
+    section.querySelector('.nba-table-wrap').outerHTML = table;
+    section.querySelector('[data-png]').dataset.file = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  }
+});
+function loadTeams(menu) {
+  teams ??= fetch(menu.dataset.src).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((error) => { console.error('teams failed', error); teams = undefined; });
+  return teams;
+}

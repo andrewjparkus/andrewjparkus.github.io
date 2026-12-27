@@ -4,12 +4,12 @@
   --face:#e8eae6; --btn-border:#c9cec8; --hover:#172c3a; --focus:#365b73;
 }
 
-/* main hugs the widest table (no stretched Player column); note + footer wrap to it instead of widening it */
+/* main hugs the widest table (no stretched Player column); the footer wraps to it instead of widening it */
 .nba-page main { width:fit-content; max-width:calc(100% - 3rem); }
-.nba-note, .nba-source { contain:inline-size; }
+.nba-source { contain:inline-size; }
 .nba-head { display:flex; align-items:end; justify-content:space-between; gap:2rem; margin-top:1.8rem; }
 .nba-head h1 { font-size:clamp(3rem,6vw,4.4rem); }
-.nba-date, .nba-note, .nba-source, .png-only { color:var(--muted); font-size:.875rem; }
+.nba-date, .nba-source, .png-only { color:var(--muted); font-size:.875rem; }
 .nba-section { margin-top:3.2rem; }
 .nba-section-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding-bottom:.55rem; border-bottom:1px solid var(--rule); }
 .nba-section h2 { padding:0; border:0; }
@@ -27,6 +27,14 @@
 .views button[aria-pressed=true] { color:var(--bg); background:var(--ink-2); border-color:var(--ink-2); }
 .views button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 
+/* the team name is a menu: a see-through select over it, so the heading keeps its own type */
+.pick { position:relative; display:inline-block; padding-right:1.5rem; }
+.pick::after { content:""; position:absolute; right:.35rem; top:50%; width:.5rem; height:.5rem; margin-top:-.42rem; border:solid var(--ink-2); border-width:0 2px 2px 0; transform:rotate(45deg); }
+.pick select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:1rem; cursor:pointer; }
+.pick:hover > span { color:var(--hover); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.2em; }
+.pick:focus-within { outline:2px solid var(--focus); outline-offset:3px; border-radius:2px; }
+.capturing .pick { outline:0; } .capturing .pick::after, .capturing .pick select { display:none; } .capturing .pick > span { text-decoration:none; }
+
 /* capture mode for PNG export: whole table, byline instead of the button */
 .nba-section.capturing { width:max-content; padding:1.4rem 1.6rem 1.6rem; margin-top:0; background:var(--bg); }
 .capturing .nba-table-wrap { overflow:visible; }
@@ -43,9 +51,10 @@
 .nba-table thead .groups th.g-start { padding-left:.6rem; border-left:2px solid var(--divider); }
 .nba-table thead tr:last-child th:last-child, .nba-table td:last-child { border-right:0; }
 
-/* stat columns: equal widths, centred; shaded cells keep hairline column rules; heat colour is inline */
-.nba-table .stat { width:2.85rem; min-width:2.85rem; padding-inline:.15rem; color:var(--ink); }
+/* stat columns: equal widths, centred; shaded cells keep hairline column rules; heat colour is inline, and a cell without one is ruled like the rest of its row */
+.nba-table .stat { width:3.9rem; min-width:3.9rem; padding-inline:.15rem; color:var(--ink); }
 .nba-table td.stat { border-bottom:1px solid var(--bg); border-right:1px solid var(--stat-rule); }
+.nba-table td.stat:not([style]) { border-bottom-color:var(--hair); }
 
 .nba-table .tier { width:1.9rem; padding:0; border-right:1px solid var(--hair); }
 .nba-table .tier span { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); color:var(--tier); font-size:.75rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
@@ -70,23 +79,19 @@
 .nba-table td.team { color:var(--team); }
 .nba-table td.team img { width:1.65rem; height:1.65rem; object-fit:contain; max-width:none; vertical-align:middle; margin-right:.45rem; }
 
-/* Fixed widths: the three award tables' columns line up with each other, and so do the two rosters', which have wider stats. Player fits the longest name with a tag */
-.nba-table .rank { min-width:1.7rem; } .nba-table th.player { min-width:17.1rem; }
+/* Fixed widths: the award tables' columns line up with each other, and so do the two rosters'. Player fits the longest name, on a roster with a tag */
+.nba-table .rank { min-width:1.7rem; } .nba-table th.player { min-width:15.5rem; }
 .nba-table .age { width:2.8rem; min-width:2.8rem; } .nba-table .team { width:5.1rem; min-width:5.1rem; }
 .nba-table .rec { width:3.2rem; min-width:3.2rem; } .nba-table .pos { width:2.7rem; min-width:2.7rem; }
-.nba-table .first { width:2.85rem; min-width:2.85rem; padding-inline:.15rem; } .nba-table td.first { color:var(--ink); font-weight:700; } .nba-table td.gp65 { color:var(--ink-3); font-weight:400; }
-.nba-table.roster th.player { min-width:17.1rem; } .nba-table.roster .stat { width:3.7rem; min-width:3.7rem; } .roster th.player a { gap:.5rem; }
+.nba-table.roster th.player { min-width:17.1rem; } .nba-table.roster .stat { width:3.6rem; min-width:3.6rem; } .roster th.player a { gap:.5rem; }
 .nba-table.roster .team { width:5.6rem; min-width:5.6rem; } .nba-table.roster td.team img { margin-right:.35rem; }
 .roster .ht { width:2.9rem; min-width:2.9rem; } .roster .gp { width:2.1rem; min-width:2.1rem; }
 .nba-table td.ht, .nba-table td.gp { color:var(--ink-3); }
-.nba-table .inj { color:#c22f2f; font-weight:700; } .nba-table .dal { color:var(--muted); font-size:.75rem; font-weight:700; letter-spacing:.04em; }
+.nba-table .inj { color:#c22f2f; font-weight:700; } .nba-table .up-tag { color:var(--muted); font-size:.75rem; font-weight:700; letter-spacing:.04em; }
 .roster td.stat { position:relative; }
 .roster :is(.made,.att) { position:absolute; top:.28rem; font-size:.625rem; line-height:1; color:var(--ink-2); }
 .roster .made { left:.28rem; } .roster .att { right:.28rem; }
 
-
-
-.nba-note { margin:1.1rem 0 0; }
 .nba-source { margin-top:3.5rem; padding-top:1rem; border-top:1px solid var(--rule); line-height:1.5; }
 @media (max-width:760px) {
   .nba-page main { max-width:calc(100% - 2rem); }
